@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+chmod 0755 /usr/bin/nova-session
+chmod 0755 /usr/lib/novaos/desktop.py
+systemctl enable NetworkManager.service
+systemctl enable lightdm.service
+ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+printf '%s\n' 'Asia/Shanghai' > /etc/timezone
+cat > /etc/novaos-release <<'EOF'
+ploxOS v1 (Aurora)
+Architecture: x86_64
+Edition: Live Desktop
+EOF
+sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="ploxOS v1 (Aurora), based on Debian GNU/Linux 12"|' /etc/os-release
+printf '%s\n' 'Welcome to ploxOS v1 — x86_64 Live Desktop' > /etc/issue
+printf '%s\n' '' 'ploxOS v1 (Aurora) — type startx only if you selected a console boot target.' > /etc/motd

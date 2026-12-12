@@ -1,0 +1,15 @@
+#!/bin/sh
+# 切换虚拟桌面：nova-desk next|prev|N
+DISPLAY=${DISPLAY:-:0}
+export DISPLAY
+cur=$(wmctrl -d 2>/dev/null | awk '/\*/{print $1; exit}')
+total=$(wmctrl -d 2>/dev/null | wc -l)
+[ -z "$cur" ] && exit 0
+[ "$total" -lt 1 ] && exit 0
+case "$1" in
+  next) to=$(( (cur + 1) % total )) ;;
+  prev) to=$(( (cur - 1 + total) % total )) ;;
+  ""|*[!0-9]*) to=$cur ;;
+  *) to=$(( $1 % total )) ;;
+esac
+wmctrl -s "$to"

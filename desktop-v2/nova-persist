@@ -1,0 +1,100 @@
+#!/bin/sh
+# ploxOS 持久化工具 nova-persist
+#   在空闲磁盘上创建 NOVAOS-DATA 数据分区，系统下次启动自动挂载并 bind /home 与 /opt
+#
+#   nova-persist status          查看持久化状态
+#   nova-persist list            列出可选磁盘（已排除 Live 启动介质）
+#   nova-persist create /dev/sdX 在整块磁盘上创建数据分区（会清空该盘！）
+#   nova-persist check /dev/sdX  仅检查该磁盘是否可作为数据盘
+
+LABEL=NOVAOS-DATA
+
+live_dev() {
+  # 找出 Live 启动介质所在的整盘，避免误格式化启动盘
+  for m in /run/live/medium /lib/live/mount/medium; do
+    [ -d "$m" ] || continue
+    src=$(findmnt -no SOURCE "$m" 2>/dev/null) || continue
+    [ -n "$src" ] || continue
+    parent=$(lsblk -no PKNAME "$src" 2>/dev/null | head -1)
+    if [ -n "$parent" ]; then echo "/dev/$parent"; else echo "$src"; fi
+    return 0
+  done
+}
+
+status() {
+  dev=$(blkid -L "$LABEL" 2>/dev/null | head -1 | tr -d '"')
+  if [ -z "$dev" ]; then
+    echo "持久化：未启用"
+    echo "说明：当前所有改动都在内存盘，关机即失。用 nova-persist create /dev/sdX 创建数据盘。"
+    return 1
+  fi
+  echo "持久化：已启用"
+  echo "  分区：$dev"
+  echo "  卷标：$LABEL"
+  if mountpoint -q /data 2>/dev/null; then
+    echo "  挂载：/data（安装版数据分区）"
+    mountpoint -q /home && echo "  /home：已 bind 到数据盘" || echo "  /home：未 bind"
+    mountpoint -q /opt && echo "  /opt：已 bind 到数据盘" || echo "  /opt：未 bind"
+  elif mountpoint -q /run/novaos-data 2>/dev/null; then
+    echo "  挂载：/run/novaos-data（已挂载）"
+    mountpoint -q /opt && echo "  /opt：已 bind 到数据盘" || echo "  /opt：未 bind"
+  else
+    echo "  挂载：未挂载（重启后自动挂载）"
+  fi
+  n=$(ls -1 /opt/nova-apps 2>/dev/null | grep -vc '^\.')
+  echo "  已装应用：${n:-0} 个"
+  df -h "$dev" 2>/dev/null | tail -1 | awk '{print "  空间：已用 "$3" / "$2"（剩 "$4"）"}'
+}
+
+list_disks() {
+  live=$(live_dev)
+  echo "可写磁盘："
+  lsblk -dpno NAME,SIZE,MODEL 2>/dev/null | while read -r name size model; do
+    [ "$name" = "$live" ] && { echo "  $name  $size  ${model:-—}  ← Live 启动介质（不可选）"; continue; }
+    [ -b "$name" ] || continue
+    echo "  $name  $size  ${model:-—}"
+  done
+}
+
+check_disk() {
+  d="$1"
+  [ -b "$d" ] || { echo "不是块设备：$d"; return 1; }
+  case "$d" in
+    *[0-9]) echo "请传整块磁盘（如 /dev/sdb），不要传分区：$d"; return 1 ;;
+  esac
+  live=$(live_dev)
+  [ "$d" = "$live" ] && { echo "这是 Live 启动介质，不能格式化：$d"; return 1; }
+  if findmnt -S "$d" >/dev/null 2>&1 || lsblk -no MOUNTPOINT "$d" 2>/dev/null | grep -qv '^$'; then
+    echo "磁盘上有分区已挂载，请先卸载：$d"; return 1
+  fi
+  if [ -n "$(blkid -L "$LABEL" 2>/dev/null)" ]; then
+    echo "系统已有 NOVAOS-DATA 分区，无需重复创建。"; return 1
+  fi
+  size=$(lsblk -bdno SIZE "$d" 2>/dev/null)
+  [ -n "$size" ] && [ "$size" -lt 1073741824 ] && { echo "磁盘太小（<1GB）：$d"; return 1; }
+  return 0
+}
+
+create_disk() {
+  d="$1"
+  check_disk "$d" || exit 1
+  echo "即将清空并格式化：$d"
+  sgdisk --zap-all "$d" >/dev/null 2>&1
+  sgdisk -a 1 -n 1:1M:0 -t 1:8300 -c 1:"$LABEL" "$d" >/dev/null 2>&1 || { echo "分区失败"; exit 1; }
+  partprobe "$d" >/dev/null 2>&1; sleep 1
+  part=$(lsblk -lnpo NAME,TYPE "$d" | awk '$2=="part"{print $1; exit}')
+  [ -n "$part" ] || part="${d}1"
+  mkfs.ext4 -q -F -L "$LABEL" -m 0 "$part" >/dev/null 2>&1 || { echo "格式化失败：$part"; exit 1; }
+  sync
+  echo "已创建持久化分区：$part（卷标 $LABEL）"
+  echo "下次启动会自动挂载到 /run/novaos-data，并把 /home、/opt bind 过去。"
+  echo "如需立即生效可重启；安装的应用与会保存在该分区。"
+}
+
+case "${1:-status}" in
+  status) status ;;
+  list) list_disks ;;
+  check) check_disk "$2" && echo "可用于持久化：$2" ;;
+  create) [ -n "$2" ] || { echo "用法：nova-persist create /dev/sdX"; exit 1; }; create_disk "$2" ;;
+  *) echo "用法：nova-persist status | list | check /dev/sdX | create /dev/sdX"; exit 1 ;;
+esac

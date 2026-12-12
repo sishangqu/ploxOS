@@ -1,0 +1,21 @@
+# Build and release artifacts
+.build/
+build-disk/
+dist/
+v2/
+v2-iso/
+v2-root/
+tests/
+media/
+*.iso
+*.squashfs
+*.img
+*.qcow2
+*.zip
+*.log
+
+# Runtime
+__pycache__/
+*.py[cod]
+.firefox/
+firefox-profile/

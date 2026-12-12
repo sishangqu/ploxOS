@@ -1,0 +1,11 @@
+#!/bin/sh
+export XDG_CURRENT_DESKTOP=ploxOS
+export DESKTOP_SESSION=nova
+export GTK_THEME=Adwaita:dark
+openbox --sm-disable &
+WM_PID=$!
+sleep 0.5
+python3 /usr/lib/novaos/desktop.py
+STATUS=$?
+kill "$WM_PID" 2>/dev/null || true
+exit "$STATUS"

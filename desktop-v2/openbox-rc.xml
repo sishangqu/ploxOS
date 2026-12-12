@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <placement>
+    <policy>Smart</policy>
+    <center>yes</center>
+  </placement>
+  <keyboard>
+    <keybind key="A-Left"><action name="Execute"><command>nova-snapkey left</command></action></keybind>
+    <keybind key="A-Right"><action name="Execute"><command>nova-snapkey right</command></action></keybind>
+    <keybind key="A-Up"><action name="Execute"><command>nova-snapkey max</command></action></keybind>
+    <keybind key="A-Down"><action name="Execute"><command>nova-snapkey center</command></action></keybind>
+    <keybind key="C-A-Right"><action name="Execute"><command>nova-desk next</command></action></keybind>
+    <keybind key="C-A-Left"><action name="Execute"><command>nova-desk prev</command></action></keybind>
+  </keyboard>
+  <desktops>
+    <number>2</number>
+    <firstdesktop>1</firstdesktop>
+    <names><name>主页</name><name>桌面</name></names>
+  </desktops>
+  <applications>
+    <!-- Web 桌面壳：铺满屏幕、无边框、沉到最底层，像壁纸一样 -->
+    <application class="Navigator" name="*">
+      <decor>no</decor>
+      <maximized>yes</maximized>
+      <layer>below</layer>
+      <focus>no</focus>
+      <position force="yes"><x>0</x><y>0</y></position>
+    </application>
+    <application class="firefox*" name="*">
+      <decor>no</decor>
+      <maximized>yes</maximized>
+      <layer>below</layer>
+      <focus>no</focus>
+    </application>
+    <!-- 办公应用：禁止最大化/全屏，保持浮窗形态 -->
+    <application class="AbiWord*"><maximized>no</maximized><fullscreen>no</fullscreen><decor>yes</decor></application>
+    <application class="Gnumeric*"><maximized>no</maximized><fullscreen>no</fullscreen><decor>yes</decor></application>
+    <application class="Evince*"><maximized>no</maximized><fullscreen>no</fullscreen><decor>yes</decor></application>
+    <!-- 原生应用：普通窗口，浮在桌面壳之上 -->
+    <application class="*">
+      <decor>yes</decor>
+      <fullscreen>no</fullscreen>
+      <focus>yes</focus>
+      <margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>
+    </application>
+    <application class="*nova-shell*">
+      <decor>no</decor>
+      <margins><top>0</top><bottom>0</bottom><left>0</left><right>0</right></margins>
+      <layer>below</layer>
+      <focus>no</focus>
+      <maximized>no</maximized>
+      <fullscreen>no</fullscreen>
+    </application>
+    <application class="*nova-taskbar*">
+      <decor>no</decor>
+      <layer>above</layer>
+      <focus>no</focus>
+      <maximized>no</maximized>
+      <fullscreen>no</fullscreen>
+      <margins><top>0</top><bottom>0</bottom><left>0</left><right>0</right></margins>
+    </application>
+  </applications>
+</openbox_config>

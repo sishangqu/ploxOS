@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=ploxOS
+Comment=ploxOS modern desktop
+Exec=/usr/bin/nova-session
+TryExec=/usr/bin/nova-session
+Type=Application
+DesktopNames=ploxOS

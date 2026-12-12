@@ -1,0 +1,33 @@
+#!/bin/sh
+# ploxOS v4.10：用 zram 提供内存压缩交换，提升小内存机器承压能力
+# 不占用磁盘；已启用则跳过。
+set -u
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+[ "$(id -u)" = "0" ] || { echo "nova-zram: need root"; exit 1; }
+
+if swapon --show=NAME --noheadings 2>/dev/null | grep -q '^/dev/zram0$'; then
+  echo "zram0 already active"
+  exit 0
+fi
+
+modprobe zram num_devices=1 2>/dev/null || true
+if [ ! -b /dev/zram0 ]; then
+  [ -w /sys/class/zram-control/hot_add ] && echo 1 > /sys/class/zram-control/hot_add 2>/dev/null || true
+fi
+[ -b /dev/zram0 ] || { echo "zram device unavailable"; exit 0; }
+
+MEM_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+SIZE_MB=$(( MEM_KB / 2 / 1024 ))
+[ "$SIZE_MB" -gt 2048 ] && SIZE_MB=2048
+[ "$SIZE_MB" -lt 256 ] && SIZE_MB=256
+
+# 重置可能残留的 zram 设备
+swapoff /dev/zram0 2>/dev/null || true
+echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+echo "${SIZE_MB}M" > /sys/block/zram0/disksize 2>/dev/null || { echo "set disksize failed"; exit 0; }
+mkswap -L NOVAZRAM /dev/zram0 >/dev/null 2>&1 || { echo "mkswap failed"; exit 0; }
+swapon -p 100 /dev/zram0 2>/dev/null || { echo "swapon failed"; exit 0; }
+echo 100 > /proc/sys/vm/swappiness 2>/dev/null || true
+echo "zram0 ${SIZE_MB}MB active"

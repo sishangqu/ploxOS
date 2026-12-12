@@ -1,0 +1,138 @@
+#!/bin/sh
+# ploxOS v2 graphical session: Openbox + web shell (Firefox kiosk)
+export DISPLAY="${DISPLAY:-:0}"
+export LANG=zh_CN.UTF-8
+export LANGUAGE="zh_CN:zh"
+export XDG_RUNTIME_DIR="/tmp/runtime-nova"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null; chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
+# ---- unattended install mode: novaos_install=/dev/vdX ----
+INST=$(sed -n 's/.*novaos_install=\([^ ]*\).*/\1/p' /proc/cmdline)
+if [ -n "$INST" ]; then
+  sudo -n sh -c "/usr/bin/novaos-install --auto $INST > /dev/ttyS0 2>&1"
+  sudo -n poweroff
+  exit 0
+fi
+
+# ---- persistence: mount NOVAOS-DATA and bind /home + /opt onto it ----
+# 安装版由 /etc/fstab 把数据分区挂到 /data，再 bind /home、/opt；这里只处理 Live 外挂数据盘。
+if mountpoint -q /data 2>/dev/null; then
+  sudo -n sh -c 'echo "NOVAOS: installed data partition active at /data" > /dev/ttyS0' 2>/dev/null
+  DATA_DEV=""
+else
+  DATA_DEV=$(sudo -n blkid -L NOVAOS-DATA 2>/dev/null | head -1 | tr -d '"')
+fi
+if [ -n "$DATA_DEV" ]; then
+  sudo -n mkdir -p /run/novaos-data 2>/dev/null
+  if ! mountpoint -q /run/novaos-data 2>/dev/null; then
+    sudo -n mount -o rw,noatime "$DATA_DEV" /run/novaos-data 2>/dev/null
+  fi
+  if mountpoint -q /run/novaos-data 2>/dev/null; then
+    sudo -n mkdir -p /run/novaos-data/home "$HOME" /run/novaos-data/opt 2>/dev/null
+    sudo -n cp -an /home/. /run/novaos-data/home/ 2>/dev/null
+    sudo -n chown -R "$(id -u)":"$(id -g)" "$HOME" 2>/dev/null
+    mountpoint -q /home 2>/dev/null || sudo -n mount --bind /run/novaos-data/home /home 2>/dev/null
+    mountpoint -q /opt 2>/dev/null || sudo -n mount --bind /run/novaos-data/opt /opt 2>/dev/null
+    sudo -n mkdir -p /opt/nova-apps 2>/dev/null
+    sudo -n sh -c 'echo "NOVAOS: data partition mounted" > /dev/ttyS0' 2>/dev/null
+  fi
+fi
+
+# ---- 性能：zram 压缩交换 + 降低脏页回写 ----
+sudo -n /usr/bin/nova-zram >/tmp/nova-zram.log 2>&1 || true
+sudo -n sh -c 'echo 1500 > /proc/sys/vm/dirty_writeback_centisecs; echo 50 > /proc/sys/vm/vfs_cache_pressure' 2>/dev/null || true
+xset s off -dpms >/dev/null 2>&1 || true
+xsetroot -solid "#eef2fa" >/dev/null 2>&1 || true
+
+# ---- 16:9 显示模式 ----
+OUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
+if [ -n "$OUT" ]; then
+  for m in 1280x720 1600x900 1920x1080 1366x768; do
+    xrandr --output "$OUT" --mode "$m" 2>/dev/null && break
+  done
+fi
+mkdir -p "$HOME/.config/openbox"
+cp /usr/lib/novaos/openbox-rc.xml "$HOME/.config/openbox/rc.xml" 2>/dev/null
+openbox --sm-disable >/dev/null 2>&1 &
+sleep 0.5
+
+
+python3 /usr/lib/novaos/server.py >/tmp/nova-shell-server.log 2>&1 &
+sleep 2
+# ---- self test (runs after desktop server is up, offline via local deb) ----
+ST=$(sed -n 's/.*novaos_selftest=\([0-9]*\).*/\1/p' /proc/cmdline)
+sudo -n chmod 666 /dev/ttyS0 2>/dev/null
+if [ -n "$ST" ]; then
+  if [ "$ST" = "1" ]; then
+    sudo -n sh -c "echo 'SELFTEST1: installing local deb' > /dev/ttyS0"
+    sudo -n sh -c "python3 /usr/lib/novaos/selftest_install.py > /dev/ttyS0 2>&1"
+    sudo -n sh -c "echo ok > /opt/nova-apps/.selftest-1; date >> /opt/nova-apps/.selftest-1"
+  elif [ "$ST" = "6" ]; then
+    sudo -n sh -c "echo 'SELFTEST6: run windows program via wine' > /dev/ttyS0"
+    sudo -n sh -c "{ export DISPLAY=:0; export WINEPREFIX=/opt/nova-apps/wine-prefix; echo '--- 安装内容 ---'; ls /opt/nova-apps/wine/usr/lib/wine | head -8; cat /opt/nova-apps/wine/usr/bin/wine; echo '--- 初始化前缀 ---'; /usr/bin/nova-compat run wineboot -u 2>&1 | tail -6; echo '--- 运行 cmd ---'; /usr/bin/nova-compat run wine cmd /c ver 2>&1 | tail -5; echo '--- 输出文件测试 ---'; /usr/bin/nova-compat run wine cmd /c 'echo NOVA_WINE_OK > C:\\nova.txt' 2>&1 | tail -3; ls -l /opt/nova-apps/wine-prefix/drive_c/nova.txt 2>&1; echo '--- 空间 ---'; du -sh /opt/nova-apps/wine /opt/nova-apps/wine-prefix; } > /dev/ttyS0 2>&1"
+  elif [ "$ST" = "8" ]; then
+    ( sleep 90; sh /usr/lib/novaos/selftest_windows.sh ) &
+    sudo -n sh -c "echo 'SELFTEST8: window placement test scheduled' > /dev/ttyS0"
+  elif [ "$ST" = "7" ]; then
+    sudo -n sh -c "(sleep 50; sh /usr/lib/novaos/selftest_office.sh) > /dev/ttyS0 2>&1 &"
+  elif [ "$ST" = "5" ]; then
+    sudo -n sh -c "echo 'SELFTEST5: wine persist install' > /dev/ttyS0"
+    sudo -n sh -c "{ echo '--- 网络 ---'; ip -4 addr show scope global | grep inet; cat /etc/resolv.conf | head -3; getent hosts deb.debian.org; echo '--- 开始安装 Wine ---'; /usr/bin/nova-compat install-wine-persist; echo '--- 版本 ---'; /usr/bin/nova-compat run wine64 --version || /usr/bin/nova-compat run wine --version; echo '--- 目录 ---'; du -sh /opt/nova-apps/wine; } > /dev/ttyS0 2>&1"
+  elif [ "$ST" = "4" ]; then
+    sudo -n sh -c "echo 'SELFTEST4: create data partition on /dev/vdb' > /dev/ttyS0"
+    sudo -n sh -c "{ /usr/bin/nova-persist list; /usr/bin/nova-persist create /dev/vdb; echo '--- lsblk ---'; lsblk -f; } > /dev/ttyS0 2>&1"
+  else
+    sudo -n sh -c "echo 'SELFTEST3: verify after reboot' > /dev/ttyS0"
+    sudo -n sh -c "{ echo '--- wine ---'; ls /opt/nova-apps/wine/usr/bin 2>/dev/null | head -5; /usr/bin/nova-compat run wine64 --version 2>&1 | head -3; } >> /dev/ttyS0 2>&1"
+    sudo -n sh -c "{ echo '--- /opt/nova-apps ---'; ls -1 /opt/nova-apps; echo '--- marker ---'; cat /opt/nova-apps/.selftest-1; echo '--- 应用入口 ---'; cat /opt/nova-apps/nova-demo/usr/share/applications/nova-demo.desktop; echo '--- 运行已装应用 ---'; /opt/nova-apps/nova-demo/usr/bin/nova-demo; echo '--- 兼容层状态 ---'; /usr/bin/nova-compat status; echo '--- 依赖检查 ---'; /usr/bin/nova-compat deps /opt/nova-apps/nova-demo/usr/bin/nova-demo; } > /dev/ttyS0 2>&1"
+  fi
+  if [ "$ST" != "7" ]; then
+    sudo -n sh -c "echo 'SELFTEST: poweroff' > /dev/ttyS0"
+    sudo -n poweroff
+    exit 0
+  fi
+fi
+
+
+
+i=0
+while [ "$i" -lt 60 ]; do
+  python3 -c "import socket,sys; sys.exit(0 if socket.socket().connect_ex(('127.0.0.1',8765))==0 else 1)" 2>/dev/null && break
+  i=$((i + 1)); sleep 0.25
+done
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:8765/ 2>/dev/null)
+echo "NOVA-HTTP:$CODE" > /dev/ttyS0 2>/dev/null || true
+
+PROFILE="$HOME/.novaos-profile"
+sudo -n chown 1000:1000 "$HOME" 2>/dev/null
+sudo -n rm -rf "$PROFILE" 2>/dev/null
+mkdir -p "$PROFILE/chrome"
+mkdir -p "$HOME/.config/gtk-3.0"
+printf '[Settings]\ngtk-enable-animations=0\ngtk-menu-images=0\n' > "$HOME/.config/gtk-3.0/settings.ini"
+cp /usr/lib/novaos/firefox-profile/user.js "$PROFILE/user.js" 2>/dev/null
+cp /usr/lib/novaos/firefox-profile/chrome/userChrome.css "$PROFILE/chrome/userChrome.css" 2>/dev/null
+
+GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1 &
+FF=$!
+sleep 3
+GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 2>&1 &
+( while true; do
+    GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-taskbar.py >>/tmp/nova-taskbar.log 2>&1
+    sleep 1
+  done ) &
+sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 &
+sleep 5
+echo "NOVA-SHELL:$(kill -0 $FF 2>/dev/null && echo running || echo exited)" > /dev/ttyS0 2>/dev/null || true
+# ---- 安装引导：GRUB 选择“安装引导”时自动打开安装器 ----
+if grep -q 'novaos_install_guide=1' /proc/cmdline 2>/dev/null; then
+  ( i=0; while [ "$i" -lt 40 ]; do
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8765/ 2>/dev/null)
+      [ "$code" = "200" ] && break
+      i=$((i+1)); sleep 1
+    done
+    curl -s -X POST -H 'Content-Type: application/json' -d '{"id":"install"}' http://127.0.0.1:8765/api/panel >/dev/null 2>&1
+    echo "NOVA-INSTALL-GUIDE: opened" > /dev/ttyS0 2>/dev/null
+  ) &
+fi
+( sleep 15; echo '--- shell log ---' > /dev/ttyS0; tail -15 /tmp/nova-shell.log > /dev/ttyS0 2>&1; echo '--- windows ---' > /dev/ttyS0; wmctrl -lG > /dev/ttyS0 2>&1; echo '--- taskbar log ---' > /dev/ttyS0; tail -20 /tmp/nova-taskbar.log > /dev/ttyS0 2>&1 ) &
+wait $FF || sleep 3600

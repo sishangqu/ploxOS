@@ -1,0 +1,389 @@
+#!/usr/bin/python3
+"""ploxOS 任务栏（Windows 11 风格）：整条贴底、图标居中、右侧托盘显示天气与时间。
+
+设计约束：
+- 不依赖合成器：整条栏用不透明深色，绝不用半透明（无合成器时 alpha 会变黑边）。
+- 占满屏幕宽度，高度 48px，贴底；Openbox 的 <margins> 把工作区让出 48px，
+  所以最大化窗口不会压到任务栏（不重叠）。
+- 类型提示 DOCK + keep_above，保证盖在应用窗口之上；不接受焦点、不进任务栏。
+"""
+import cairo
+import json
+import subprocess
+import urllib.request
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+API = "http://127.0.0.1:8765"
+BAR_H = 48
+
+ITEMS = [
+    ("nova", "应用中心", "apps", "panel", "apps"),
+    ("files", "文件", "panel", "files"),
+    ("terminal", "终端", "panel", "terminal"),
+    ("browser", "浏览器", "launch", "browser"),
+    ("settings", "设置", "panel", "settings"),
+]
+
+
+def post(path, payload):
+    try:
+        req = urllib.request.Request(API + path, data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        urllib.request.urlopen(req, timeout=3).read()
+    except Exception:
+        pass
+
+
+def icon_desk(cr, s):
+    """任务视图：两个叠起来的窗口。"""
+    r = s * 0.10
+    for x, y, w, h in ((s * 0.08, s * 0.26, s * 0.56, s * 0.50),
+                       (s * 0.34, s * 0.14, s * 0.58, s * 0.52)):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -1.5708, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, 1.5708)
+        cr.arc(x + r, y + h - r, r, 1.5708, 3.1416)
+        cr.arc(x + r, y + r, r, 3.1416, 4.7124)
+        cr.close_path()
+        cr.stroke()
+
+
+def icon_nova(cr, s):
+    """四个小方块 + 中心方块，呼应桌面 logo。"""
+    r = s * 0.12
+    cell = s * 0.34
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        x = s * 0.11 + dx * (cell + s * 0.09)
+        y = s * 0.11 + dy * (cell + s * 0.09)
+        cr.new_sub_path()
+        cr.arc(x + r, y + r, r, 3.14159, 2.0944)
+        cr.arc(x + cell - r, y + r, r, 4.7124, 3.6652)
+        cr.arc(x + cell - r, y + cell - r, r, 0.0, 5.236)
+        cr.arc(x + r, y + cell - r, r, 1.5708, 0.5236)
+        cr.close_path()
+    cr.fill()
+
+
+def icon_files(cr, s):
+    """文件夹。"""
+    cr.new_sub_path()
+    cr.move_to(s * 0.10, s * 0.28)
+    cr.line_to(s * 0.42, s * 0.28)
+    cr.line_to(s * 0.50, s * 0.18)
+    cr.line_to(s * 0.90, s * 0.18)
+    cr.line_to(s * 0.90, s * 0.82)
+    cr.line_to(s * 0.10, s * 0.82)
+    cr.close_path()
+    cr.fill()
+
+
+def icon_terminal(cr, s):
+    """>_ 终端。"""
+    cr.set_line_width(s * 0.10)
+    cr.set_line_cap(1)  # cairo.LINE_CAP_ROUND
+    cr.move_to(s * 0.16, s * 0.28)
+    cr.line_to(s * 0.40, s * 0.50)
+    cr.line_to(s * 0.16, s * 0.72)
+    cr.stroke()
+    cr.move_to(s * 0.50, s * 0.72)
+    cr.line_to(s * 0.84, s * 0.72)
+    cr.stroke()
+
+
+def icon_browser(cr, s):
+    """地球：圆 + 经纬线。"""
+    c = s / 2
+    cr.set_line_width(s * 0.085)
+    cr.arc(c, c, s * 0.38, 0, 6.2832)
+    cr.stroke()
+    cr.save()
+    cr.translate(c, c)
+    cr.scale(0.55, 1.0)
+    cr.arc(0, 0, s * 0.38, 0, 6.2832)
+    cr.restore()
+    cr.stroke()
+    cr.move_to(s * 0.12, c)
+    cr.line_to(s * 0.88, c)
+    cr.stroke()
+
+
+def icon_settings(cr, s):
+    """齿轮（八齿简化版）。"""
+    import math
+    c = s / 2
+    r_out = s * 0.38
+    r_in = s * 0.28
+    cr.new_sub_path()
+    for i in range(8):
+        a0 = i * math.pi / 4
+        for a, r in ((a0 - 0.20, r_in), (a0 - 0.11, r_out),
+                     (a0 + 0.11, r_out), (a0 + 0.20, r_in)):
+            cr.line_to(c + math.cos(a) * r, c + math.sin(a) * r)
+    cr.close_path()
+    cr.fill()
+    cr.set_source_rgb(*HOLE)
+    cr.arc(c, c, s * 0.13, 0, 6.2832)
+    cr.fill()
+
+
+HOLE = [0.5, 0.5, 0.5]
+
+ICONS = {"desk": icon_desk, "nova": icon_nova, "files": icon_files, "terminal": icon_terminal,
+         "browser": icon_browser, "settings": icon_settings}
+
+
+COLORS = {
+    "nova": ("#c0a8ff", "#7c5cff"),
+    "files": ("#7fb2ff", "#3b6bff"),
+    "terminal": ("#4a5568", "#1d2433"),
+    "browser": ("#ffb36b", "#ff7a3d"),
+    "settings": ("#a9b8cc", "#6b7a94"),
+    "desk": ("#dfe8f7", "#c3d3ec"),
+}
+
+
+def hexrgb(c):
+    c = c.lstrip("#")
+    return tuple(int(c[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def rrect(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -1.5708, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, 1.5708)
+    cr.arc(x + r, y + h - r, r, 1.5708, 3.1416)
+    cr.arc(x + r, y + r, r, 3.1416, 4.7124)
+    cr.close_path()
+
+
+class IconButton(Gtk.Button):
+    """用 cairo 画图标：桌面同款彩色渐变圆角方块 + 白色图形，不依赖图标主题与字体。"""
+
+    def __init__(self, kind, size=40):
+        super().__init__()
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_size_request(size, size)
+        self.get_style_context().add_class("tb-btn")
+        self.area = Gtk.DrawingArea()
+        self.area.set_size_request(size, size)
+        self.area.connect("draw", self.on_draw, kind)
+        self.add(self.area)
+
+    def on_draw(self, w, cr, kind):
+        alloc = w.get_allocation()
+        s = min(alloc.width, alloc.height)
+        ox = (alloc.width - s) / 2
+        oy = (alloc.height - s) / 2
+        c1, c2 = COLORS[kind]
+        if kind == "desk":
+            cr.set_source_rgb(0.30, 0.36, 0.47)
+            ICONS[kind](cr, s * 0.62)
+            return False
+        grad = cairo.LinearGradient(ox, oy, ox + s, oy + s)
+        grad.add_color_stop_rgb(0, *hexrgb(c1))
+        grad.add_color_stop_rgb(1, *hexrgb(c2))
+        cr.set_source(grad)
+        rrect(cr, ox, oy, s, s, s * 0.27)
+        cr.fill()
+        a, b = hexrgb(c1), hexrgb(c2)
+        HOLE[:] = [(a[i] + b[i]) / 2 for i in range(3)]
+        cr.save()
+        cr.translate(ox + s * 0.19, oy + s * 0.19)
+        cr.set_source_rgba(1, 1, 1, 0.96)
+        ICONS[kind](cr, s * 0.62)
+        cr.restore()
+        return False
+
+
+class Taskbar(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_accept_focus(False)
+        self.set_focus_on_map(False)
+        self.set_keep_above(True)
+        self.stick()
+
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+        window, .tbbar { background-color: #f6f9ff; }
+        .tbbar { border-top: 1px solid #e2eaf7; }
+        .tb-btn { background: transparent; border: none; border-radius: 9px;
+                  padding: 0; box-shadow: none; }
+        .tb-btn:hover { background-color: #e2ecfb; }
+        .tb-btn:active { background-color: #d2e0f7; }
+        .tray { color: #4a5a74; font-size: 12px; }
+        .clock { color: #1f2c40; font-size: 13px; }
+        .sub { color: #7c8ca5; font-size: 11px; }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        # 底部整条底色
+        self.w = 1920
+        self.bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.bar.get_style_context().add_class("tbbar")
+
+        # 居中的图标区
+        center = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        center.set_halign(Gtk.Align.CENTER)
+        center.set_valign(Gtk.Align.CENTER)
+        self.pager = IconButton("desk", 38)
+        self.pager.set_tooltip_text("任务视图（切换桌面）")
+        self.pager.connect("clicked", lambda *_: post("/api/desk/switch", {"delta": 1}))
+        center.pack_start(self.pager, False, False, 0)
+
+        for item in ITEMS:
+            kind, tip, action, target = item[0], item[1], item[-2], item[-1]
+            btn = IconButton(kind)
+            btn.set_tooltip_text(tip)
+            btn.connect("clicked", self.on_click, action, target)
+            center.pack_start(btn, False, False, 0)
+
+        # 右侧托盘：天气 + 时间日期
+        tray = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        tray.set_halign(Gtk.Align.END)
+        tray.set_valign(Gtk.Align.CENTER)
+        tray.set_margin_end(16)
+
+        self.wx = Gtk.Label(label="--°")
+        self.wx.get_style_context().add_class("tray")
+        tray.pack_start(self.wx, False, False, 0)
+
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.clock = Gtk.Label(label="")
+        self.clock.get_style_context().add_class("clock")
+        self.clock.set_halign(Gtk.Align.END)
+        self.date = Gtk.Label(label="")
+        self.date.get_style_context().add_class("sub")
+        self.date.set_halign(Gtk.Align.END)
+        right.pack_start(self.clock, False, False, 0)
+        right.pack_start(self.date, False, False, 0)
+        tray.pack_start(right, False, False, 0)
+
+        overlay = Gtk.Overlay()
+        overlay.add(center)
+        overlay.add_overlay(tray)
+        self.bar.pack_start(overlay, True, True, 0)
+        self.add(self.bar)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        self.tick()
+        self.tick_desk()
+        self.fetch_weather()
+        GLib.timeout_add_seconds(5, self.tick)
+        GLib.timeout_add_seconds(600, self.fetch_weather)
+        GLib.idle_add(self.reposition)
+        GLib.timeout_add_seconds(2, self.guard)
+
+    def screen_size(self):
+        d = Gdk.Display.get_default()
+        mon = d.get_primary_monitor() or d.get_monitor(0)
+        g = mon.get_geometry()
+        return g.width, g.height
+
+    def set_strut(self):
+        """把任务栏登记成「占位条」，Openbox 因此把工作区让出 48px，窗口最大化不会压到栏上。"""
+        try:
+            gw = self.get_window()
+            if not gw:
+                return
+            wid = hex(gw.get_xid())
+            spec = "32c"
+            vals = "0,0,0,%d,0,0,0,0,0,0,%d,%d" % (BAR_H, 0, max(0, self.w - 1))
+            subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT_PARTIAL", spec,
+                            "-set", "_NET_WM_STRUT_PARTIAL", vals],
+                           capture_output=True, timeout=3)
+            subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT", spec,
+                            "-set", "_NET_WM_STRUT", "0,0,0,%d" % BAR_H],
+                           capture_output=True, timeout=3)
+        except Exception:
+            pass
+
+    def reposition(self):
+        w, h = self.screen_size()
+        self.w = w
+        self.set_size_request(w, BAR_H)
+        self.resize(w, BAR_H)
+        self.move(0, h - BAR_H)
+        self.present()
+        self.set_strut()
+        return False
+
+    def guard(self):
+        """任务栏自愈：被平铺/移动后 2 秒内回到屏幕底部，并保持置顶。"""
+        try:
+            w, h = self.screen_size()
+            pos = self.get_position()
+            size = self.get_size()
+            if pos != (0, h - BAR_H) or size != (w, BAR_H):
+                self.reposition()
+                self.set_keep_above(True)
+        except Exception:
+            pass
+        return True
+
+    def reposition_once(self):
+        w, h = self.screen_size()
+        self.w = w
+        self.resize(w, BAR_H)
+        self.move(0, h - BAR_H)
+        self.set_strut()
+        return False
+
+    def tick(self):
+        import time
+        self.clock.set_text(time.strftime("%H:%M"))
+        wd = "一二三四五六日"[int(time.strftime("%w")) - 1]
+        self.date.set_text(time.strftime("%Y/%m/%d") + " 周" + wd)
+        return True
+
+    def tick_desk(self):
+        try:
+            with urllib.request.urlopen(API + "/api/desk", timeout=4) as r:
+                d = json.loads(r.read().decode())
+            self.pager.set_tooltip_text("任务视图 · 桌面 %d/%d" % (d["current"] + 1, d["total"]))
+        except Exception:
+            pass
+        GLib.timeout_add_seconds(8, self.tick_desk)
+        return False
+
+    def fetch_weather(self):
+        ok = False
+        try:
+            with urllib.request.urlopen(API + "/api/weather?city=%E6%89%AC%E5%B7%9E",
+                                        timeout=6) as r:
+                d = json.loads(r.read().decode())
+            if d.get("ok"):
+                self.wx.set_text("%s°C  %s" % (round(d.get("temp", 0)), d.get("cond", "")))
+                ok = d.get("source") == "live"
+        except Exception:
+            pass
+        if ok:
+            return True
+        if self.wx.get_text() in ("", "--°C"):
+            self.wx.set_text("—")
+        GLib.timeout_add_seconds(45, self.fetch_weather)   # 失败则 45 秒后重试
+        return False
+
+    def on_click(self, _btn, action, target):
+        if action == "panel":
+            post("/api/panel", {"id": target})
+        else:
+            post("/api/launch", {"app": target})
+
+
+if __name__ == "__main__":
+    Taskbar()
+    Gtk.main()
