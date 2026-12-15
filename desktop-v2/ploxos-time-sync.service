@@ -1,0 +1,9 @@
+[Unit]
+Description=ploxOS 时间校准
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/novaos/ploxos-time-sync
+Nice=10

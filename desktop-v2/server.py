@@ -6,6 +6,7 @@ over a loopback-only HTTP API.
 """
 
 import email
+from datetime import datetime, timezone
 import imaplib
 import json
 import mimetypes
@@ -27,7 +28,7 @@ import urllib.request
 from email import policy
 from email.header import decode_header, make_header
 from email.parser import BytesParser
-from email.utils import parseaddr
+from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -1089,7 +1090,7 @@ def wifi_networks(scan=True):
         args.append("yes")
     r = _run_nmcli(args, timeout=35)
     if r is None:
-        return {"ok": False, "wifi": wifi_on, "networks": [], "error": "nmcli unavailable"}
+        return {"ok": False, "wifi": wifi_on, "networks": [], "error": "NetworkManager 未安装（缺少 nmcli）"}
     if r.returncode != 0:
         err = (r.stderr or "").strip().splitlines()
         return {"ok": False, "wifi": wifi_on, "networks": [],
@@ -1127,7 +1128,7 @@ def net_ip():
 
 def _nm_err(text):
     low = (text or "").lower()
-    if "nmclient" in low or "could not connect" in low or "no such file or directory" in low:
+    if "nmclient" in low or "could not connect" in low or "no such file or directory" in low or "command not found" in low:
         return "NetworkManager 未运行（无法连接系统总线）"
     return (text or "").strip()
 
@@ -1171,12 +1172,552 @@ def wifi_connect(ssid, password):
         cmd += ["password", password]
     r = _run_nmcli(cmd, timeout=60)
     if r is None:
-        return {"ok": False, "error": "nmcli unavailable"}
+        return {"ok": False, "error": "NetworkManager 未安装（缺少 nmcli）"}
     if r.returncode == 0:
         return {"ok": True, "ssid": ssid}
     err = (r.stderr or r.stdout or "").strip().splitlines()
     return {"ok": False, "error": (err[-1] if err else "connect failed")[:160]}
 
+
+# ---------------- time & date ----------------
+TIME_CFG = "/etc/ploxos/time.json"
+TZ_CHOICES = [
+    ("Asia/Shanghai", "中国标准时间 · 北京/上海/广州"),
+    ("Asia/Chongqing", "中国标准时间 · 重庆"),
+    ("Asia/Urumqi", "中国标准时间 · 乌鲁木齐"),
+    ("Asia/Hong_Kong", "香港时间"),
+    ("Asia/Macau", "澳门时间"),
+    ("Asia/Taipei", "台北时间"),
+    ("Asia/Tokyo", "日本标准时间 · 东京"),
+    ("Asia/Seoul", "韩国标准时间 · 首尔"),
+    ("Asia/Singapore", "新加坡时间"),
+    ("Asia/Bangkok", "中南半岛时间 · 曼谷"),
+    ("Asia/Kolkata", "印度标准时间"),
+    ("Asia/Dubai", "海湾时间 · 迪拜"),
+    ("Europe/London", "英国时间 · 伦敦"),
+    ("Europe/Paris", "中欧时间 · 巴黎/柏林"),
+    ("Europe/Moscow", "莫斯科时间"),
+    ("America/New_York", "美国东部时间 · 纽约"),
+    ("America/Chicago", "美国中部时间 · 芝加哥"),
+    ("America/Denver", "美国山地时间 · 丹佛"),
+    ("America/Los_Angeles", "美国太平洋时间 · 洛杉矶"),
+    ("America/Sao_Paulo", "巴西时间 · 圣保罗"),
+    ("Australia/Sydney", "澳大利亚东部时间 · 悉尼"),
+    ("Pacific/Auckland", "新西兰时间 · 奥克兰"),
+    ("UTC", "协调世界时 UTC"),
+]
+
+
+def _read_json_file(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {} if default is None else default
+
+
+def _write_root_json(path, obj):
+    try:
+        sh(["sudo", "-n", "mkdir", "-p", os.path.dirname(path)], timeout=8)
+        code, _out = sh(["sudo", "-n", "tee", path], timeout=10,
+                        input_text=json.dumps(obj, ensure_ascii=False, indent=2))
+        sh(["sudo", "-n", "chmod", "644", path], timeout=6)
+        return code == 0
+    except Exception:
+        return False
+
+
+def _time_cfg():
+    cfg = _read_json_file(TIME_CFG, {})
+    if not isinstance(cfg, dict):
+        cfg = {}
+    cfg.setdefault("auto", True)
+    cfg.setdefault("tz", "Asia/Shanghai")
+    cfg.setdefault("rtc_local", False)
+    return cfg
+
+
+def _system_tz():
+    alias = {"PRC": "Asia/Shanghai", "ROC": "Asia/Taipei", "HKT": "Asia/Hong_Kong",
+             "Japan": "Asia/Tokyo", "Singapore": "Asia/Singapore", "GB": "Europe/London"}
+    tz = ""
+    # 以 /etc/localtime 的真实指向为准；timedatectl 只改它，/etc/timezone 可能是旧值
+    try:
+        real = os.path.realpath("/etc/localtime")
+        if "zoneinfo/" in real:
+            tz = real.split("zoneinfo/", 1)[1]
+    except Exception:
+        pass
+    if not tz:
+        try:
+            with open("/etc/timezone", encoding="utf-8") as f:
+                tz = f.read().strip()
+        except Exception:
+            pass
+    return alias.get(tz, tz or "UTC")
+
+
+def _timedatectl(prop):
+    code, out = sh(["timedatectl", "show", "-p", prop, "--value"], timeout=5)
+    return out.strip() if code == 0 else ""
+
+
+def _rtc_is_local():
+    try:
+        with open("/etc/adjtime", encoding="utf-8") as f:
+            lines = [x.strip() for x in f if x.strip()]
+        return bool(lines) and lines[-1].upper() == "LOCAL"
+    except Exception:
+        return False
+
+
+def time_status():
+    cfg = _time_cfg()
+    try:
+        time.tzset()  # 时区被 timedatectl 修改后，长驻进程必须重新加载，否则偏移量仍是旧值
+    except Exception:
+        pass
+    now = datetime.now().astimezone()
+    off = now.utcoffset()
+    return {
+        "ok": True,
+        "epoch": int(time.time()),
+        "iso": now.isoformat(timespec="seconds"),
+        "date": now.strftime("%Y-%m-%d"),
+        "time": now.strftime("%H:%M:%S"),
+        "tz": _system_tz(),
+        "tz_label": dict(TZ_CHOICES).get(_system_tz(), _system_tz()),
+        "offset": int(off.total_seconds()) if off else 0,
+        "offset_text": "UTC%+d" % (int(off.total_seconds()) // 3600) if off else "UTC",
+        "auto": bool(cfg.get("auto", True)),
+        "rtc_local": _rtc_is_local(),
+        "ntp_enabled": _timedatectl("NTP").lower() == "yes",
+        "ntp_synced": _timedatectl("NTPSynchronized").lower() == "yes",
+        "zones": [{"id": z, "label": l} for z, l in TZ_CHOICES],
+    }
+
+
+def _valid_tz(tz):
+    tz = (tz or "").strip()
+    if not tz or len(tz) > 64 or ".." in tz or tz.startswith("/"):
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9_+\-/]+", tz):
+        return False
+    return os.path.exists("/usr/share/zoneinfo/" + tz)
+
+
+def time_set_tz(tz):
+    if not _valid_tz(tz):
+        return {"ok": False, "error": "无效的时区"}
+    code, out = sh(["sudo", "-n", "timedatectl", "set-timezone", tz], timeout=12)
+    if code != 0:
+        target = "/usr/share/zoneinfo/" + tz
+        code2, out2 = sh(["sudo", "-n", "ln", "-sf", target, "/etc/localtime"], timeout=8)
+        if code2 != 0:
+            return {"ok": False, "error": (out or out2 or "设置失败")[:200]}
+    # 无论走哪条路径都同步 /etc/timezone，避免状态读取到旧时区
+    sh(["sudo", "-n", "sh", "-c", "printf '%s\\n' \"$1\" | tee /etc/timezone >/dev/null", "_", tz], timeout=8)
+    cfg = _time_cfg()
+    cfg["tz"] = tz
+    _write_root_json(TIME_CFG, cfg)
+    return {"ok": True, "status": time_status()}
+
+
+def _apply_epoch(epoch):
+    epoch = int(epoch)
+    code, out = sh(["sudo", "-n", "date", "-s", "@%d" % epoch], timeout=8)
+    if code != 0:
+        return False, out
+    # 同步硬件时钟；失败不影响系统时间
+    sh(["sudo", "-n", "hwclock", "--systohc"], timeout=10)
+    return True, ""
+
+
+def time_set_epoch(epoch):
+    cfg = _time_cfg()
+    if cfg.get("auto", True):
+        return {"ok": False, "error": "自动校时已开启，请先关闭再手动修改"}
+    try:
+        epoch = int(epoch)
+    except Exception:
+        return {"ok": False, "error": "时间格式错误"}
+    if abs(epoch - time.time()) > 86400 * 366 * 50:
+        return {"ok": False, "error": "时间超出合理范围"}
+    ok, err = _apply_epoch(epoch)
+    if not ok:
+        return {"ok": False, "error": (err or "设置失败")[:200]}
+    return {"ok": True, "status": time_status()}
+
+
+def time_set_auto(on):
+    cfg = _time_cfg()
+    cfg["auto"] = bool(on)
+    _write_root_json(TIME_CFG, cfg)
+    sh(["sudo", "-n", "timedatectl", "set-ntp", "true" if on else "false"], timeout=8)
+    if on:
+        sh(["sudo", "-n", "systemctl", "start", "ploxos-time-sync.service"], timeout=20)
+    return {"ok": True, "status": time_status()}
+
+
+def time_set_rtc_local(on):
+    try:
+        with open("/etc/adjtime", encoding="utf-8") as f:
+            lines = [x.rstrip("\n") for x in f]
+    except Exception:
+        lines = ["0.0 0 0.0", "0", "UTC"]
+    while len(lines) < 3:
+        lines.append("0" if len(lines) == 1 else "UTC")
+    lines[2] = "LOCAL" if on else "UTC"
+    code, out = sh(["sudo", "-n", "tee", "/etc/adjtime"], timeout=8, input_text="\n".join(lines) + "\n")
+    if code != 0:
+        return {"ok": False, "error": (out or "写入失败")[:200]}
+    cfg = _time_cfg()
+    cfg["rtc_local"] = bool(on)
+    _write_root_json(TIME_CFG, cfg)
+    sh(["sudo", "-n", "hwclock", "--hctosys"], timeout=10)
+    return {"ok": True, "status": time_status()}
+
+
+def _http_date(host):
+    req = urllib.request.Request(host, method="HEAD", headers={"User-Agent": "ploxOS-time/1.0"})
+    with urllib.request.urlopen(req, timeout=6) as r:
+        raw = r.headers.get("Date")
+    if not raw:
+        raise ValueError("no Date header")
+    dt = parsedate_to_datetime(raw)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def time_sync():
+    cfg = _time_cfg()
+    before = time.time()
+    hosts = [
+        "http://connect.rom.miui.com/generate_204",
+        "http://cp.cloudflare.com",
+        "http://www.baidu.com",
+    ]
+    last = ""
+    for h in hosts:
+        try:
+            srv = _http_date(h)
+        except Exception as e:
+            last = "%s: %s" % (h, e)
+            continue
+        drift = srv - time.time()
+        applied = False
+        if cfg.get("auto", True) and abs(drift) >= 2:
+            ok, err = _apply_epoch(srv)
+            applied = ok
+            if not ok:
+                return {"ok": False, "error": (err or "校时失败")[:200], "source": h,
+                        "drift": round(drift, 2)}
+        return {"ok": True, "source": h, "drift": round(drift, 2), "applied": applied,
+                "before": int(before), "after": int(time.time())}
+    return {"ok": False, "error": "无法连接授时服务器：" + last[:160]}
+
+
+# ---------------- device extra (settings) ----------------
+def _read_first(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return default
+
+
+def battery_status():
+    import glob
+    for d in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        return {"present": True,
+                "capacity": int(_read_first(d + "/capacity", "0") or 0),
+                "status": _read_first(d + "/status", "Unknown"),
+                "model": _read_first(d + "/model_name", "")}
+    return {"present": False, "capacity": 0, "status": "未检测到电池", "model": ""}
+
+
+def bluetooth_status():
+    code, out = sh(["bluetoothctl", "show"], timeout=6)
+    if code != 0:
+        return {"ok": False, "available": False, "powered": False,
+                "error": "未安装蓝牙工具或没有适配器"}
+    powered = "Powered: yes" in out
+    ctrl = ""
+    for line in out.splitlines():
+        if line.startswith("Controller "):
+            ctrl = line.split()[1]
+            break
+    return {"ok": True, "available": bool(ctrl), "powered": powered, "controller": ctrl}
+
+
+def bluetooth_power(on):
+    st = bluetooth_status()
+    if not st.get("available"):
+        return {"ok": False, "error": "未检测到蓝牙适配器"}
+    code, out = sh(["bluetoothctl", "power", "on" if on else "off"], timeout=10)
+    return {"ok": code == 0, "error": "" if code == 0 else out[-160:]}
+
+
+def wifi_power(on):
+    code, out = sh(["nmcli", "radio", "wifi", "on" if on else "off"], timeout=15)
+    return {"ok": code == 0, "error": "" if code == 0 else out[-160:]}
+
+
+def firewall_status():
+    code, out = sh(["ufw", "status"], timeout=8)
+    if code != 0:
+        return {"available": False, "active": False, "text": "未安装 ufw"}
+    active = "Status: active" in out
+    return {"available": True, "active": active, "text": out.strip()[:400]}
+
+
+def display_info():
+    code, out = sh(["xrandr", "--current"], timeout=6)
+    res = ""
+    rate = ""
+    m = re.search(r"\*?(\d+x\d+)\s+([\d.]+)\*", out or "")
+    if m:
+        res, rate = m.group(1), m.group(2)
+    return {"resolution": res, "rate": rate}
+
+
+def device_extra():
+    return {"ok": True, "battery": battery_status(), "bluetooth": bluetooth_status(),
+            "firewall": firewall_status(), "display": display_info(),
+            "cpu": _read_first("/proc/cpuinfo", "").split("model name")[-1].split(":")[-1].strip()[:80] if "model name" in _read_first("/proc/cpuinfo", "") else "",
+            "ime": {"fcitx": bool(shutil.which("fcitx5")), "engine": "Fcitx5 · 拼音"},
+            "wifi_power": sh(["nmcli", "radio", "wifi"], timeout=6)[1].strip() == "enabled"}
+
+
+# ---------------- display ----------------
+DISPLAY_CFG = "/etc/ploxos/display.json"
+
+
+def _xrandr_output():
+    code, out = sh(["xrandr", "--query"], timeout=6)
+    if code != 0:
+        return ""
+    for line in out.splitlines():
+        if " connected" in line:
+            return line.split()[0]
+    return ""
+
+
+def display_status():
+    cfg = _read_json_file(DISPLAY_CFG, {})
+    out = _xrandr_output()
+    return {"ok": True, "output": out, "brightness": float(cfg.get("brightness", 1.0)),
+            "available": bool(out)}
+
+
+def display_set_brightness(value):
+    try:
+        v = max(0.35, min(1.0, float(value)))
+    except Exception:
+        return {"ok": False, "error": "亮度值无效"}
+    out = _xrandr_output()
+    if not out:
+        return {"ok": False, "error": "没有可调节的显示输出"}
+    code, msg = sh(["xrandr", "--output", out, "--brightness", "%.2f" % v], timeout=6)
+    if code != 0:
+        return {"ok": False, "error": (msg or "xrandr 失败")[:200]}
+    cfg = _read_json_file(DISPLAY_CFG, {})
+    cfg["brightness"] = v
+    _write_root_json(DISPLAY_CFG, cfg)
+    return {"ok": True, "brightness": v, "output": out}
+
+
+# ---------------- system update ----------------
+UPDATE_CFG = "/etc/ploxos/update.json"
+UPDATE_STATE = "/var/lib/ploxos/update-state.json"
+UPDATE_MANIFEST = "https://raw.githubusercontent.com/sishangqu/ploxOS/main/update.json"
+UPDATE_JOB = {"running": False, "ok": None, "action": "", "stage": "", "pct": 0,
+              "log": "", "upgradable": 0, "latest": "", "notes": ""}
+UPDATE_LOCK = threading.Lock()
+_update_last = [0.0]
+
+
+def _update_log(line):
+    UPDATE_JOB["log"] = (UPDATE_JOB["log"] + line + "\n")[-16000:]
+
+
+def _update_view():
+    return {k: UPDATE_JOB.get(k) for k in
+            ("running", "ok", "action", "stage", "pct", "upgradable", "latest", "notes")}
+
+
+def current_version():
+    vers = {"version": "4.19", "pretty": "ploxOS v4.19 (Halo)", "build": "", "kernel": os.uname().release}
+    try:
+        with open("/etc/os-release", encoding="utf-8") as f:
+            for line in f:
+                if "=" not in line:
+                    continue
+                k, v = line.strip().split("=", 1)
+                v = v.strip().strip('"')
+                if k == "NOVAOS_VERSION":
+                    vers["version"] = v
+                elif k == "PRETTY_NAME":
+                    vers["pretty"] = v
+                elif k == "BUILD_ID":
+                    vers["build"] = v
+    except Exception:
+        pass
+    return vers
+
+
+def _update_cfg():
+    cfg = _read_json_file(UPDATE_CFG, {})
+    if not isinstance(cfg, dict):
+        cfg = {}
+    cfg.setdefault("channel", "stable")
+    cfg.setdefault("auto", False)
+    return cfg
+
+
+def _apt_upgradable():
+    code, out = sh(["apt", "list", "--upgradable"], timeout=30)
+    if code != 0:
+        return 0
+    return sum(1 for line in out.splitlines() if "/" in line and "upgradable from" in line)
+
+
+def _ver_tuple(v):
+    nums = re.findall(r"\d+", v or "")
+    return tuple(int(x) for x in nums[:4]) if nums else (0,)
+
+
+def _fetch_manifest():
+    try:
+        req = urllib.request.Request(UPDATE_MANIFEST, headers={"User-Agent": "ploxOS-update/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def update_status():
+    cfg = _update_cfg()
+    cur = current_version()
+    state = _read_json_file(UPDATE_STATE, {})
+    return {"ok": True, "current": cur, "channel": cfg.get("channel", "stable"),
+            "auto": bool(cfg.get("auto", False)), "job": _update_view(),
+            "upgradable": int(state.get("upgradable", 0) or 0),
+            "last_check": state.get("last_check", 0),
+            "latest": state.get("latest", ""), "notes": state.get("notes", "")}
+
+
+def _update_run(cmd, stage_prefix="", index_mode=False):
+    env = dict(os.environ)
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    env["LANG"] = "C.UTF-8"
+    _update_log("$ " + " ".join(cmd))
+    gets = [0]
+    unpack = [0]
+    setup = [0]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, bufsize=1, env=env)
+        for raw in proc.stdout:
+            line = raw.rstrip("\n")
+            if not line.strip():
+                continue
+            _update_log(line)
+            if index_mode and line.startswith("Get:"):
+                gets[0] += 1
+                UPDATE_JOB.update(pct=min(28, 5 + gets[0] * 3))
+            elif line.startswith("Unpacking "):
+                unpack[0] += 1
+                UPDATE_JOB.update(stage="解包 %d" % unpack[0], pct=min(70, 30 + unpack[0] * 2))
+            elif line.startswith("Setting up "):
+                setup[0] += 1
+                UPDATE_JOB.update(stage="配置 " + line[11:][:40], pct=min(95, 70 + setup[0]))
+            elif line.startswith("Processing triggers"):
+                UPDATE_JOB.update(stage="收尾", pct=96)
+            elif line.startswith("Need to get") or line.startswith("Fetched "):
+                UPDATE_JOB.update(pct=max(30, UPDATE_JOB.get("pct", 0)))
+        proc.wait(timeout=600)
+        return proc.returncode == 0, ""
+    except Exception as e:
+        _update_log("错误：%s" % e)
+        return False, str(e)
+
+
+def _update_worker(action):
+    UPDATE_JOB.update(running=True, ok=None, action=action, stage="准备", pct=2,
+                      upgradable=0, latest="", notes="")
+    ok = False
+    try:
+        if action == "check":
+            UPDATE_JOB.update(stage="更新软件索引", pct=3)
+            ok, _ = _update_run(["sudo", "-n", "apt-get", "update"], index_mode=True)
+            if not ok:
+                UPDATE_JOB.update(running=False, ok=False, stage="索引更新失败", pct=100)
+                _update_log("软件索引更新失败，请检查网络。")
+                return
+            UPDATE_JOB.update(stage="检查可用更新", pct=45)
+            n = _apt_upgradable()
+            UPDATE_JOB.update(stage="检查系统镜像", pct=70)
+            man = _fetch_manifest()
+            cur = current_version()["version"]
+            latest = ""
+            notes = ""
+            if man:
+                latest = str(man.get("version", "") or "")
+                notes = str(man.get("notes", "") or "")
+                if latest and _ver_tuple(latest) > _ver_tuple(cur):
+                    UPDATE_JOB.update(stage="发现新版本 " + latest, pct=90)
+                else:
+                    latest = cur
+            state = {"upgradable": n, "last_check": int(time.time()),
+                     "latest": latest, "notes": notes}
+            _write_root_json(UPDATE_STATE, state)
+            UPDATE_JOB.update(upgradable=n, latest=latest, notes=notes,
+                              stage="完成", pct=100, running=False, ok=True)
+            _update_log("检查完成：%d 个软件包可更新。" % n)
+            return
+        # upgrade
+        UPDATE_JOB.update(stage="准备升级", pct=5)
+        ok, _ = _update_run(["sudo", "-n", "apt-get", "upgrade", "-y"])
+        if not ok:
+            _update_log("升级失败，可能是只读介质或磁盘空间不足。")
+        UPDATE_JOB.update(running=False, ok=ok, stage=("完成" if ok else "失败"),
+                          pct=100 if ok else UPDATE_JOB.get("pct", 0))
+        if ok:
+            n = _apt_upgradable()
+            UPDATE_JOB.update(upgradable=n)
+            _update_log("系统软件包升级完成，剩余可更新 %d 个。" % n)
+    except Exception as e:
+        _update_log("任务异常：%s" % e)
+        UPDATE_JOB.update(running=False, ok=False, stage="失败")
+
+
+def update_start(action):
+    action = action or "check"
+    if action not in ("check", "upgrade"):
+        return {"ok": False, "error": "不支持的操作"}
+    if not UPDATE_LOCK.acquire(blocking=False):
+        return {"ok": False, "error": "已有更新任务在运行"}
+    try:
+        UPDATE_JOB.update(running=True, ok=None, action=action, stage="准备", pct=1, log="")
+        threading.Thread(target=lambda: (_update_worker(action), UPDATE_LOCK.release()),
+                         daemon=True).start()
+        return {"ok": True}
+    except Exception as e:
+        UPDATE_LOCK.release()
+        return {"ok": False, "error": str(e)}
+
+
+def update_set_config(channel=None, auto=None):
+    cfg = _update_cfg()
+    if channel in ("stable", "beta"):
+        cfg["channel"] = channel
+    if auto is not None:
+        cfg["auto"] = bool(auto)
+    _write_root_json(UPDATE_CFG, cfg)
+    return {"ok": True, "channel": cfg["channel"], "auto": cfg["auto"]}
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "NovaShell/2.0"
@@ -1302,6 +1843,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(net_devices())
         if path == "/api/audio":
             return self._json(audio_status())
+        if path == "/api/time":
+            return self._json(time_status())
+        if path == "/api/time/zones":
+            return self._json({"ok": True, "zones": [{"id": z, "label": l} for z, l in TZ_CHOICES]})
+        if path == "/api/display":
+            return self._json(display_status())
+        if path == "/api/device/extra":
+            return self._json(device_extra())
+        if path == "/api/update":
+            return self._json(update_status())
+        if path == "/api/update/job":
+            return self._json({"ok": True, "job": _update_view()})
         if path == "/api/disk/list":
             q = parse_qs(parsed.query)
             auto = q.get("auto", ["0"])[0] not in ("0", "false")
@@ -1397,6 +1950,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": code == 0, "log": out.strip()[-300:]})
         if path == "/api/audio":
             return self._json(audio_set(data.get("percent"), data.get("muted")))
+        if path == "/api/time":
+            if "tz" in data:
+                return self._json(time_set_tz(data.get("tz")))
+            if "epoch" in data:
+                return self._json(time_set_epoch(data.get("epoch")))
+            if "auto" in data:
+                return self._json(time_set_auto(data.get("auto")))
+            if "rtc_local" in data:
+                return self._json(time_set_rtc_local(data.get("rtc_local")))
+            return self._json({"ok": False, "error": "缺少参数"})
+        if path == "/api/time/sync":
+            return self._json(time_sync())
+        if path == "/api/display/brightness":
+            return self._json(display_set_brightness(data.get("value", 1)))
+        if path == "/api/net/wifi/power":
+            return self._json(wifi_power(bool(data.get("on"))))
+        if path == "/api/bluetooth/power":
+            return self._json(bluetooth_power(bool(data.get("on"))))
+        if path == "/api/update/check":
+            return self._json(update_start("check"))
+        if path == "/api/update/start":
+            return self._json(update_start("upgrade"))
+        if path == "/api/update/config":
+            return self._json(update_set_config(data.get("channel"), data.get("auto")))
         if path == "/api/disk/mount":
             return self._json(disk_mount(data.get("device", "")))
         if path == "/api/disk/unmount":

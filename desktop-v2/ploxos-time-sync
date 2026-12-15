@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""ploxOS 校时服务：按配置自动校准时区与系统时间。
+
+由 ploxos-time-sync.timer 在开机 25 秒后以及每 6 小时拉起。
+只信任 HTTPS/HTTP 响应头里的 Date，不依赖 NTP 端口，适合虚拟机和受限网络。
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import timezone
+from email.utils import parsedate_to_datetime
+
+CFG = "/etc/ploxos/time.json"
+
+
+def sh(cmd, timeout=10):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except Exception as e:
+        return 1, str(e)
+
+
+def load_cfg():
+    try:
+        with open(CFG, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def apply_tz(tz):
+    if not tz or ".." in tz or not os.path.exists("/usr/share/zoneinfo/" + tz):
+        return
+    code, _ = sh(["timedatectl", "set-timezone", tz])
+    if code != 0:
+        sh(["ln", "-sf", "/usr/share/zoneinfo/" + tz, "/etc/localtime"])
+        sh(["sh", "-c", "printf '%s\\n' \"$1\" > /etc/timezone", "_", tz])
+
+
+def fetch_epoch(url):
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "ploxOS-time/1.0"})
+    with urllib.request.urlopen(req, timeout=6) as r:
+        raw = r.headers.get("Date")
+    if not raw:
+        raise ValueError("no Date header")
+    dt = parsedate_to_datetime(raw)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def main():
+    cfg = load_cfg()
+    if cfg.get("tz"):
+        apply_tz(str(cfg["tz"]))
+    if not cfg.get("auto", True):
+        print("auto sync disabled")
+        return 0
+    hosts = [
+        "http://connect.rom.miui.com/generate_204",
+        "http://cp.cloudflare.com",
+        "http://www.baidu.com",
+    ]
+    for h in hosts:
+        try:
+            srv = fetch_epoch(h)
+        except Exception as e:
+            print("skip", h, e)
+            continue
+        drift = srv - time.time()
+        print("source", h, "drift %.2fs" % drift)
+        if abs(drift) >= 2:
+            code, out = sh(["date", "-s", "@%d" % int(srv)])
+            if code == 0:
+                sh(["hwclock", "--systohc"])
+                print("clock updated")
+            else:
+                print("set failed", out)
+        return 0
+    print("no time source reachable")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

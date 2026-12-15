@@ -1,0 +1,11 @@
+[Unit]
+Description=ploxOS 定时校准系统时间
+
+[Timer]
+OnBootSec=25s
+OnUnitActiveSec=6h
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

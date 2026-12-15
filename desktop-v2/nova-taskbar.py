@@ -396,6 +396,10 @@ class Taskbar(Gtk.Window):
 
     def tick(self):
         import time
+        try:
+            time.tzset()  # 设置里改了时区后立即生效，无需重启任务栏
+        except Exception:
+            pass
         self.clock.set_text(time.strftime("%H:%M"))
         wd = "一二三四五六日"[int(time.strftime("%w")) - 1]
         self.date.set_text(time.strftime("%Y/%m/%d") + " 周" + wd)
