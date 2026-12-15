@@ -1,0 +1,7 @@
+{
+  "version": "4.19",
+  "channel": "stable",
+  "date": "2026-12-15",
+  "notes": "新增鸿蒙风格设置中心、系统更新与自动校时；修复时间日期与双系统 RTC 偏差。",
+  "url": "https://github.com/sishangqu/ploxOS"
+}

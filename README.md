@@ -7,7 +7,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.18 · Pulse**
+- 桌面版本：**v4.19 · Halo**
 - 架构：x86_64
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
@@ -32,6 +32,9 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 网络：NetworkManager 状态、真实错误、一键修复、重启 NM；`nova` 已加入 `netdev` 组并配置 polkit。
 - 应用市场：33 个精选应用、8 个分类，真实 apt 安装并显示依赖解析/下载/解包/配置进度，支持卸载与索引更新。
 - 动画预算：完整 / 精简 / 关闭三档，默认精简，只对 transform 与 opacity 做过渡；设置页可用 rAF 实测当前帧率。
+- 鸿蒙风格设置中心：账户卡、搜索、五组分类、20 个真实子页（WLAN、蓝牙、电池、存储、安全、日期时间、更新等）。
+- 时间与日期：内置 HTTP 校时服务，开机与每 6 小时校准；可选时区、24 小时制、日期格式，以及 Windows 双系统 RTC 本地时间开关。
+- 系统更新：检查 `update.json` 清单与 apt 可升级包，真实执行 `apt-get upgrade` 并显示进度与日志。
 - 磁盘管理：查看磁盘/分区表/分区、自动挂载；支持重建 GPT/MBR、格式化 ext4/FAT32/exFAT/NTFS/swap、改卷标、文件系统检查、擦除签名、SMART 与整盘弹出。危险操作需输入设备名确认，系统盘会被锁定。
 - 声音：ALSA 音量/静音，控制中心滑条 + 设置页状态；无声卡时明确提示而不是假装可调。
 - 开关机：同步返回结果并提示失败原因，控制中心电源栏固定可见。
@@ -52,7 +55,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.18 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.19 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -60,13 +63,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.18-amd64.iso -boot d
+  -cdrom ploxOS-v4.19-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.18-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.19-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
