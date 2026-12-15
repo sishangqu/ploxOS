@@ -40,6 +40,9 @@ const ICONS = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2.8"/><path d="M3.8 6.6 12 13l8.2-6.4"/>',
   spark: '<path d="M12 2.4l2 6.1 6.1 2-6.1 2-2 6.1-2-6.1-6.1-2 6.1-2z"/><path d="M19 15.2l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z"/>',
   shield: '<path d="M12 3.2 20 6v6.2c0 4.2-3.2 7.1-8 8.6-4.8-1.5-8-4.4-8-8.6V6z"/><path d="m9 12 2 2 4-4"/>',
+  lock: '<rect x="4.6" y="10" width="14.8" height="10.4" rx="3.2"/><path d="M8.2 10V7.5a3.8 3.8 0 0 1 7.6 0V10"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/>',
+  fingerprint: '<path d="M12 3.4c-3.2 0-5.8 2.6-5.8 5.8v3.6M17.8 9.2c0-3.2-2.6-5.8-5.8-5.8"/><path d="M9.2 9.4c0-1.6 1.2-2.8 2.8-2.8s2.8 1.2 2.8 2.8v3.4c0 3.8-1.6 6.2-3.4 8"/><path d="M6.2 13.2v3.2c0 1.8-.6 3.2-1.4 4.2M17.8 12.8c0 4.4-1.4 7.2-3.2 9M12 9.8v4.2c0 2.4-.6 4.4-1.6 6"/><path d="M14 20.8c1-1.6 1.8-4 1.8-6.8"/>',
+  camera: '<rect x="3" y="6.4" width="12.4" height="11.2" rx="3"/><path d="M15.4 10.2 21 7.2v9.6l-5.6-3z"/><circle cx="8.4" cy="12" r="2.4"/>',
   store: '<path d="M4.4 9.6 5.9 4.4h12.2l1.5 5.2"/><path d="M4.4 9.6a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0"/><path d="M5.6 12v6.2a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4V12"/><path d="M10 19.6v-4.4h4v4.4"/>',
   down: '<path d="M12 4v10.5"/><path d="M7.4 10.4 12 15l4.6-4.6"/><path d="M5 19.2h14"/>',
   up2: '<path d="M12 19V8.5"/><path d="M7.4 12.6 12 8l4.6 4.6"/><path d="M5 4.8h14"/>',
@@ -1225,9 +1228,14 @@ const SET_HOME_GROUPS = [
 ];
 
 function settingsHomeHTML() {
+  const me = (typeof AUTH !== 'undefined' && AUTH && AUTH.user) ? AUTH.user : null;
+  const nm = me ? (me.display || me.name || '访客') : '访客';
+  const role = me && me.guest ? '访客会话 · 尚未创建本地账户'
+    : (me && me.role === 'admin' ? 'ploxOS 本机账户 · 管理员' : 'ploxOS 本机账户 · 标准用户');
+  const av = me ? (me.avatar || nm.slice(0, 1).toUpperCase()) : 'N';
   const hero = `<div class="hs-hero">
-    <div class="hs-avatar">n</div>
-    <div class="hs-hero-main"><b>nova</b><em>ploxOS 本机账户 · 管理员</em></div>
+    <div class="hs-avatar">${escapeHtml(av)}</div>
+    <div class="hs-hero-main"><b>${escapeHtml(nm)}</b><em>${escapeHtml(role)}</em></div>
     <button class="hs-hero-btn" data-set-go="account">账户</button>
   </div>
   <div class="hs-search"><i data-icon="search"></i><input id="setSearch" placeholder="搜索设置项，例如 时间、更新、声音" autocomplete="off"></div>`;
@@ -1844,7 +1852,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.19 · Halo</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.20 · Aegis</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1857,7 +1865,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.19'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.20'}</span>`, noArrow: true });
   },
 };
 
@@ -2678,7 +2686,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.19 · Halo</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.20 · Aegis</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -3393,3 +3401,599 @@ document.addEventListener('click', e => {
       .catch(() => toast('连接失败'));
   }
 });
+
+/* ================= 本地账户、登录与锁屏 ================= */
+let AUTH = {
+  ready: false, users: [], user: null, caps: {}, loggedIn: false, locked: false,
+  auto: false, selected: null, busy: false, idleTimer: null, screenOff: false,
+  lastActivity: Date.now(), lastError: '',
+};
+
+async function authGetStatus() {
+  try {
+    const r = await fetch('/api/auth/status', { cache: 'no-store' });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+async function authPost(path, body) {
+  try {
+    const r = await fetch(path, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    let d = {};
+    try { d = await r.json(); } catch (e) {}
+    if (d.ok === undefined) d.ok = r.ok;
+    d.http = r.status;
+    return d;
+  } catch (e) {
+    return { ok: false, error: '无法连接本地认证服务' };
+  }
+}
+
+function authSelectedUser() {
+  return AUTH.users.find(u => u.id === AUTH.selected) || AUTH.users[0] || null;
+}
+
+function authRoleLabel(u) {
+  return u && u.role === 'admin' ? '管理员' : '标准用户';
+}
+
+function authAvatar(u, cls = '') {
+  if (!u) return '';
+  const bg = u.color || '#5b6cff';
+  return `<span class="auth-avatar ${cls}" style="background:linear-gradient(145deg,${bg},${bg}cc)">${escapeHtml(u.avatar || (u.display || '?').slice(0, 1).toUpperCase())}</span>`;
+}
+
+function authTick() {
+  const t = document.getElementById('authTime');
+  if (!t) return;
+  const d = new Date();
+  t.textContent = typeof fmtClockByPref === 'function' ? fmtClockByPref(d) : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const dt = document.getElementById('authDate');
+  if (dt) dt.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${'日一二三四五六'[d.getDay()]}`;
+}
+
+function authHide() {
+  const gate = document.getElementById('authGate');
+  if (gate) gate.hidden = true;
+  document.body.classList.remove('auth-open');
+  if (AUTH.screenOff) { AUTH.screenOff = false; const so = document.getElementById('screenOff'); if (so) so.hidden = true; }
+}
+
+function authShow(mode) {
+  const gate = document.getElementById('authGate');
+  if (!gate) return;
+  if (mode === 'locked' && !AUTH.users.length) mode = 'guest';
+  gate.hidden = false;
+  document.body.classList.add('auth-open');
+  const card = document.getElementById('authCard');
+  if (!card) return;
+  if (mode === 'guest') card.innerHTML = authGuestHTML();
+  else if (mode === 'locked' || AUTH.locked) card.innerHTML = authLockedHTML();
+  else card.innerHTML = authLoginHTML();
+  hydrate(card);
+  authBindCard();
+  authTick();
+}
+
+function authUserChipsHTML() {
+  if (AUTH.users.length <= 1) return '';
+  return `<div class="auth-users">${AUTH.users.map(u => `
+    <button class="auth-userchip ${u.id === AUTH.selected ? 'on' : ''}" data-auth-select="${escapeHtml(u.id)}">
+      ${authAvatar(u, 'sm')}<span>${escapeHtml(u.display || u.name)}</span>
+    </button>`).join('')}</div>`;
+}
+
+function authBioHTML(u, locked) {
+  const fp = AUTH.caps.fingerprint || {};
+  const cam = AUTH.caps.camera || {};
+  const fpOn = !!(u && u.fingerprint && fp.available);
+  const faceOn = !!(u && u.face && cam.face_ready);
+  const hint = (u && (u.fingerprint || u.face)) ? '' :
+    '可在 设置 → 账户 中录入指纹或人脸';
+  return `<div class="auth-bio">
+    <button class="auth-bio-btn" data-auth-bio="fingerprint" ${fpOn ? '' : 'disabled'} title="${escapeHtml(fp.detail || '')}">
+      <i data-icon="fingerprint"></i>指纹
+    </button>
+    <button class="auth-bio-btn" data-auth-bio="face" ${faceOn ? '' : 'disabled'} title="${escapeHtml(cam.detail || '')}">
+      <i data-icon="camera"></i>人脸
+    </button>
+    <span class="auth-bio-hint">${escapeHtml(hint || (fpOn || faceOn ? '也可直接输入密码' : '未检测到生物识别硬件'))}</span>
+  </div>`;
+}
+
+function authLoginHTML() {
+  const u = authSelectedUser();
+  if (!u) return authGuestHTML();
+  return `${authUserChipsHTML()}
+    <div class="auth-userline">${authAvatar(u, 'lg')}
+      <div><b>${escapeHtml(u.display || u.name)}</b>
+        <em>${authRoleLabel(u)} · @${escapeHtml(u.name)}</em></div>
+    </div>
+    <label class="auth-label" for="authPass">输入密码登录</label>
+    <input class="auth-input" id="authPass" type="password" autocomplete="current-password"
+      placeholder="密码" autofocus>
+    <div class="auth-row"><button class="auth-btn" id="authGo">登录</button></div>
+    <div class="auth-error" id="authErr"></div>
+    ${authBioHTML(u, false)}
+    <div class="auth-switch">
+      <button id="authSwitchUser">切换账户</button>
+      ${AUTH.users.length <= 1 ? ' · <button id="authSetupHint">在设置中管理账户</button>' : ''}
+    </div>`;
+}
+
+function authLockedHTML() {
+  const u = AUTH.user || authSelectedUser();
+  if (!u) return authGuestHTML();
+  return `<div class="auth-userline">${authAvatar(u, 'lg')}
+      <div><b>${escapeHtml(u.display || u.name)}</b><em>屏幕已锁定 · 需要验证身份</em></div>
+    </div>
+    <label class="auth-label" for="authPass">输入密码解锁</label>
+    <input class="auth-input" id="authPass" type="password" autocomplete="current-password"
+      placeholder="密码" autofocus>
+    <div class="auth-row"><button class="auth-btn" id="authGo">解锁</button></div>
+    <div class="auth-error" id="authErr"></div>
+    ${authBioHTML(u, true)}
+    <div class="auth-switch"><button id="authSwitchUser">切换账户</button> · <button id="authLockNowAgain">重新锁定</button></div>`;
+}
+
+function authGuestHTML() {
+  return `<div class="auth-userline">${authAvatar({ display: 'N', color: '#5b6cff' }, 'lg')}
+      <div><b>尚未创建本地账户</b><em>ploxOS 将自动登录访客会话</em></div>
+    </div>
+    <div class="auth-sheet-note" style="margin:4px 0 16px">没有账户时系统不会拦截，直接进入桌面。创建账户后，开机将显示登录页，并支持密码、指纹或摄像头人脸解锁。</div>
+    <div class="auth-row"><button class="auth-btn" id="authGuestGo">进入桌面</button></div>
+    <div class="auth-switch"><button id="authSetupHint">创建第一个账户</button></div>`;
+}
+
+function authShowError(msg) {
+  const e = document.getElementById('authErr');
+  if (e) e.textContent = msg || '';
+}
+
+function authSetPreview(dataUri) {
+  if (!dataUri) return;
+  const card = document.getElementById('authCard');
+  if (!card || document.getElementById('authPreviewBox')) return;
+  const box = document.createElement('div');
+  box.id = 'authPreviewBox';
+  box.className = 'auth-preview';
+  box.innerHTML = `<img src="${dataUri}" alt="摄像头抓拍"><span>本次摄像头抓拍<br>未通过时请调整光线与坐姿</span>`;
+  card.appendChild(box);
+}
+
+function authBusy(on, label) {
+  AUTH.busy = on;
+  const go = document.getElementById('authGo');
+  if (go) { go.disabled = on; if (label) go.textContent = label; }
+  document.querySelectorAll('[data-auth-bio]').forEach(b => { if (on) b.disabled = true; });
+}
+
+async function authDo(method) {
+  if (AUTH.busy) return;
+  const u = AUTH.locked ? (AUTH.user || authSelectedUser()) : authSelectedUser();
+  if (!u) return;
+  const passEl = document.getElementById('authPass');
+  const password = passEl ? passEl.value : '';
+  if (method === 'password' && !password) { authShowError('请输入密码'); return; }
+  authShowError('');
+  authBusy(true, method === 'password' ? '验证中…' : (method === 'fingerprint' ? '请按压指纹…' : '正在拍照…'));
+  const path = AUTH.locked ? '/api/auth/unlock' : '/api/auth/login';
+  const r = await authPost(path, { user_id: u.id, password, method });
+  authBusy(false);
+  if (r.ok) {
+    if (AUTH.locked) {
+      AUTH.locked = false; AUTH.loggedIn = true; authHide(); authStartIdle();
+      toast('已解锁'); return;
+    }
+    // 登录成功后重新载入，让所有页面轮询带上新的会话 Cookie。
+    setTimeout(() => location.reload(), 80);
+    return;
+  }
+  authShowError(r.error || '验证失败');
+  if (r.preview) authSetPreview(r.preview);
+  const go = document.getElementById('authGo');
+  if (go) go.textContent = AUTH.locked ? '解锁' : '登录';
+  document.querySelectorAll('[data-auth-bio]').forEach(b => {
+    const kind = b.dataset.authBio;
+    b.disabled = !!(kind === 'fingerprint' ? !(u.fingerprint && (AUTH.caps.fingerprint || {}).available)
+                                          : !(u.face && (AUTH.caps.camera || {}).face_ready));
+  });
+}
+
+function authBindCard() {
+  document.getElementById('authGo')?.addEventListener('click', () => authDo('password'));
+  document.getElementById('authPass')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); authDo('password'); }
+  });
+  document.querySelectorAll('[data-auth-select]').forEach(el => {
+    el.addEventListener('click', () => {
+      AUTH.selected = el.dataset.authSelect;
+      authShow(AUTH.locked ? 'locked' : 'login');
+    });
+  });
+  document.querySelectorAll('[data-auth-bio]').forEach(el => {
+    el.addEventListener('click', () => authDo(el.dataset.authBio));
+  });
+  document.getElementById('authSwitchUser')?.addEventListener('click', async () => {
+    await authPost('/api/auth/logout', {});
+    location.reload();
+  });
+  document.getElementById('authSetupHint')?.addEventListener('click', () => {
+    if (AUTH.users.length === 0) {
+      // 访客会话下直接打开设置里的账户页，创建第一个账户。
+      authHide();
+      setTimeout(() => { openApp('settings'); setTimeout(() => settingsShow('account'), 220); }, 80);
+    } else {
+      authHide();
+      setTimeout(() => { openApp('settings'); setTimeout(() => settingsShow('account'), 220); }, 80);
+    }
+  });
+  document.getElementById('authGuestGo')?.addEventListener('click', () => {
+    AUTH.locked = false; authHide(); authStartIdle(); toast('访客会话');
+  });
+  document.getElementById('authLockNowAgain')?.addEventListener('click', () => {
+    AUTH.locked = false; AUTH.loggedIn = true; lockScreen(false);
+  });
+}
+
+async function lockScreen(off = false) {
+  if (AUTH.locked) return;
+  AUTH.locked = true;
+  if (!AUTH.users.length) {
+    authShow('guest');
+    if (off) authScreenOff(true);
+    return;
+  }
+  if (AUTH.loggedIn) await authPost('/api/auth/lock', {});
+  authShow('locked');
+  if (off) authScreenOff(true);
+}
+
+function authScreenOff(on) {
+  AUTH.screenOff = !!on;
+  const el = document.getElementById('screenOff');
+  if (el) el.hidden = !on;
+}
+
+function authWake() {
+  if (!AUTH.screenOff) return;
+  authScreenOff(false);
+  if (AUTH.locked) authShow(AUTH.users.length ? 'locked' : 'guest');
+}
+
+function authStartIdle() {
+  clearTimeout(AUTH.idleTimer);
+  AUTH.idleTimer = null;
+  if (!AUTH.loggedIn || AUTH.locked) return;
+  const mins = Number(SET_PREFS.screenTimeout ?? '5');
+  if (!mins || mins <= 0) return;
+  AUTH.idleTimer = setTimeout(() => {
+    if (AUTH.loggedIn && !AUTH.locked) lockScreen(true);
+  }, Math.max(1, mins) * 60000);
+}
+
+function authActivity() {
+  if (!AUTH.loggedIn || AUTH.locked) return;
+  const now = Date.now();
+  if (now - AUTH.lastActivity < 900) return;
+  AUTH.lastActivity = now;
+  authStartIdle();
+}
+
+async function authInit() {
+  const d = await authGetStatus();
+  if (!d) {
+    const card = document.getElementById('authCard');
+    if (card) card.innerHTML = `<div class="auth-loading"><b>桌面服务未响应</b><em>正在等待 ploxOS 后端启动…</em>
+      <button class="auth-btn" id="authRetry">重试</button></div>`;
+    document.getElementById('authRetry')?.addEventListener('click', () => location.reload());
+    return;
+  }
+  AUTH.ready = true;
+  AUTH.users = d.users || [];
+  AUTH.user = d.user || null;
+  AUTH.caps = d.caps || {};
+  AUTH.auto = !!d.auto;
+  AUTH.loggedIn = !!d.logged_in;
+  AUTH.locked = !!d.locked;
+  AUTH.selected = (d.user && d.user.id) || (AUTH.users[0] && AUTH.users[0].id) || null;
+  const foot = document.getElementById('authFootLeft');
+  if (foot) foot.textContent = `本地账户 · ${d.os_user || 'nova'}@ploxOS · 数据只保存在本机`;
+  if (d.auto || (d.logged_in && !d.locked)) {
+    authHide();
+    authStartIdle();
+  } else {
+    authShow(d.locked ? 'locked' : 'login');
+  }
+  authTick();
+}
+
+async function authRefresh() {
+  const d = await authGetStatus();
+  if (!d) return null;
+  AUTH.users = d.users || [];
+  AUTH.user = d.user || null;
+  AUTH.caps = d.caps || {};
+  AUTH.loggedIn = !!d.logged_in;
+  AUTH.locked = !!d.locked;
+  if (AUTH.user) AUTH.selected = AUTH.user.id;
+  return d;
+}
+
+/* ---------- 账户设置页 ---------- */
+function authAccountHTML() {
+  const me = AUTH.user || { display: '访客', name: 'nova', role: 'admin', color: '#5b6cff', avatar: 'N' };
+  const users = AUTH.users || [];
+  const hero = `<div class="hs-profile">
+      ${authAvatar(me, 'xl')}
+      <b>${escapeHtml(me.display || me.name || '访客')}</b>
+      <em>${users.length ? `${authRoleLabel(me)} · @${escapeHtml(me.name || '')}` : '未创建账户 · 自动登录访客会话'}</em>
+    </div>`;
+  if (!users.length) {
+    return `${hero}
+      ${sGroup('本机账户', [
+        sRow({ icon: 'plus', cls: 'blue', title: '创建第一个账户', sub: '设置用户名和密码，开启登录与锁屏', id: 'authAddUser' }),
+      ], '没有账户时 ploxOS 会自动登录，不拦截任何人。创建账户后，开机进入登录页；密码使用 PBKDF2-SHA256 加盐保存在本机。')}`;
+  }
+  const rows = users.map(u => `<button class="auth-userrow" data-auth-user="${escapeHtml(u.id)}">
+      ${authAvatar(u, 'sm')}
+      <span class="au-main"><b>${escapeHtml(u.display || u.name)}${u.id === (AUTH.user && AUTH.user.id) ? '<span class="auth-badge">当前</span>' : ''}</b>
+        <em>@${escapeHtml(u.name)} · ${authRoleLabel(u)}${u.fingerprint ? ' · 指纹' : ''}${u.face ? ' · 人脸' : ''}</em></span>
+      <span style="color:var(--ink3);font-size:18px">›</span>
+    </button>`).join('');
+  return `${hero}
+    ${sGroup('本机账户', [rows, sRow({ icon: 'plus', cls: 'blue', title: '添加账户', sub: '为新成员创建独立的登录密码', id: 'authAddUser' })],
+      '账户只用于这台电脑的登录与锁屏。管理员可以重置他人密码；删除账户不会删除该账户的个人文件。')}
+    ${sGroup('登录与安全', [
+      sRow({ go: 'security', icon: 'shield', cls: 'green', title: '锁屏、指纹与人脸', sub: '自动锁屏时间、生物识别录入与密码修改' }),
+    ])}`;
+}
+
+function authAccountBind() {
+  document.getElementById('authAddUser')?.addEventListener('click', () => openUserSheet(null));
+  document.querySelectorAll('[data-auth-user]').forEach(el => {
+    el.addEventListener('click', () => openUserSheet(el.dataset.authUser));
+  });
+}
+
+function authSheetEl() {
+  let el = document.getElementById('userSheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'userSheet';
+    el.className = 'hs-sheet';
+    el.hidden = true;
+    el.innerHTML = '<div class="hs-sheet-card" id="userSheetCard"></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', e => { if (e.target === el) el.hidden = true; });
+  }
+  return el;
+}
+
+function closeUserSheet() {
+  const el = document.getElementById('userSheet');
+  if (el) el.hidden = true;
+}
+
+function authCapsHTML() {
+  const fp = AUTH.caps.fingerprint || {};
+  const cam = AUTH.caps.camera || {};
+  return `<div class="auth-sheet-note">指纹：${escapeHtml(fp.detail || '未检测')}<br>摄像头：${escapeHtml(cam.detail || '未检测')}</div>`;
+}
+
+function openUserSheet(uid) {
+  const sheet = authSheetEl();
+  const card = document.getElementById('userSheetCard');
+  const u = uid ? AUTH.users.find(x => x.id === uid) : null;
+  const isNew = !u;
+  const isSelf = !!(u && AUTH.user && u.id === AUTH.user.id);
+  const fp = AUTH.caps.fingerprint || {};
+  const cam = AUTH.caps.camera || {};
+  card.innerHTML = `<div class="auth-form">
+    <div class="auth-form-title">${isNew ? '添加本地账户' : '账户详情'}</div>
+    ${isNew ? `<label>显示名称<input class="auth-input" id="ufDisplay" maxlength="24" placeholder="例如 Nova"></label>
+      <label>用户名（登录名）<input class="auth-input" id="ufName" maxlength="24" placeholder="nova2"></label>
+      <label>密码（至少 4 位）<input class="auth-input" id="ufPass" type="password" autocomplete="new-password"></label>
+      <label>账户类型<div class="auth-seg" id="ufRole"><button data-role="user" class="on">标准用户</button><button data-role="admin">管理员</button></div></label>`
+    : `<label>显示名称<input class="auth-input" id="ufDisplay" maxlength="24" value="${escapeHtml(u.display || '')}"></label>
+      <label>用户名<input class="auth-input" value="@${escapeHtml(u.name)}" disabled></label>
+      <label>账户类型<div class="auth-seg" id="ufRole"><button data-role="user" class="${u.role === 'user' ? 'on' : ''}">标准用户</button><button data-role="admin" class="${u.role === 'admin' ? 'on' : ''}">管理员</button></div></label>`}
+    <div class="auth-row">
+      <button class="auth-btn" id="ufSave">${isNew ? '创建账户' : '保存资料'}</button>
+      <button class="auth-btn ghost" id="ufCancel">取消</button>
+    </div>
+    <div class="auth-error" id="ufErr"></div>
+    ${isNew ? authCapsHTML() : `
+      <div class="auth-divider"></div>
+      <div class="auth-form-title" style="font-size:13px;text-align:left">生物识别</div>
+      <div class="auth-sheet-note">${authCapsHTML()}</div>
+      <div class="auth-row">
+        <button class="auth-btn ghost mini" id="ufFp">${u.fingerprint ? '关闭指纹' : (fp.available ? '录入指纹' : '指纹不可用')}</button>
+        <button class="auth-btn ghost mini" id="ufFace">${u.face ? '关闭人脸' : (cam.face_ready ? '录入人脸' : '人脸不可用')}</button>
+      </div>
+      <div class="auth-sheet-note" id="ufBioMsg"></div>
+      <div class="auth-divider"></div>
+      <div class="auth-form-title" style="font-size:13px;text-align:left">修改密码</div>
+      ${isSelf ? '<label>当前密码<input class="auth-input" id="ufOld" type="password" autocomplete="current-password"></label>' : ''}
+      <label>新密码（至少 4 位）<input class="auth-input" id="ufNew" type="password" autocomplete="new-password"></label>
+      <div class="auth-row"><button class="auth-btn ghost" id="ufPwd">更新密码</button></div>
+      <div class="auth-divider"></div>
+      <div class="auth-danger-zone"><b>删除账户</b>
+        <div class="auth-sheet-note" style="margin:6px 0 8px">${isSelf ? '删除当前账户需要输入密码，删除后会回到登录页。' : '管理员可以直接删除该账户，操作不可撤销。'}</div>
+        <label>${isSelf ? '当前密码' : '管理员密码'}<input class="auth-input" id="ufDelPass" type="password"></label>
+        <div class="auth-row"><button class="auth-btn danger" id="ufDelete">删除账户</button></div>
+      </div>`}
+  </div>`;
+  hydrate(card);
+  sheet.hidden = false;
+  let role = isNew ? 'user' : (u.role || 'user');
+  document.querySelectorAll('#ufRole [data-role]').forEach(b => {
+    b.onclick = () => {
+      role = b.dataset.role;
+      document.querySelectorAll('#ufRole [data-role]').forEach(x => x.classList.toggle('on', x === b));
+    };
+  });
+  document.getElementById('ufCancel').onclick = closeUserSheet;
+  document.getElementById('ufSave').onclick = async () => {
+    const display = document.getElementById('ufDisplay').value.trim();
+    if (!display) { document.getElementById('ufErr').textContent = '请输入显示名称'; return; }
+    let r;
+    if (isNew) {
+      const name = document.getElementById('ufName').value.trim();
+      const password = document.getElementById('ufPass').value;
+      r = await authPost('/api/auth/users/create', { name, display, password, role });
+    } else {
+      r = await authPost('/api/auth/users/update', { id: u.id, display, role });
+    }
+    if (!r.ok) { document.getElementById('ufErr').textContent = r.error || '保存失败'; return; }
+    closeUserSheet();
+    await authRefresh();
+    if (isNew) { location.reload(); return; }
+    settingsShow('account', false);
+    toast('账户资料已保存');
+  };
+  if (!isNew) {
+    document.getElementById('ufFp').onclick = async () => {
+      if (u.fingerprint) {
+        await authPost('/api/auth/biometric/disable', { kind: 'fingerprint' });
+        await authRefresh(); closeUserSheet(); settingsShow('account', false); toast('已关闭指纹登录'); return;
+      }
+      if (!fp.available) { document.getElementById('ufBioMsg').textContent = fp.detail || '指纹不可用'; return; }
+      const btn = document.getElementById('ufFp'); btn.disabled = true; btn.textContent = '等待按压…';
+      document.getElementById('ufBioMsg').textContent = '请把手指放在指纹传感器上，反复抬起 3 次。';
+      const r = await authPost('/api/auth/fingerprint/enroll', {});
+      btn.disabled = false;
+      if (!r.ok) { document.getElementById('ufBioMsg').textContent = r.error || '录入失败'; btn.textContent = '录入指纹'; return; }
+      await authRefresh(); closeUserSheet(); settingsShow('account', false); toast('指纹已录入');
+    };
+    document.getElementById('ufFace').onclick = async () => {
+      if (u.face) {
+        await authPost('/api/auth/biometric/disable', { kind: 'face' });
+        await authRefresh(); closeUserSheet(); settingsShow('account', false); toast('已关闭人脸登录'); return;
+      }
+      if (!cam.face_ready) { document.getElementById('ufBioMsg').textContent = cam.detail || '摄像头不可用'; return; }
+      const btn = document.getElementById('ufFace'); btn.disabled = true; btn.textContent = '正在拍摄…';
+      document.getElementById('ufBioMsg').textContent = '请正对摄像头，保持光线充足，连续拍摄 3 张。';
+      const r = await authPost('/api/auth/face/enroll', {});
+      btn.disabled = false;
+      if (!r.ok) { document.getElementById('ufBioMsg').textContent = r.error || '录入失败'; btn.textContent = '录入人脸'; return; }
+      await authRefresh(); closeUserSheet(); settingsShow('account', false); toast('人脸已录入');
+    };
+    document.getElementById('ufPwd').onclick = async () => {
+      const oldEl = document.getElementById('ufOld');
+      const np = document.getElementById('ufNew').value;
+      const r = await authPost('/api/auth/password', {
+        id: u.id, old_password: oldEl ? oldEl.value : '', new_password: np,
+      });
+      document.getElementById('ufBioMsg').textContent = r.ok ? '密码已更新' : (r.error || '更新失败');
+      if (r.ok) { document.getElementById('ufNew').value = ''; if (oldEl) oldEl.value = ''; }
+    };
+    document.getElementById('ufDelete').onclick = async () => {
+      if (!confirm(`确认删除账户「${u.display || u.name}」？`)) return;
+      const r = await authPost('/api/auth/users/delete', {
+        id: u.id, password: document.getElementById('ufDelPass').value,
+      });
+      if (!r.ok) { document.getElementById('ufBioMsg').textContent = r.error || '删除失败'; return; }
+      closeUserSheet();
+      if (isSelf) { location.reload(); return; }
+      await authRefresh(); settingsShow('account', false); toast('账户已删除');
+    };
+  }
+}
+
+/* ---------- 安全设置页 ---------- */
+SET_PAGES.account = { title: '账户', render: authAccountHTML, bind: authAccountBind };
+
+SET_PAGES.security = {
+  title: '安全',
+  render: () => {
+    const u = AUTH.user;
+    const fp = AUTH.caps.fingerprint || {};
+    const cam = AUTH.caps.camera || {};
+    const mins = String(SET_PREFS.screenTimeout ?? '5');
+    const seg = [['1', '1 分钟'], ['5', '5 分钟'], ['10', '10 分钟'], ['30', '30 分钟'], ['0', '永不']]
+      .map(([v, l]) => `<button data-lock-min="${v}" class="${mins === v ? 'on' : ''}">${l}</button>`).join('');
+    return `${sGroup('屏幕锁定', [
+        sRow({ icon: 'lock', cls: 'blue', title: '自动锁屏', sub: '无操作后息屏并锁定', right: `<span class="auth-seg" id="secAutoLock">${seg}</span>`, noArrow: true }),
+        sRow({ icon: 'power', cls: 'amber', title: '立即锁定', sub: '马上进入锁屏，快捷键 Ctrl+Alt+L', id: 'secLockNow' }),
+      ], '息屏后点击屏幕或按任意键唤醒锁屏。没有账户时只息屏，不要求密码。')}
+      ${sGroup('生物识别', [
+        sRow({ icon: 'fingerprint', cls: 'indigo', title: '指纹登录', sub: fp.detail || '正在检测…',
+          right: `<span class="hs-val">${u && u.fingerprint ? '已启用' : (fp.available ? '未启用' : '不可用')}</span>`, id: 'secFpRow' }),
+        sRow({ icon: 'camera', cls: 'cyan', title: '摄像头人脸', sub: cam.detail || '正在检测…',
+          right: `<span class="hs-val">${u && u.face ? '已启用' : (cam.face_ready ? '未启用' : '不可用')}</span>`, id: 'secFaceRow' }),
+      ], '生物识别是便捷登录方式，失败时始终可以退回密码。人脸特征只保存在本机用户目录，不上传网络。')}
+      ${sGroup('密码与账户', [
+        sRow({ icon: 'shield', cls: 'green', title: '账户与密码', sub: u ? `当前：${escapeHtml(u.display || u.name)}` : '尚未创建账户', go: 'account' }),
+        sRow({ icon: 'plus', cls: 'blue', title: '添加或管理账户', sub: '多用户、管理员与密码重置', go: 'account' }),
+      ])}
+      ${sGroup('系统保护', [
+        sRow({ icon: 'shield', cls: 'green', title: '卡死自动恢复', sub: '桌面无响应时自动重启，不影响文件', id: 'secGuard' }),
+        sRow({ icon: 'restart', cls: 'amber', title: '恢复模式', sub: '安全模式启动，禁用 AI 与动画', noArrow: true }),
+      ])}`;
+  },
+  bind: async () => {
+    const mins = String(SET_PREFS.screenTimeout ?? '5');
+    document.querySelectorAll('#secAutoLock [data-lock-min]').forEach(b => {
+      b.classList.toggle('on', b.dataset.lockMin === mins);
+      b.onclick = () => {
+        SET_PREFS.screenTimeout = b.dataset.lockMin;
+        saveSetPrefs(); authStartIdle(); settingsShow('security', false);
+        toast(Number(b.dataset.lockMin) ? `自动锁屏：${b.textContent}` : '已关闭自动锁屏');
+      };
+    });
+    document.getElementById('secLockNow')?.addEventListener('click', () => lockScreen(false));
+    document.getElementById('secGuard')?.addEventListener('click', () => openGuard());
+    const u = AUTH.user;
+    const fp = AUTH.caps.fingerprint || {};
+    const cam = AUTH.caps.camera || {};
+    document.getElementById('secFpRow')?.addEventListener('click', async () => {
+      if (!u) return toast('先创建账户');
+      if (u.fingerprint) { openUserSheet(u.id); return; }
+      if (!fp.available) return toast(fp.detail || '指纹不可用');
+      toast('请按压指纹传感器 3 次…');
+      const r = await authPost('/api/auth/fingerprint/enroll', {});
+      toast(r.ok ? '指纹已录入' : (r.error || '录入失败'));
+      if (r.ok) { await authRefresh(); settingsShow('security', false); }
+    });
+    document.getElementById('secFaceRow')?.addEventListener('click', async () => {
+      if (!u) return toast('先创建账户');
+      if (u.face) { openUserSheet(u.id); return; }
+      if (!cam.face_ready) return toast(cam.detail || '摄像头不可用');
+      toast('请正对摄像头…');
+      const r = await authPost('/api/auth/face/enroll', {});
+      toast(r.ok ? '人脸已录入' : (r.error || '录入失败'));
+      if (r.ok) { await authRefresh(); settingsShow('security', false); }
+    });
+  },
+};
+
+/* ---------- 全局锁定入口与空闲监听 ---------- */
+document.getElementById('btnLock')?.addEventListener('click', () => lockScreen(false));
+document.getElementById('btnLockCtl')?.addEventListener('click', () => { closeControl(); lockScreen(false); });
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && (e.key === 'l' || e.key === 'L')) {
+    e.preventDefault();
+    lockScreen(false);
+  }
+});
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => {
+  document.addEventListener(ev, () => {
+    if (AUTH.screenOff) { authWake(); return; }
+    authActivity();
+  }, { passive: true });
+});
+document.addEventListener('pointerdown', e => {
+  if (!AUTH.screenOff) return;
+  e.preventDefault();
+  e.stopPropagation();
+  authWake();
+}, true);
+
+authTick();
+setInterval(authTick, 1000);
+authInit();

@@ -26,6 +26,7 @@
     <span class="tb-chip"><i data-icon="battery"></i><em id="tbBatt">--</em></span>
     <span class="tb-time" id="tbClock">--:--</span>
     <button class="tb-btn" id="btnAssistant" title="AI 助手"><i data-icon="spark"></i></button>
+    <button class="tb-btn" id="btnLock" title="锁定屏幕（Ctrl+Alt+L）"><i data-icon="lock"></i></button>
     <button class="tb-btn panic" id="btnPanic" title="重启所有应用（卡死时使用，Ctrl+Alt+R）"><i data-icon="restart"></i></button>
     <button class="tb-btn" id="btnControl" title="控制中心"><i data-icon="tune"></i></button>
   </div>
@@ -164,10 +165,26 @@
   </div>
   <div class="ctl-power">
     <button id="btnReboot"><i data-icon="restart"></i>重启</button>
+    <button id="btnLockCtl"><i data-icon="lock"></i>锁定</button>
     <button id="btnPower" class="danger"><i data-icon="power"></i>关机</button>
   </div>
 </aside>
 
+<div id="authGate" class="auth-gate">
+  <div class="auth-wall"></div>
+  <div class="auth-top">
+    <div class="auth-brand"><span class="dot"></span>ploxOS</div>
+    <div class="auth-clock"><b id="authTime">--:--</b><span id="authDate">正在启动…</span></div>
+  </div>
+  <div class="auth-stage">
+    <div class="auth-card" id="authCard">
+      <div class="auth-loading"><i class="auth-spin"></i><b>正在启动</b><em>检查本地账户…</em></div>
+    </div>
+  </div>
+  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.20</span></div>
+</div>
+
+<div id="screenOff" class="screen-off" hidden></div>
 
 </div>
 <script src="/static/app.js"></script>
