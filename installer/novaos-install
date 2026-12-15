@@ -1,5 +1,5 @@
 #!/bin/bash
-# ploxOS v4.10 安装器：把当前 Live 系统安装到目标磁盘
+# ploxOS v4.14 安装器：把当前 Live 系统安装到目标磁盘
 # 布局：ESP 512MB + 根分区 + 数据分区（数据分区承载 /home 与 /opt）
 # 用法：sudo novaos-install /dev/vda
 #       sudo novaos-install --auto --no-poweroff /dev/vda
@@ -177,7 +177,7 @@ phase 70 "系统文件复制完成"
 phase 74 "写入 fstab 与系统配置"
 say "→ 生成 fstab 与系统配置"
 cat > "$MNT/etc/fstab" <<EOF
-# ploxOS v4.10 - installed system
+# ploxOS v4.14 - installed system
 UUID=$ROOT_UUID / ext4 defaults,noatime,errors=remount-ro 0 1
 UUID=$ESP_UUID /boot/efi vfat umask=0077 0 1
 EOF
@@ -266,12 +266,17 @@ say "→ 安装 UEFI 引导"
 mkdir -p "$MNT/boot/efi/EFI/BOOT"
 cat > "$MNT/boot/efi/EFI/BOOT/grub.cfg" <<EOF
 set timeout=3
-menuentry "ploxOS v4.10 (Aurora)" {
+menuentry "ploxOS v4.14 (Sentinel)" {
   search --no-floppy --fs-uuid $ROOT_UUID --set=root
   linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet console=tty0 console=ttyS0,115200n8
   initrd /boot/initrd.img
 }
-menuentry "ploxOS v4.10 - verbose" {
+menuentry "ploxOS v4.14 - 安全模式（禁用 AI 与动画）" {
+  search --no-floppy --fs-uuid $ROOT_UUID --set=root
+  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet novaos_safe=1 console=tty0 console=ttyS0,115200n8
+  initrd /boot/initrd.img
+}
+menuentry "ploxOS v4.14 - verbose" {
   search --no-floppy --fs-uuid $ROOT_UUID --set=root
   linux /boot/vmlinuz root=UUID=$ROOT_UUID rw console=tty0 console=ttyS0,115200n8
   initrd /boot/initrd.img
