@@ -5,12 +5,19 @@ Serves the web shell and exposes real system data / command execution
 over a loopback-only HTTP API.
 """
 
+import base64
 import email
 from datetime import datetime, timezone
+import glob
+import hashlib
+import hmac
+import importlib.util
 import imaplib
 import json
 import mimetypes
 import os
+import secrets
+import tempfile
 import nova_install as nvi
 import resource
 import pwd
@@ -1548,7 +1555,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.19", "pretty": "ploxOS v4.19 (Halo)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.20", "pretty": "ploxOS v4.20 (Aegis)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -1719,6 +1726,528 @@ def update_set_config(channel=None, auto=None):
     _write_root_json(UPDATE_CFG, cfg)
     return {"ok": True, "channel": cfg["channel"], "auto": cfg["auto"]}
 
+# ---------------- users, login & lock screen ----------------
+AUTH_DIR = os.path.join(HOME, ".config", "ploxos")
+AUTH_USERS = os.path.join(AUTH_DIR, "users.json")
+AUTH_FACE_DIR = os.path.join(AUTH_DIR, "faces")
+AUTH_COOKIE = "ploxos_session"
+AUTH_LOCK = threading.Lock()
+AUTH_BIO_LOCK = threading.Lock()
+AUTH_SESSIONS = {}
+AUTH_FAILS = {}
+AUTH_AVATAR_COLORS = ["#5b6cff", "#12a594", "#e0673f", "#9b5de5", "#2f80ed", "#d9488b"]
+AUTH_OPEN_GET = {
+    "/api/health", "/api/desk", "/api/stats", "/api/weather", "/api/time",
+    "/api/ai/status", "/api/guard/status", "/api/audio", "/api/media/stream",
+}
+AUTH_OPEN_ANY = {
+    "/api/auth/status", "/api/auth/login", "/api/auth/unlock",
+    "/api/auth/logout", "/api/auth/caps",
+}
+AUTH_FACE_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ploxos-face.py")
+AUTH_GATE_FLAG = "/tmp/ploxos-gate"
+OS_USER = pwd.getpwuid(os.getuid()).pw_name
+
+
+def _auth_gate_flag(on):
+    """登录页/锁屏时隐藏原生任务栏，并让桌面壳铺满全屏。"""
+    try:
+        if on:
+            with open(AUTH_GATE_FLAG, "w") as f:
+                f.write(str(int(time.time())))
+            os.chmod(AUTH_GATE_FLAG, 0o644)
+        elif os.path.exists(AUTH_GATE_FLAG):
+            os.remove(AUTH_GATE_FLAG)
+    except Exception:
+        pass
+
+
+def _auth_new_db():
+    return {"version": 1, "users": []}
+
+
+def _auth_load():
+    try:
+        with open(AUTH_USERS, encoding="utf-8") as f:
+            db = json.load(f)
+        if not isinstance(db, dict) or not isinstance(db.get("users"), list):
+            return _auth_new_db()
+        return db
+    except Exception:
+        return _auth_new_db()
+
+
+def _auth_save(db):
+    os.makedirs(AUTH_DIR, mode=0o700, exist_ok=True)
+    tmp = AUTH_USERS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, AUTH_USERS)
+
+
+def _auth_public(u):
+    if not u:
+        return None
+    return {
+        "id": u.get("id"), "name": u.get("name"), "display": u.get("display") or u.get("name"),
+        "role": u.get("role", "user"), "avatar": u.get("avatar") or (u.get("display") or "?")[:1].upper(),
+        "color": u.get("color") or "#5b6cff", "fingerprint": bool(u.get("fingerprint")),
+        "face": bool(u.get("face")), "has_password": bool(u.get("password")),
+        "created": u.get("created"), "last_login": u.get("last_login"),
+    }
+
+
+def _auth_find(db, uid):
+    for u in db.get("users") or []:
+        if u.get("id") == uid:
+            return u
+    return None
+
+
+def _auth_users():
+    return _auth_load().get("users") or []
+
+
+def _auth_hash(password, salt=None, iterations=200000):
+    salt = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), iterations)
+    return {"algo": "pbkdf2_sha256", "iterations": iterations, "salt": salt,
+            "hash": dk.hex()}
+
+
+def _auth_verify_hash(password, rec):
+    if not isinstance(rec, dict) or not rec.get("salt") or not rec.get("hash"):
+        return False
+    try:
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                 bytes.fromhex(rec["salt"]), int(rec.get("iterations") or 200000))
+        return hmac.compare_digest(dk.hex(), rec["hash"])
+    except Exception:
+        return False
+
+
+def _auth_token_from_cookie(header):
+    if not header:
+        return ""
+    for part in header.split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == AUTH_COOKIE:
+            return v.strip()
+    return ""
+
+
+def _auth_current(cookie_header):
+    token = _auth_token_from_cookie(cookie_header)
+    if not token:
+        return None, ""
+    now = time.time()
+    with AUTH_LOCK:
+        sess = AUTH_SESSIONS.get(token)
+        if not sess:
+            return None, ""
+        if now - sess.get("created", now) > 7 * 86400:
+            AUTH_SESSIONS.pop(token, None)
+            return None, ""
+        sess["seen"] = now
+        return dict(sess), token
+
+
+def _auth_new_session(uid):
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    with AUTH_LOCK:
+        for k in [k for k, v in AUTH_SESSIONS.items() if now - v.get("created", now) > 7 * 86400]:
+            AUTH_SESSIONS.pop(k, None)
+        AUTH_SESSIONS[token] = {"uid": uid, "created": now, "seen": now, "locked": False}
+    _auth_gate_flag(False)
+    return token
+
+
+def _auth_drop_sessions(uid=None, token=None):
+    with AUTH_LOCK:
+        if token:
+            AUTH_SESSIONS.pop(token, None)
+        if uid:
+            for k in [k for k, v in AUTH_SESSIONS.items() if v.get("uid") == uid]:
+                AUTH_SESSIONS.pop(k, None)
+
+
+def _auth_fail_block(uid):
+    now = time.time()
+    arr = [t for t in AUTH_FAILS.get(uid, []) if now - t < 60]
+    AUTH_FAILS[uid] = arr
+    return len(arr) >= 5
+
+
+def _auth_fail_note(uid):
+    AUTH_FAILS.setdefault(uid, []).append(time.time())
+
+
+def _auth_fail_clear(uid):
+    AUTH_FAILS.pop(uid, None)
+
+
+_AUTH_CAPS_CACHE = {"t": 0.0, "v": None}
+
+
+def _auth_caps(force=False):
+    now = time.time()
+    if not force and _AUTH_CAPS_CACHE["v"] is not None and now - _AUTH_CAPS_CACHE["t"] < 12:
+        return _AUTH_CAPS_CACHE["v"]
+    fp_available = bool(shutil.which("fprintd-verify") and shutil.which("fprintd-list"))
+    fp_enrolled = False
+    fp_detail = "未安装 fprintd，无法使用指纹"
+    if fp_available:
+        try:
+            p = subprocess.run(["fprintd-list", OS_USER], capture_output=True, text=True, timeout=4)
+            out = ((p.stdout or "") + (p.stderr or "")).lower()
+            if "no fingerprints" in out or "没有" in out:
+                fp_detail = "已安装 fprintd，但尚未录入指纹"
+            elif "finger" in out:
+                fp_enrolled = True
+                fp_detail = "指纹传感器已就绪，已录入指纹"
+            else:
+                fp_detail = "未检测到指纹传感器"
+        except Exception:
+            fp_detail = "指纹服务不可用（fprintd 未响应）"
+    cameras = sorted(glob.glob("/dev/video*"))
+    cam_available = bool(cameras and shutil.which("fswebcam"))
+    has_cv2 = importlib.util.find_spec("cv2") is not None
+    face_ready = bool(cam_available and has_cv2)
+    if not cameras:
+        cam_detail = "未检测到摄像头（/dev/video*）"
+    elif not shutil.which("fswebcam"):
+        cam_detail = "检测到摄像头，但缺少采集组件 fswebcam"
+    elif not has_cv2:
+        cam_detail = "检测到摄像头，但缺少人脸识别组件 OpenCV"
+    else:
+        cam_detail = "摄像头已就绪，可进行人脸录入与登录"
+    caps = {
+        "fingerprint": {"available": fp_available, "enrolled": fp_enrolled, "detail": fp_detail},
+        "camera": {"available": cam_available, "face_ready": face_ready,
+                   "device": cameras[0] if cameras else "", "detail": cam_detail},
+    }
+    _AUTH_CAPS_CACHE["t"] = now
+    _AUTH_CAPS_CACHE["v"] = caps
+    return caps
+
+
+def _auth_status(cookie_header):
+    db = _auth_load()
+    users = db.get("users") or []
+    caps = _auth_caps()
+    if not users:
+        _auth_gate_flag(False)
+        guest = {"id": "guest", "name": "nova", "display": "Nova", "role": "admin",
+                 "avatar": "N", "color": "#5b6cff", "guest": True,
+                 "fingerprint": False, "face": False, "has_password": False}
+        return {"ok": True, "needs_setup": True, "auto": True, "logged_in": True,
+                "locked": False, "user": guest, "users": [], "caps": caps,
+                "os_user": OS_USER}
+    sess, token = _auth_current(cookie_header)
+    u = _auth_find(db, sess.get("uid")) if sess else None
+    if not u:
+        _auth_gate_flag(True)
+        return {"ok": True, "needs_setup": False, "auto": False, "logged_in": False,
+                "locked": False, "user": None, "users": [_auth_public(x) for x in users],
+                "caps": caps, "os_user": OS_USER}
+    return {"ok": True, "needs_setup": False, "auto": False, "logged_in": True,
+            "locked": bool(sess.get("locked")), "user": _auth_public(u),
+            "users": [_auth_public(x) for x in users], "caps": caps,
+            "os_user": OS_USER}
+
+
+def _camera_capture(path):
+    if not shutil.which("fswebcam"):
+        return False, "未安装摄像头采集组件 fswebcam"
+    cameras = sorted(glob.glob("/dev/video*"))
+    if not cameras:
+        return False, "未检测到摄像头"
+    last = ""
+    for dev in cameras[:3]:
+        cmd = ["fswebcam", "-d", dev, "-r", "640x480", "-S", "2", "-F", "2",
+               "--no-banner", "--jpeg", "88", path]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            if p.returncode == 0 and os.path.isfile(path) and os.path.getsize(path) > 1024:
+                return True, dev
+            last = ((p.stderr or p.stdout or "").strip().splitlines() or ["采集失败"])[-1]
+        except Exception as e:
+            last = str(e)
+    return False, last or "摄像头采集失败"
+
+
+def _face_helper(action, model, jpgs=None):
+    if not os.path.isfile(AUTH_FACE_HELPER):
+        return {"ok": False, "error": "人脸识别组件缺失"}
+    cmd = [sys.executable, AUTH_FACE_HELPER, action, model] + list(jpgs or [])
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+        if not p.stdout.strip():
+            return {"ok": False, "error": (p.stderr or "人脸组件无输出").strip()[-200:]}
+        return json.loads(p.stdout.strip().splitlines()[-1])
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def _face_enroll(uid):
+    if not shutil.which("fswebcam"):
+        return {"ok": False, "error": "未安装摄像头采集组件"}
+    os.makedirs(AUTH_FACE_DIR, mode=0o700, exist_ok=True)
+    jpgs = []
+    for i in range(3):
+        fp = os.path.join(AUTH_FACE_DIR, f"{uid}-{int(time.time())}-{i}.jpg")
+        ok, info = _camera_capture(fp)
+        if not ok:
+            return {"ok": False, "error": info}
+        jpgs.append(fp)
+        time.sleep(0.35)
+    model = os.path.join(AUTH_FACE_DIR, f"{uid}.json")
+    r = _face_helper("enroll", model, jpgs)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "未能从照片中提取人脸"}
+    return {"ok": True, "model": model, "preview": _jpg_data_uri(jpgs[0])}
+
+
+def _face_verify(uid):
+    db = _auth_load()
+    u = _auth_find(db, uid)
+    if not u or not u.get("face"):
+        return {"ok": False, "error": "该账户未启用摄像头登录"}
+    model = os.path.join(AUTH_FACE_DIR, f"{uid}.json")
+    if not os.path.isfile(model):
+        return {"ok": False, "error": "缺少人脸模型，请重新录入"}
+    fp = os.path.join("/tmp", f"ploxos-face-check-{uid}.jpg")
+    ok, info = _camera_capture(fp)
+    if not ok:
+        return {"ok": False, "error": info}
+    r = _face_helper("verify", model, [fp])
+    r["preview"] = _jpg_data_uri(fp)
+    return r
+
+
+def _fprint_try(args, timeout=40):
+    """先按当前用户调用；polkit 拒绝时退回 sudo（Live 的 nova 有免密 sudo）。"""
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    out = ((p.stdout or "") + (p.stderr or "")).lower()
+    if p.returncode == 0:
+        return p, out
+    if any(x in out for x in ("not authorized", "authentication", "polkit", "not permitted")):
+        p2 = subprocess.run(["sudo", "-n"] + args, capture_output=True, text=True, timeout=timeout)
+        out2 = ((p2.stdout or "") + (p2.stderr or "")).lower()
+        if p2.returncode == 0 or "password is required" not in out2:
+            return p2, out2
+    return p, out
+
+
+def _fingerprint_verify():
+    if not shutil.which("fprintd-verify"):
+        return {"ok": False, "error": "系统未安装指纹组件"}
+    with AUTH_BIO_LOCK:
+        try:
+            p, out = _fprint_try(["fprintd-verify", OS_USER], timeout=40)
+            if p.returncode == 0:
+                return {"ok": True}
+            if "no prints" in out or "not enrolled" in out:
+                return {"ok": False, "error": "尚未录入指纹"}
+            if "not authorized" in out or "polkit" in out:
+                return {"ok": False, "error": "指纹服务未授权，请检查 polkit"}
+            return {"ok": False, "error": "指纹不匹配或传感器未响应"}
+        except Exception as e:
+            return {"ok": False, "error": f"指纹服务超时：{e}"}
+
+
+def _fingerprint_enroll():
+    if not shutil.which("fprintd-enroll"):
+        return {"ok": False, "error": "系统未安装指纹录入组件"}
+    with AUTH_BIO_LOCK:
+        try:
+            p, out = _fprint_try(["fprintd-enroll", "-f", "right-index-finger", OS_USER], timeout=70)
+            if p.returncode == 0:
+                return {"ok": True}
+            return {"ok": False, "error": "录入未完成：请把手指放在传感器上反复抬起 3 次"}
+        except Exception as e:
+            return {"ok": False, "error": f"指纹录入超时：{e}"}
+
+
+def _jpg_data_uri(path):
+    try:
+        with open(path, "rb") as f:
+            return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+    except Exception:
+        return ""
+
+
+def _auth_login(uid, password="", method="password"):
+    db = _auth_load()
+    u = _auth_find(db, uid)
+    if not u:
+        return {"ok": False, "error": "账户不存在"}
+    if _auth_fail_block(uid):
+        return {"ok": False, "error": "尝试次数过多，请 1 分钟后再试", "http": 429}
+    if method == "password":
+        if not _auth_verify_hash(password or "", u.get("password")):
+            _auth_fail_note(uid)
+            return {"ok": False, "error": "密码不正确", "http": 401}
+    elif method == "fingerprint":
+        if not u.get("fingerprint"):
+            return {"ok": False, "error": "该账户未启用指纹登录"}
+        r = _fingerprint_verify()
+        if not r.get("ok"):
+            _auth_fail_note(uid)
+            return {"ok": False, "error": r.get("error") or "指纹验证失败", "http": 401}
+    elif method == "face":
+        r = _face_verify(uid)
+        if not r.get("ok"):
+            _auth_fail_note(uid)
+            return {"ok": False, "error": r.get("error") or "人脸验证失败",
+                    "preview": r.get("preview", ""), "http": 401}
+        password = ""
+    else:
+        return {"ok": False, "error": "不支持的登录方式"}
+    _auth_fail_clear(uid)
+    u["last_login"] = int(time.time())
+    _auth_save(db)
+    token = _auth_new_session(uid)
+    return {"ok": True, "token": token, "user": _auth_public(u), "method": method}
+
+
+def _auth_unlock(cookie_header, password="", method="password"):
+    sess, token = _auth_current(cookie_header)
+    if not sess:
+        return {"ok": False, "error": "登录已失效，请重新登录", "http": 401}
+    db = _auth_load()
+    u = _auth_find(db, sess.get("uid"))
+    if not u:
+        return {"ok": False, "error": "账户已被删除", "http": 401}
+    if method == "password":
+        if not _auth_verify_hash(password or "", u.get("password")):
+            return {"ok": False, "error": "密码不正确", "http": 401}
+    elif method == "fingerprint":
+        if not u.get("fingerprint"):
+            return {"ok": False, "error": "该账户未启用指纹"}
+        r = _fingerprint_verify()
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error") or "指纹验证失败", "http": 401}
+    elif method == "face":
+        r = _face_verify(u["id"])
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error") or "人脸验证失败",
+                    "preview": r.get("preview", ""), "http": 401}
+    else:
+        return {"ok": False, "error": "不支持的解锁方式"}
+    with AUTH_LOCK:
+        if token in AUTH_SESSIONS:
+            AUTH_SESSIONS[token]["locked"] = False
+    _auth_gate_flag(False)
+    return {"ok": True, "user": _auth_public(u)}
+
+
+def _auth_create(payload):
+    db = _auth_load()
+    users = db.get("users") or []
+    name = str(payload.get("name") or "").strip()
+    display = str(payload.get("display") or name).strip()[:24]
+    password = str(payload.get("password") or "")
+    if not name or not re.match(r"^[A-Za-z0-9_.-]{2,24}$", name):
+        return {"ok": False, "error": "用户名需为 2–24 位字母、数字、点、下划线或短横线"}
+    if any(str(x.get("name", "")).lower() == name.lower() for x in users):
+        return {"ok": False, "error": "用户名已存在"}
+    if len(password) < 4:
+        return {"ok": False, "error": "密码至少 4 位"}
+    uid = "u" + secrets.token_hex(4)
+    first_user = not users
+    color = payload.get("color") or AUTH_AVATAR_COLORS[len(users) % len(AUTH_AVATAR_COLORS)]
+    if not re.match(r"^#[0-9a-fA-F]{6}$", str(color)):
+        color = AUTH_AVATAR_COLORS[0]
+    u = {
+        "id": uid, "name": name, "display": display or name,
+        "avatar": (display or name)[:1].upper(), "color": color,
+        "role": "admin" if not users else ("admin" if payload.get("role") == "admin" else "user"),
+        "password": _auth_hash(password), "fingerprint": False, "face": False,
+        "created": int(time.time()), "last_login": 0,
+    }
+    users.append(u)
+    db["users"] = users
+    _auth_save(db)
+    if first_user:
+        token = _auth_new_session(uid)
+        return {"ok": True, "token": token, "user": _auth_public(u)}
+    return {"ok": True, "user": _auth_public(u)}
+
+
+def _auth_update(uid, payload):
+    db = _auth_load()
+    u = _auth_find(db, uid)
+    if not u:
+        return {"ok": False, "error": "账户不存在"}
+    if "display" in payload:
+        d = str(payload.get("display") or "").strip()[:24]
+        if d:
+            u["display"] = d
+            u["avatar"] = str(payload.get("avatar") or d[:1]).strip()[:2] or d[:1].upper()
+    if "color" in payload and re.match(r"^#[0-9a-fA-F]{6}$", str(payload.get("color"))):
+        u["color"] = payload["color"]
+    if "role" in payload and payload["role"] in ("admin", "user"):
+        if u.get("role") == "admin" and payload["role"] == "user":
+            admins = [x for x in db["users"] if x.get("role") == "admin"]
+            if len(admins) <= 1:
+                return {"ok": False, "error": "至少保留一个管理员"}
+        u["role"] = payload["role"]
+    if "fingerprint" in payload:
+        u["fingerprint"] = bool(payload["fingerprint"])
+    if "face" in payload:
+        u["face"] = bool(payload["face"])
+    _auth_save(db)
+    return {"ok": True, "user": _auth_public(u)}
+
+
+def _auth_password(uid, old_password, new_password, session_uid, is_admin):
+    if len(str(new_password or "")) < 4:
+        return {"ok": False, "error": "新密码至少 4 位"}
+    db = _auth_load()
+    u = _auth_find(db, uid)
+    if not u:
+        return {"ok": False, "error": "账户不存在"}
+    if uid == session_uid:
+        if not _auth_verify_hash(old_password or "", u.get("password")):
+            return {"ok": False, "error": "当前密码不正确"}
+    elif not is_admin:
+        return {"ok": False, "error": "只有管理员可以重置他人密码"}
+    u["password"] = _auth_hash(new_password)
+    _auth_save(db)
+    if uid != session_uid:
+        _auth_drop_sessions(uid=uid)
+    return {"ok": True}
+
+
+def _auth_delete(uid, password, session_uid, is_admin):
+    db = _auth_load()
+    u = _auth_find(db, uid)
+    if not u:
+        return {"ok": False, "error": "账户不存在"}
+    if uid == session_uid:
+        if not _auth_verify_hash(password or "", u.get("password")):
+            return {"ok": False, "error": "请输入当前账户密码确认"}
+    elif not is_admin:
+        return {"ok": False, "error": "只有管理员可以删除账户"}
+    if u.get("role") == "admin":
+        admins = [x for x in db["users"] if x.get("role") == "admin"]
+        if len(admins) <= 1 and len(db["users"]) > 1:
+            return {"ok": False, "error": "至少保留一个管理员"}
+    db["users"] = [x for x in db["users"] if x.get("id") != uid]
+    _auth_save(db)
+    _auth_drop_sessions(uid=uid)
+    try:
+        model = os.path.join(AUTH_FACE_DIR, f"{uid}.json")
+        if os.path.isfile(model):
+            os.remove(model)
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NovaShell/2.0"
     protocol_version = "HTTP/1.1"
@@ -1734,6 +2263,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store" if not cache else "max-age=3600")
+        for k, v in getattr(self, "_extra_headers", []):
+            self.send_header(k, v)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -1752,10 +2283,44 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _auth_cookie(self, token):
+        self._extra_headers = getattr(self, "_extra_headers", [])
+        self._extra_headers.append(("Set-Cookie",
+            f"{AUTH_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"))
+
+    def _auth_clear_cookie(self):
+        self._extra_headers = getattr(self, "_extra_headers", [])
+        self._extra_headers.append(("Set-Cookie",
+            f"{AUTH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"))
+
+    def _auth_gate(self, method, path):
+        """返回 None 表示放行；返回 (code, error) 表示拦截。"""
+        if not path.startswith("/api/"):
+            return None
+        if path in AUTH_OPEN_ANY:
+            return None
+        if method == "GET" and path in AUTH_OPEN_GET:
+            return None
+        if not _auth_users():
+            # 没有任何账户 → 自动登录，所有本地 API 可用
+            return None
+        sess, _token = _auth_current(self.headers.get("Cookie"))
+        if not sess:
+            return (401, {"ok": False, "error": "需要登录", "auth": "required"})
+        if sess.get("locked") and path not in ("/api/auth/unlock", "/api/auth/logout",
+                                               "/api/auth/status"):
+            return (423, {"ok": False, "error": "系统已锁定", "auth": "locked"})
+        if path.startswith("/api/auth/"):
+            return None
+        return None
+
     # ---------- routes ----------
     def do_GET(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        blocked = self._auth_gate("GET", path)
+        if blocked:
+            return self._json(blocked[1], blocked[0])
 
         if path in ("/", "/index.html"):
             d = (parse_qs(parsed.query).get("d", ["0"])[0] or "0")
@@ -1772,6 +2337,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("index.html")
         if path.startswith("/static/"):
             return self._static(path[len("/static/"):])
+        if path == "/api/auth/status":
+            return self._json(_auth_status(self.headers.get("Cookie")))
+        if path == "/api/auth/caps":
+            return self._json({"ok": True, "caps": _auth_caps()})
         if path == "/api/weather":
             q = parse_qs(parsed.query)
             return self._json(weather((q.get("city", ["扬州"])[0] or "扬州").strip()))
@@ -1879,7 +2448,109 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        blocked = self._auth_gate("POST", path)
+        if blocked:
+            return self._json(blocked[1], blocked[0])
         data = self._body()
+
+        # ---------- 登录、锁屏与用户管理 ----------
+        if path == "/api/auth/login":
+            method = str(data.get("method") or "password")
+            r = _auth_login(str(data.get("user_id") or ""), str(data.get("password") or ""), method)
+            if r.get("ok") and r.get("token"):
+                old_token = _auth_token_from_cookie(self.headers.get("Cookie"))
+                if old_token:
+                    _auth_drop_sessions(token=old_token)
+                self._auth_cookie(r["token"])
+                r.pop("token", None)
+            return self._json(r, int(r.pop("http", 200)))
+        if path == "/api/auth/unlock":
+            method = str(data.get("method") or "password")
+            r = _auth_unlock(self.headers.get("Cookie"), str(data.get("password") or ""), method)
+            return self._json(r, int(r.pop("http", 200)))
+        if path == "/api/auth/lock":
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            with AUTH_LOCK:
+                for k, v in AUTH_SESSIONS.items():
+                    if v.get("uid") == sess.get("uid"):
+                        v["locked"] = True
+            _auth_gate_flag(True)
+            return self._json({"ok": True, "locked": True})
+        if path == "/api/auth/logout":
+            token = _auth_token_from_cookie(self.headers.get("Cookie"))
+            _auth_drop_sessions(token=token)
+            _auth_gate_flag(True)
+            self._auth_clear_cookie()
+            return self._json({"ok": True})
+        if path == "/api/auth/users/create":
+            if _auth_users():
+                sess, _tok = _auth_current(self.headers.get("Cookie"))
+                if not sess:
+                    return self._json({"ok": False, "error": "需要登录"}, 401)
+            r = _auth_create(data)
+            if r.get("ok") and r.get("token"):
+                self._auth_cookie(r["token"])
+                r.pop("token", None)
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path.startswith("/api/auth/users/"):
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            db = _auth_load()
+            me = _auth_find(db, sess.get("uid")) or {}
+            is_admin = me.get("role") == "admin"
+            if path == "/api/auth/users/update":
+                target = str(data.get("id") or "")
+                if target != sess.get("uid") and not is_admin:
+                    return self._json({"ok": False, "error": "没有权限"}, 403)
+                if target != sess.get("uid") and ("role" in data or "fingerprint" in data or "face" in data):
+                    pass
+                r = _auth_update(target, data)
+                return self._json(r, 200 if r.get("ok") else 400)
+            if path == "/api/auth/users/delete":
+                r = _auth_delete(str(data.get("id") or ""), str(data.get("password") or ""),
+                                 sess.get("uid"), is_admin)
+                if r.get("ok") and data.get("id") == sess.get("uid"):
+                    self._auth_clear_cookie()
+                return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/auth/password":
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            db = _auth_load()
+            me = _auth_find(db, sess.get("uid")) or {}
+            r = _auth_password(str(data.get("id") or sess.get("uid")),
+                               str(data.get("old_password") or ""),
+                               str(data.get("new_password") or ""),
+                               sess.get("uid"), me.get("role") == "admin")
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/auth/fingerprint/enroll":
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            r = _fingerprint_enroll()
+            if r.get("ok"):
+                _auth_update(sess.get("uid"), {"fingerprint": True})
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/auth/face/enroll":
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            r = _face_enroll(sess.get("uid"))
+            if r.get("ok"):
+                _auth_update(sess.get("uid"), {"face": True})
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/auth/biometric/disable":
+            sess, _tok = _auth_current(self.headers.get("Cookie"))
+            if not sess:
+                return self._json({"ok": False, "error": "需要登录"}, 401)
+            kind = str(data.get("kind") or "")
+            if kind not in ("fingerprint", "face"):
+                return self._json({"ok": False, "error": "未知类型"}, 400)
+            _auth_update(sess.get("uid"), {kind: False})
+            return self._json({"ok": True})
 
         if path == "/api/term":
             return self._json(run_command(str(data.get("cmd", "")), data.get("cwd") or HOME))
@@ -3081,6 +3752,7 @@ def persist_create(device):
 
 def main():
     ensure_desktop_dir()
+    _auth_gate_flag(bool(_auth_users()))
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
     mimetypes.add_type("image/svg+xml", ".svg")

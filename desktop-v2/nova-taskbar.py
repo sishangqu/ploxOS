@@ -9,6 +9,7 @@
 """
 import cairo
 import json
+import os
 import subprocess
 import threading
 import urllib.request
@@ -324,6 +325,7 @@ class Taskbar(Gtk.Window):
         self.add(self.bar)
 
         self.connect("destroy", Gtk.main_quit)
+        self.gate_hidden = False
         self.show_all()
         self.tick()
         self.tick_desk()
@@ -332,6 +334,23 @@ class Taskbar(Gtk.Window):
         GLib.timeout_add_seconds(600, self.fetch_weather)
         GLib.idle_add(self.reposition)
         GLib.timeout_add_seconds(2, self.guard)
+        GLib.timeout_add_seconds(1, self.watch_gate)
+
+    def watch_gate(self):
+        """登录页/锁屏时隐藏原生任务栏，避免盖在 Web 锁屏上方。"""
+        try:
+            hidden = os.path.exists("/tmp/ploxos-gate")
+            if hidden != self.gate_hidden:
+                self.gate_hidden = hidden
+                if hidden:
+                    self.hide()
+                else:
+                    self.show_all()
+                    self.reposition()
+                    self.set_keep_above(True)
+        except Exception:
+            pass
+        return True
 
     def screen_size(self):
         d = Gdk.Display.get_default()
@@ -375,6 +394,8 @@ class Taskbar(Gtk.Window):
 
     def guard(self):
         """任务栏自愈：被平铺/移动后 2 秒内回到屏幕底部，并保持置顶。"""
+        if getattr(self, "gate_hidden", False):
+            return True
         try:
             w, h = self.screen_size()
             pos = self.get_position()

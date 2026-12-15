@@ -59,7 +59,8 @@ def main():
     # 不用 fullscreen：全屏层会盖住任务栏；固定尺寸 + keep_below 即可。
     def fit_screen(*_a):
         w, h = scr.get_width(), scr.get_height()
-        target = max(240, h - 48)  # 给任务栏留出底部 48px
+        # 登录页/锁屏时任务栏会隐藏，桌面壳临时铺满全屏，避免底部露出 48px 空白。
+        target = h if os.path.exists("/tmp/ploxos-gate") else max(240, h - 48)
         win.set_size_request(w, target)   # 同时限制最小高度，防止 WebView 把窗口撑成全屏
         win.unmaximize()
         win.resize(w, target)
@@ -68,17 +69,48 @@ def main():
     fit_screen()
     scr.connect("size-changed", fit_screen)
 
-    def enforce_size():
-        """兜底：任何情况下壳高度都不得超过 屏幕-48，避免盖住任务栏。"""
+    gate_state = {"on": None}
+
+    def apply_gate_layer():
+        """登录/锁屏时把桌面壳提到所有窗口之上；解锁后沉回桌面层。"""
+        on = os.path.exists("/tmp/ploxos-gate")
+        if gate_state["on"] == on:
+            return
+        gate_state["on"] = on
         try:
+            if on:
+                win.set_keep_below(False)
+                win.set_keep_above(True)
+                win.present()
+                # 任务栏在另一个进程里延后隐藏，可能顺手带走焦点；
+                # 再补两次 present，确保登录/锁屏页第一次点击就能落在输入框上。
+                def _refocus():
+                    try:
+                        win.present()
+                    except Exception:
+                        pass
+                    return False
+                GLib.timeout_add(350, _refocus)
+                GLib.timeout_add(1300, _refocus)
+            else:
+                win.set_keep_above(False)
+                win.set_keep_below(True)
+        except Exception:
+            pass
+
+    def enforce_size():
+        """兜底：登录时铺满全屏；平时高度不超过 屏幕-48，避免盖住任务栏。"""
+        try:
+            apply_gate_layer()
             w, h = scr.get_width(), scr.get_height()
-            if win.get_height() > h - 48 or win.get_width() > w:
+            want = h if os.path.exists("/tmp/ploxos-gate") else max(240, h - 48)
+            if win.get_height() != want or win.get_width() != w:
                 fit_screen()
         except Exception:
             pass
         return True
 
-    GLib.timeout_add_seconds(3, enforce_size)
+    GLib.timeout_add_seconds(1, enforce_size)
 
     def repaint():
         try:
