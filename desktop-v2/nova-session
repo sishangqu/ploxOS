@@ -5,6 +5,14 @@ export LANG=zh_CN.UTF-8
 export LANGUAGE="zh_CN:zh"
 export XDG_RUNTIME_DIR="/tmp/runtime-nova"
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null; chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
+SAFE=0
+grep -q 'novaos_safe=1' /proc/cmdline 2>/dev/null && SAFE=1
+if [ "$SAFE" = "1" ]; then
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export WEBKIT_DISABLE_COMPOSITING_MODE=1
+  export PLOXOS_AI_DISABLED=1
+  export PLOXOS_SAFE_MODE=1
+fi
 # ---- unattended install mode: novaos_install=/dev/vdX ----
 INST=$(sed -n 's/.*novaos_install=\([^ ]*\).*/\1/p' /proc/cmdline)
 if [ -n "$INST" ]; then
@@ -55,9 +63,35 @@ cp /usr/lib/novaos/openbox-rc.xml "$HOME/.config/openbox/rc.xml" 2>/dev/null
 openbox --sm-disable >/dev/null 2>&1 &
 sleep 0.5
 
+# ---- 中文输入法与屏幕键盘 ----
+export GTK_IM_MODULE=fcitx
+export QT_IM_MODULE=fcitx
+export XMODIFIERS=@im=fcitx
+mkdir -p "$HOME/.config/fcitx5"
+if [ ! -f "$HOME/.config/fcitx5/profile" ]; then
+  cat > "$HOME/.config/fcitx5/profile" <<'EOF'
+[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=keyboard-us
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+EOF
+fi
+fcitx5 -d >/tmp/fcitx5.log 2>&1 &
+sleep 0.4
+
 
 python3 /usr/lib/novaos/server.py >/tmp/nova-shell-server.log 2>&1 &
 sleep 2
+sudo -n systemctl start ploxos-guard 2>/dev/null || sudo -n /usr/bin/ploxos-guard >/tmp/ploxos-guard.out 2>&1 &
+sleep 1
 # ---- self test (runs after desktop server is up, offline via local deb) ----
 ST=$(sed -n 's/.*novaos_selftest=\([0-9]*\).*/\1/p' /proc/cmdline)
 sudo -n chmod 666 /dev/ttyS0 2>/dev/null
@@ -120,7 +154,9 @@ GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 
     GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-taskbar.py >>/tmp/nova-taskbar.log 2>&1
     sleep 1
   done ) &
-sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 &
+if [ "$SAFE" != "1" ]; then
+  sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 &
+fi
 sleep 5
 echo "NOVA-SHELL:$(kill -0 $FF 2>/dev/null && echo running || echo exited)" > /dev/ttyS0 2>/dev/null || true
 # ---- 安装引导：GRUB 选择“安装引导”时自动打开安装器 ----

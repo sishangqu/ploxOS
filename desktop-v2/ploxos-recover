@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Small text-mode recovery console for ploxOS.
+
+Designed for Ctrl+Alt+F2 when the graphical session is stuck.  It talks to
+ploxos-guard through /run/ploxos-guard/cmd and falls back to direct system
+commands when the guard is not available.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+RUN_DIR = "/run/ploxos-guard"
+CMD_FILE = os.path.join(RUN_DIR, "cmd")
+STATUS_FILE = os.path.join(RUN_DIR, "status.json")
+
+
+def send(action):
+    os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
+    tmp = CMD_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"action": action, "ts": time.time()}, f)
+    os.replace(tmp, CMD_FILE)
+
+
+def status():
+    try:
+        data = json.loads(open(STATUS_FILE, encoding="utf-8").read())
+    except Exception:
+        print("守护进程尚未运行。")
+        return
+    print("  桌面心跳：%s" % ("正常" if data.get("desktop_ok") else "异常"))
+    print("  可用内存：%s MB / %s MB" % (data.get("mem_available_mb"), data.get("mem_total_mb")))
+    print("  本地 AI：%s（%s MB）" % (data.get("ai_state"), data.get("ai_rss_mb")))
+    last = data.get("last_recovery")
+    print("  最近恢复：%s" % (("%s %s" % (last.get("time"), last.get("reason"))) if last else "无"))
+    print("  恢复次数：%s" % len(data.get("recoveries") or []))
+
+
+def guard_alive():
+    try:
+        return subprocess.run(["pgrep", "-f", "ploxos-guard"], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=3).returncode == 0
+    except Exception:
+        return False
+
+
+def fallback(action):
+    if action in ("restart-desktop", "free-memory"):
+        try:
+            subprocess.run(["systemctl", "restart", "lightdm"], timeout=30)
+        except Exception as e:
+            print("重启桌面失败：%s" % e)
+    if action in ("restart-ai", "free-memory"):
+        try:
+            subprocess.run(["pkill", "-TERM", "-f", "llama-server"], timeout=8)
+        except Exception:
+            pass
+    return True
+
+
+def dispatch(action):
+    send(action)
+    time.sleep(1.2)
+    if not guard_alive():
+        print("守护进程未运行，使用直接恢复…")
+        fallback(action)
+
+
+def menu():
+    print("")
+    print("  ploxOS 卡死恢复")
+    print("  ----------------")
+    print("  1. 重启桌面（推荐，会关闭未保存窗口）")
+    print("  2. 停止本地 AI，释放内存")
+    print("  3. 停止 AI + 清理缓存 + 重启桌面")
+    print("  4. 查看守护状态")
+    print("  5. 重启电脑")
+    print("  q. 返回终端")
+    print("")
+    return input("请选择 [1-5/q]: ").strip().lower()
+
+
+def main():
+    if "--status" in sys.argv:
+        status()
+        return 0
+    while True:
+        c = menu()
+        if c in ("q", "quit", "exit", ""):
+            return 0
+        if c == "1":
+            print("正在请求重启桌面…")
+            dispatch("restart-desktop")
+            time.sleep(2)
+            print("已发送。若桌面仍未恢复，请按 Ctrl+Alt+F2 再试，或选择 5 重启。")
+        elif c == "2":
+            print("正在停止本地 AI…")
+            dispatch("restart-ai")
+            time.sleep(2)
+            print("已发送。")
+        elif c == "3":
+            print("正在停止 AI、清理缓存并重启桌面…")
+            send("free-memory")
+            time.sleep(2)
+            dispatch("restart-desktop")
+            time.sleep(2)
+            print("已发送。")
+        elif c == "4":
+            status()
+        elif c == "5":
+            if input("确认重启？输入 YES: ").strip() == "YES":
+                subprocess.run(["systemctl", "reboot"], timeout=10)
+                return 0
+        else:
+            print("无效选项。")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

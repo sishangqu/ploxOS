@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""ploxOS system guard: desktop heartbeat, memory pressure and recovery.
+
+Runs as root from systemd. It never tries to be clever: if the desktop
+stops answering for a sustained period it restarts the graphical session;
+if free memory falls below the safety line it stops the local AI first.
+"""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VERSION = "v4.15"
+RUN_DIR = "/run/ploxos-guard"
+STATUS_FILE = os.path.join(RUN_DIR, "status.json")
+CMD_FILE = os.path.join(RUN_DIR, "cmd")
+HEALTH_URL = "http://127.0.0.1:8765/api/health"
+PANIC_PORT = int(os.environ.get("PLOXOS_PANIC_PORT", "8766"))
+HEARTBEAT_INTERVAL = 2.0
+HEARTBEAT_LIMIT = 8          # ~16 s without an answer
+BOOT_GRACE = 55              # don't restart the session while it is still starting
+RECOVERY_COOLDOWN = 75
+LOW_MEM_CHECKS = 3
+LOG_FILE = "/var/log/ploxos-guard.log"
+
+_running = True
+_last_recovery = 0.0
+_heartbeat_fail = 0
+_low_mem = 0
+_status = {
+    "ok": True,
+    "version": VERSION,
+    "desktop_ok": None,
+    "heartbeat_failures": 0,
+    "mem_available_mb": 0,
+    "mem_total_mb": 0,
+    "mem_pct": 0,
+    "load1": 0.0,
+    "cores": os.cpu_count() or 1,
+    "ai_pid": 0,
+    "ai_rss_mb": 0,
+    "ai_state": "stopped",
+    "recoveries": [],
+    "last_recovery": None,
+    "mode": "safe" if "novaos_safe=1" in open("/proc/cmdline").read() else "normal",
+    "ts": 0,
+}
+
+
+def log(msg):
+    line = time.strftime("%Y-%m-%d %H:%M:%S") + " " + str(msg)
+    for path in (LOG_FILE, "/tmp/ploxos-guard.log"):
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+            break
+        except Exception:
+            continue
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+
+
+def ensure_run_dir():
+    try:
+        os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
+    except Exception:
+        pass
+
+
+def read_mem():
+    info = {}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                info[k] = int(v.strip().split()[0])
+    except Exception:
+        return 0, 0, 0
+    total = info.get("MemTotal", 0) // 1024
+    avail = info.get("MemAvailable", info.get("MemFree", 0)) // 1024
+    pct = round((total - avail) * 100 / total) if total else 0
+    return total, avail, pct
+
+
+def read_load():
+    try:
+        return float(open("/proc/loadavg").read().split()[0])
+    except Exception:
+        return 0.0
+
+
+def ai_processes():
+    found = []
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        try:
+            cmd = open("/proc/%s/cmdline" % name, "rb").read().replace(b"\0", b" ").decode("utf-8", "replace")
+        except Exception:
+            continue
+        if "llama-server" in cmd and ("qwen" in cmd or "/ai/runtime/" in cmd):
+            p = {"pid": int(name), "rss_mb": 0, "cmd": cmd}
+            try:
+                for line in open("/proc/%s/status" % name):
+                    if line.startswith("VmRSS:"):
+                        p["rss_mb"] = int(line.split()[1]) // 1024
+                        break
+            except Exception:
+                pass
+            found.append(p)
+    return found
+
+
+def stop_ai(reason):
+    procs = ai_processes()
+    if not procs:
+        log("AI stop requested (%s), no process found" % reason)
+        return False
+    pids = [p["pid"] for p in procs]
+    log("stopping local AI (%s): pids=%s" % (reason, ",".join(map(str, pids))))
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+    deadline = time.time() + 4
+    while time.time() < deadline:
+        if not any(os.path.exists("/proc/%d" % p) for p in pids):
+            break
+        time.sleep(0.2)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+    return True
+
+
+def drop_caches():
+    try:
+        subprocess.run(["sync"], timeout=8)
+        with open("/proc/sys/vm/drop_caches", "w") as f:
+            f.write("3\n")
+        log("page cache dropped")
+    except Exception as e:
+        log("drop_caches failed: %s" % e)
+
+
+def heartbeat():
+    try:
+        with urllib.request.urlopen(HEALTH_URL, timeout=2.8) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return bool(data.get("ok"))
+    except Exception:
+        return False
+
+
+def record_recovery(action, reason, ok):
+    global _last_recovery
+    now = time.time()
+    _last_recovery = now
+    item = {
+        "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+        "epoch": round(now, 3),
+        "action": action,
+        "reason": reason,
+        "ok": bool(ok),
+    }
+    _status["last_recovery"] = item
+    hist = list(_status.get("recoveries") or [])
+    hist.append(item)
+    _status["recoveries"] = hist[-8:]
+    log("RECOVERY %s: %s (%s)" % (action, reason, "ok" if ok else "failed"))
+
+
+def restart_desktop(reason):
+    global _heartbeat_fail
+    if time.time() - _last_recovery < RECOVERY_COOLDOWN:
+        return
+    log("desktop heartbeat missed %d times: %s" % (_heartbeat_fail, reason))
+    ok = False
+    try:
+        p = subprocess.run(["systemctl", "restart", "lightdm"], timeout=30,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        ok = p.returncode == 0
+        if not ok:
+            log("lightdm restart rc=%s: %s" % (p.returncode, p.stdout[-300:]))
+    except Exception as e:
+        log("lightdm restart failed: %s" % e)
+    if not ok:
+        try:
+            subprocess.run(["pkill", "-TERM", "-f", "/usr/bin/nova-session"], timeout=8)
+            subprocess.run(["pkill", "-TERM", "-f", "nova-shell.py"], timeout=8)
+            ok = True
+        except Exception as e:
+            log("session fallback kill failed: %s" % e)
+    _heartbeat_fail = 0
+    record_recovery("restart-desktop", reason, ok)
+    time.sleep(4)
+
+
+def free_memory(reason, restart_ai=True):
+    if restart_ai:
+        stop_ai(reason)
+    drop_caches()
+    record_recovery("free-memory", reason, True)
+
+
+def panic_restart(reason="panic button"):
+    """Hard recovery path: restart the whole graphical session.
+
+    This is deliberately independent of server.py and GTK.  The guard owns
+    it, so the button still works when the web shell or taskbar is frozen.
+    """
+    global _last_recovery, _heartbeat_fail
+    _last_recovery = -RECOVERY_COOLDOWN - 1
+    _heartbeat_fail = HEARTBEAT_LIMIT
+    log("PANIC: %s" % reason)
+    restart_desktop(reason)
+
+
+class PanicHandler(BaseHTTPRequestHandler):
+    server_version = "ploxOS-panic/1.0"
+
+    def _reply(self, code, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
+
+    def do_OPTIONS(self):
+        self._reply(204, {"ok": True})
+
+    def do_GET(self):
+        write_status()
+        self._reply(200, {"ok": True, "service": "ploxos-panic", "status_file": STATUS_FILE})
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path not in ("/panic", "/restart", "/restart-all"):
+            self._reply(404, {"ok": False, "error": "not found"})
+            return
+        # 先回复，再在后台重启；即使调用方是正在卡死的 WebKit，也不会等超时。
+        self._reply(202, {"ok": True, "action": "restart-desktop"})
+        threading.Thread(target=panic_restart, args=("panic button / HTTP",), daemon=True).start()
+
+    def log_message(self, fmt, *args):
+        try:
+            log("panic-http: " + (fmt % args))
+        except Exception:
+            pass
+
+
+def start_panic_server():
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PANIC_PORT), PanicHandler)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, name="ploxos-panic-http", daemon=True).start()
+        log("panic HTTP listening on 127.0.0.1:%d" % PANIC_PORT)
+    except Exception as e:
+        log("panic HTTP failed to start: %s" % e)
+
+
+def handle_command():
+    if not os.path.exists(CMD_FILE):
+        return
+    try:
+        raw = open(CMD_FILE, encoding="utf-8").read().strip()
+        os.unlink(CMD_FILE)
+        data = json.loads(raw) if raw.startswith("{") else {"action": raw}
+    except Exception as e:
+        log("bad guard command: %s" % e)
+        return
+    action = data.get("action", "")
+    log("guard command: %s" % action)
+    if action == "restart-desktop":
+        restart_desktop("manual request")
+    elif action == "restart-ai":
+        stop_ai("manual request")
+        record_recovery("restart-ai", "manual request", True)
+    elif action == "free-memory":
+        free_memory("manual request")
+    elif action == "status":
+        write_status()
+
+
+def write_status():
+    total, avail, pct = read_mem()
+    ai = ai_processes()
+    _status.update({
+        "ok": True,
+        "ts": round(time.time(), 3),
+        "mem_total_mb": total,
+        "mem_available_mb": avail,
+        "mem_pct": pct,
+        "load1": read_load(),
+        "cores": os.cpu_count() or 1,
+        "heartbeat_failures": _heartbeat_fail,
+        "desktop_ok": _heartbeat_fail == 0,
+        "ai_pid": ai[0]["pid"] if ai else 0,
+        "ai_rss_mb": sum(p["rss_mb"] for p in ai),
+        "ai_state": "running" if ai else "stopped",
+        "pid": os.getpid(),
+    })
+    try:
+        ensure_run_dir()
+        tmp = STATUS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_status, f, ensure_ascii=False)
+        os.replace(tmp, STATUS_FILE)
+        try:
+            os.chmod(STATUS_FILE, 0o644)
+        except Exception:
+            pass
+    except Exception as e:
+        log("status write failed: %s" % e)
+
+
+def tick():
+    global _heartbeat_fail, _low_mem
+    handle_command()
+    total, avail, _pct = read_mem()
+    if total:
+        # Keep enough room for the compositor and window manager.  On a
+        # 2 GB live machine this is intentionally conservative.
+        floor = max(96, int(total * 0.04))
+        if avail < floor:
+            _low_mem += 1
+            if _low_mem >= LOW_MEM_CHECKS:
+                _low_mem = 0
+                log("low memory: %d MB available (floor %d MB)" % (avail, floor))
+                free_memory("low memory (%d MB available)" % avail)
+        else:
+            _low_mem = 0
+
+    # Do not fight lightdm while the first desktop is still starting.
+    try:
+        uptime = float(open("/proc/uptime").read().split()[0])
+    except Exception:
+        uptime = 0
+    if uptime > BOOT_GRACE:
+        if heartbeat():
+            if _heartbeat_fail:
+                log("desktop heartbeat recovered")
+            _heartbeat_fail = 0
+        else:
+            _heartbeat_fail += 1
+            if _heartbeat_fail >= HEARTBEAT_LIMIT:
+                restart_desktop("no /api/health response for %ds" % int(_heartbeat_fail * HEARTBEAT_INTERVAL))
+    write_status()
+
+
+def main():
+    global _running
+    if "--status" in sys.argv:
+        try:
+            print(open(STATUS_FILE, encoding="utf-8").read())
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": str(e)}))
+        return 0
+    ensure_run_dir()
+    log("ploxOS guard %s starting (pid %d)" % (VERSION, os.getpid()))
+    signal.signal(signal.SIGTERM, lambda *_: _set_stop())
+    signal.signal(signal.SIGINT, lambda *_: _set_stop())
+    start_panic_server()
+    write_status()
+    while _running:
+        try:
+            tick()
+        except Exception as e:
+            log("guard loop error: %s" % e)
+        time.sleep(HEARTBEAT_INTERVAL)
+    log("ploxOS guard stopping")
+    write_status()
+    return 0
+
+
+def _set_stop():
+    global _running
+    _running = False
+
+
+if __name__ == "__main__":
+    sys.exit(main())

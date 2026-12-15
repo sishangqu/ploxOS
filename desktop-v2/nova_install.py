@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ploxOS v4.10 installer + stress-test backend helpers."""
+"""ploxOS v4.15 installer + stress-test backend helpers."""
 
 import json
 import os
@@ -93,15 +93,30 @@ def _disk_size_mb(disk):
     attempts = (
         ["blockdev", "--getsize64", disk],
         ["lsblk", "-b", "-dno", "SIZE", disk],
+        ["blockdev", "--getsz", disk],
     )
-    for cmd in attempts:
+    for idx, cmd in enumerate(attempts):
         code, out = _sh(cmd, timeout=6)
         if code != 0:
             continue
         for line in out.splitlines():
-            value = line.strip()
-            if value.isdigit() and int(value) > 0:
-                return int(value) // 1024 // 1024
+            value = line.strip().replace(",", "")
+            if not value:
+                continue
+            # 个别 util-linux/VMware 组合即使传了 -b 仍输出 21.5G；
+            # 以前只接受纯数字，导致 21.5GB 磁盘被误判成 0/<8GB。
+            m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?)", value, re.I)
+            if not m:
+                continue
+            number = float(m.group(1))
+            suffix = m.group(2).upper()
+            mult = {"": 1, "K": 1024, "M": 1024 ** 2, "G": 1024 ** 3,
+                    "T": 1024 ** 4, "P": 1024 ** 5}[suffix]
+            raw = int(number * mult)
+            if idx == 2:  # blockdev --getsz 的单位是 512 字节扇区
+                raw *= 512
+            if raw > 0:
+                return raw // 1024 // 1024
     # 最后再读 sysfs；/sys/class/block/sda/size 的单位是 512 字节扇区。
     try:
         name = os.path.basename(disk)
@@ -138,6 +153,9 @@ def install_disks():
             except Exception:
                 size = 0
             size_mb = size // 1024 // 1024
+            if size_mb <= 0:
+                size_mb = _disk_size_mb(path)
+                size = size_mb * 1024 * 1024
             is_live = path == live
             installable = size_mb >= 8192 and not is_live
             reason = "Live 启动介质" if is_live else ("小于 8 GB" if size_mb < 8192 else "")
@@ -194,8 +212,8 @@ def install_plan(disk):
 def install_start(disk, confirm):
     global INSTALL_PROC
     disk = (disk or "").strip()
-    if (confirm or "").strip().upper() != "ERASE":
-        return {"ok": False, "error": "请输入 ERASE 确认清空磁盘"}
+    # v4.14：确认改为一次点击 + 页面警告，不再要求输入 ERASE。
+    # 仍保留该接口兼容旧前端；传入任意旧确认词不会阻止安装。
     plan = install_plan(disk)
     if not plan.get("ok"):
         return {"ok": False, "error": plan.get("error", "磁盘不可用")}

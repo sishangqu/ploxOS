@@ -1,0 +1,46 @@
+#!/bin/sh
+# ploxOS v4.14 panic: restart the graphical session even if server.py/GTK is dead.
+# Kept intentionally small and dependency-free.  Safe to call repeatedly.
+LOG=/tmp/ploxos-panic.log
+{
+  echo "=== $(date '+%F %T') panic requested (uid=$(id -u)) ==="
+} >>"$LOG" 2>&1
+
+# 1) Stop local AI first so it cannot eat CPU during recovery.
+pkill -TERM -f 'llama-server.*qwen' 2>/dev/null || true
+pkill -TERM -f '/ai/runtime/.*/llama-server' 2>/dev/null || true
+
+# 2) Ask normal apps to close; hung windows are killed below.
+for app in firefox firefox-esr abiword gnumeric libreoffice soffice evince \
+           mpv vlc totem eog gimp thunderbird; do
+  pkill -TERM -x "$app" 2>/dev/null || true
+done
+
+# 3) Stop the GTK desktop shell, taskbar, snap/gesture helpers and backend.
+for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
+           '/usr/lib/novaos/nova-snap.py' '/usr/lib/novaos/nova-gesture.py' \
+           '/usr/lib/novaos/server.py'; do
+  pkill -TERM -f "$pat" 2>/dev/null || true
+done
+sleep 0.8
+for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
+           '/usr/lib/novaos/nova-snap.py' '/usr/lib/novaos/nova-gesture.py' \
+           '/usr/lib/novaos/server.py'; do
+  pkill -KILL -f "$pat" 2>/dev/null || true
+done
+
+# 4) Restart the whole X session.  LightDM owns nova-session and will bring
+#    back Openbox, taskbar and web shell with a clean process tree.
+sync
+if command -v systemctl >/dev/null 2>&1; then
+  sudo -n systemctl --no-block restart lightdm >>"$LOG" 2>&1 || \
+    systemctl --no-block restart lightdm >>"$LOG" 2>&1 || true
+fi
+
+# 5) Fallback when LightDM/systemd is unavailable.
+if ! pgrep -x lightdm >/dev/null 2>&1; then
+  pkill -TERM -x openbox 2>/dev/null || true
+  sleep 0.5
+  DISPLAY=${DISPLAY:-:0} nohup /usr/bin/nova-session >>"$LOG" 2>&1 &
+fi
+exit 0

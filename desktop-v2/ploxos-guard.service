@@ -1,0 +1,16 @@
+[Unit]
+Description=ploxOS system guard (desktop heartbeat and memory recovery)
+After=lightdm.service
+Wants=lightdm.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ploxos-guard
+Restart=always
+RestartSec=3
+Nice=-5
+OOMScoreAdjust=-600
+
+[Install]
+WantedBy=graphical.target

@@ -1,6 +1,10 @@
 #!/usr/bin/python3
 """ploxOS Web 桌面壳：GTK3 + WebKit2，作为桌面层窗口常驻最底层。"""
+import json
 import os
+import threading
+import urllib.request
+
 os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
 
 import gi
@@ -16,14 +20,17 @@ def main():
     win.set_decorated(False)
     win.set_skip_taskbar_hint(True)
     win.set_skip_pager_hint(True)
-    win.set_accept_focus(False)
+    # 桌面壳必须能接收键盘焦点，否则 AI 输入框、搜索框和文件重命名都收不到按键。
+    # 它仍然 keep_below，不会盖住应用窗口，只是允许点击桌面时获得焦点。
+    win.set_accept_focus(True)
+    win.set_focus_on_map(True)
     # 用普通窗口 + keep_below 代替 DESKTOP 类型：
     # WebKit 会把 DESKTOP 窗口当成「不可见」而挂起页面定时器与网络请求，
     # 换回 NORMAL 后页面里的轮询、时钟才正常跑，同时仍然沉在其他窗口下面。
     win.set_type_hint(Gdk.WindowTypeHint.NORMAL)
     win.set_skip_taskbar_hint(True)
     win.set_skip_pager_hint(True)
-    win.set_accept_focus(False)
+    win.set_accept_focus(True)
     win.set_keep_below(True)
     win.stick()
     scr = Gdk.Screen.get_default()
@@ -86,16 +93,13 @@ def main():
     def on_load(_v, event):
         return False
 
-    desk_state = {"cur": None}
+    desk_state = {"cur": None, "busy": False}
 
-    def watch_desk():
-        """WebKit 把壁纸层窗口当「被遮挡」处理，DOM 切换不会整屏重绘。
-        这里盯着当前虚拟桌面，一变就做一次整窗 resize，逼 WebKit 全量重画。"""
+    def apply_desk(cur):
+        """只在 GTK 主线程改 UI；网络请求永远不在这里做。"""
         try:
-            import json as _json
-            import urllib.request as _u
-            with _u.urlopen("http://127.0.0.1:8765/api/desk", timeout=2) as r:
-                cur = _json.loads(r.read().decode()).get("current")
+            if cur is None:
+                return
             if desk_state["cur"] is None:
                 desk_state["cur"] = cur
                 if cur:
@@ -104,17 +108,35 @@ def main():
                 desk_state["cur"] = cur
                 # 同一文档内切页：CSS 用 display 控制显示，配合整窗重绘即可，
                 # 不重新加载页面（重载会丢图标、闪白）。
-                try:
-                    view.run_javascript("window.__setDesk && window.__setDesk(%d);" % cur,
-                                        None, None, None)
-                except Exception:
-                    pass
+                view.run_javascript("window.__setDesk && window.__setDesk(%d);" % cur,
+                                    None, None, None)
+        finally:
+            desk_state["busy"] = False
+
+    def poll_worker():
+        cur = None
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8765/api/desk", timeout=1.2) as r:
+                cur = json.loads(r.read().decode()).get("current")
         except Exception:
-            pass
+            cur = None
+        GLib.idle_add(apply_desk, cur)
+
+    def watch_desk():
+        """后台线程轮询虚拟桌面，绝不阻塞 GTK/WebKit 主循环。
+
+        旧版在 timeout 回调里同步 urlopen(timeout=2)，server.py 忙或 AI 加载时
+        每 1.2 秒冻结桌面 2 秒，表现为整个界面卡死、关闭按钮无响应。
+        """
+        if not desk_state["busy"]:
+            desk_state["busy"] = True
+            threading.Thread(target=poll_worker, daemon=True).start()
         return True
 
     view.connect("load-changed", on_load)
-    GLib.timeout_add(1200, watch_desk)
+    view.connect("button-press-event", lambda *_a: (view.grab_focus(), False)[1])
+    GLib.timeout_add_seconds(2, watch_desk)
+    GLib.idle_add(lambda: (view.grab_focus(), False)[1])
     Gtk.main()
 
 

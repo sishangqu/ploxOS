@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import nova_install as nvi
+import resource
 import pwd
 import re
 import shutil
@@ -21,6 +22,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from email import policy
 from email.header import decode_header, make_header
 from email.parser import BytesParser
@@ -162,6 +165,370 @@ MEDIA_EXT = {
     "video": (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"),
 }
 
+# ---- 本地 AI 助手（llama.cpp + Qwen2.5-0.5B-Instruct） ----
+AI_DIR = os.environ.get("PLOXOS_AI_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai"))
+AI_MODEL_FILE = os.environ.get("PLOXOS_AI_MODEL", "qwen2.5-0.5b-instruct-q4_0.gguf")
+AI_MODEL_PATH = os.path.join(AI_DIR, AI_MODEL_FILE)
+AI_PORT = int(os.environ.get("PLOXOS_AI_PORT", "8788"))
+AI_CTX = int(os.environ.get("PLOXOS_AI_CTX", "2048"))
+AI_LOG = "/tmp/ploxos-ai.log"
+AI_MODEL_LABEL = "Qwen2.5-0.5B-Instruct · Q4_0"
+AI_DISABLED = os.environ.get("PLOXOS_AI_DISABLED") == "1"
+AI_LOCK = threading.Lock()
+AI_PROC = None
+AI_ERROR = ""
+AI_LAST_START = 0.0
+AI_LOADING = False
+AI_LOAD_START = 0.0
+AI_LOAD_STAGE = ""
+AI_LOAD_PROGRESS = 0
+
+
+def _cpu_flags():
+    try:
+        with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("flags"):
+                    return set(line.split(":", 1)[1].split())
+    except Exception:
+        pass
+    return set()
+
+
+def ai_runtime_name():
+    """优先 AVX2，老 CPU 自动退回 SSE2 构建。"""
+    flags = _cpu_flags()
+    avx2 = os.path.join(AI_DIR, "runtime", "avx2", "llama-server")
+    base = os.path.join(AI_DIR, "runtime", "base", "llama-server")
+    if "avx2" in flags and os.path.isfile(avx2):
+        return "avx2"
+    if os.path.isfile(base):
+        return "base"
+    return "legacy"
+
+
+AI_RUNTIME = ai_runtime_name()
+if AI_RUNTIME == "legacy":
+    AI_RUNTIME_DIR = AI_DIR
+    AI_SERVER = os.path.join(AI_DIR, "llama-server")
+else:
+    AI_RUNTIME_DIR = os.path.join(AI_DIR, "runtime", AI_RUNTIME)
+    AI_SERVER = os.path.join(AI_RUNTIME_DIR, "llama-server")
+
+
+def ai_threads():
+    """默认每两个逻辑核一个线程，最多 2 个；避免 AI 把整个桌面 CPU 抢满。"""
+    env = os.environ.get("PLOXOS_AI_THREADS")
+    if env:
+        try:
+            return max(1, min(16, int(env)))
+        except Exception:
+            pass
+    cpus = os.cpu_count() or 2
+    return max(1, min(2, cpus // 2))
+
+AI_SYSTEM_PROMPT = (
+    "你是 ploxOS 的本地系统助手，运行在用户自己的电脑上。"
+    "你不是阿里云、通义千问或任何在线服务的客服；不要这样介绍自己。"
+    "当用户问你是谁时，回答：我是 ploxOS 的本地系统助手，可以解释系统功能、文件操作和终端命令；模型在本机离线运行。"
+    "请用简洁、准确、友好的中文回答。你知道 ploxOS 是一个基于 Debian 12 的轻量 Linux 桌面系统。"
+    "已知功能：顶栏星形按钮打开本地 AI 助手；文件管理器按类型打开文件；设置里可管理默认应用；"
+    "顶部灵动岛显示当前应用和音乐；安装器可把 Live 系统写入硬盘。"
+    "你可以解释桌面功能、文件管理、终端命令和常见故障。"
+    "不要声称已经执行了你没有执行的操作；涉及删除、格式化、安装系统或修改权限时，先提醒用户确认。"
+)
+
+
+def ai_system_prompt():
+    m = mem_info()
+    d = disk_info()
+    return (AI_SYSTEM_PROMPT +
+            f" 当前状态：主机 {socket.gethostname()}，内核 {kernel_version()}，"
+            f"内存已用 {m.get('pct', 0)}%，根分区已用 {d.get('pct', 0)}%，"
+            f"当前为{'Live 介质' if is_live_medium() else '已安装系统'}。")
+
+
+def ai_health(timeout=1.0):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{AI_PORT}/health", timeout=timeout) as r:
+            return 200 <= r.status < 300
+    except Exception:
+        return False
+
+
+def ai_status():
+    installed = os.path.isfile(AI_MODEL_PATH) and os.path.isfile(AI_SERVER)
+    size = 0
+    try:
+        if os.path.isfile(AI_MODEL_PATH):
+            size = os.path.getsize(AI_MODEL_PATH)
+    except Exception:
+        pass
+    proc = AI_PROC
+    running = bool(proc and proc.poll() is None)
+    ready = ai_health(timeout=0.35)
+    loading = bool(AI_LOADING and not ready)
+    elapsed = int(max(0, time.time() - AI_LOAD_START)) if AI_LOAD_START else 0
+    progress = AI_LOAD_PROGRESS
+    stage = AI_LOAD_STAGE
+    if ready:
+        progress, stage, elapsed = 100, "本地模型已就绪", elapsed
+    elif loading:
+        # 日志能拿到更细的阶段；拿不到就按时间平滑推进，避免进度条看起来死了。
+        try:
+            with open(AI_LOG, "r", encoding="utf-8", errors="replace") as f:
+                tail = f.read()[-4000:].lower()
+            if "loading model" in tail or "load_tensors" in tail:
+                stage = "加载模型权重"
+                progress = max(progress, 35)
+            elif "listening" in tail or "server is listening" in tail:
+                stage = "启动完成，等待响应"
+                progress = max(progress, 92)
+        except Exception:
+            pass
+        progress = max(progress, min(88, 8 + elapsed * 2))
+        if not stage:
+            stage = "启动本地模型"
+    else:
+        elapsed = 0
+        if not ready and not AI_ERROR:
+            stage = "待加载"
+    return {
+        "ok": True,
+        "installed": installed,
+        "ready": ready,
+        "running": running,
+        "loading": loading,
+        "load_progress": int(max(0, min(100, progress))),
+        "load_stage": stage,
+        "load_elapsed": elapsed,
+        "model": AI_MODEL_LABEL,
+        "model_file": AI_MODEL_FILE,
+        "model_size": size,
+        "backend": "llama.cpp / CPU" + (" (AVX2)" if AI_RUNTIME == "avx2" else ""),
+        "runtime": AI_RUNTIME,
+        "threads": ai_threads(),
+        "port": AI_PORT,
+        "error": "安全模式已禁用本地 AI" if AI_DISABLED else AI_ERROR,
+        "disabled": AI_DISABLED,
+        "mem_limit_mb": 0,  # 不限制虚拟地址空间；由 guard 按 MemAvailable 回收
+        "mem_guard": "ploxos-guard",
+    }
+
+
+def _ai_preexec():
+    """让内核在内存紧张时优先回收 AI，而不是冻结桌面。
+
+    v4.14 修复：不再对 llama.cpp 设置 RLIMIT_AS。它即使只占约 500MB 常驻，
+    也会预留数 GB 虚拟地址空间；旧的 1400MB 限制会让 ggml 在
+    ggml_backend_sched_new 处直接 abort，表现就是 AI 永远「待加载」。
+    内存压力改由 ploxos-guard 按 MemAvailable 停止 AI 来兜底。
+    """
+    try:
+        os.nice(5)  # AI 让出 CPU，避免加载/推理时桌面和输入法卡顿
+    except Exception:
+        pass
+    try:
+        with open("/proc/self/oom_score_adj", "w") as f:
+            f.write("700")
+    except Exception:
+        pass
+
+
+def ai_start(wait=180):
+    """懒启动本地 llama-server，返回 (ok, error)。"""
+    global AI_PROC, AI_ERROR, AI_LAST_START
+    global AI_LOADING, AI_LOAD_START, AI_LOAD_STAGE, AI_LOAD_PROGRESS
+    if AI_DISABLED:
+        AI_ERROR = "安全模式已禁用本地 AI"
+        return False, AI_ERROR
+    if ai_health():
+        AI_ERROR = ""
+        AI_LOADING = False
+        AI_LOAD_PROGRESS = 100
+        AI_LOAD_STAGE = "本地模型已就绪"
+        return True, ""
+    if not os.path.isfile(AI_SERVER):
+        AI_ERROR = "AI 运行时未安装：" + AI_SERVER
+        return False, AI_ERROR
+    if not os.path.isfile(AI_MODEL_PATH):
+        AI_ERROR = "AI 模型未安装：" + AI_MODEL_PATH
+        return False, AI_ERROR
+    with AI_LOCK:
+        if ai_health():
+            AI_ERROR = ""
+            AI_LOADING = False
+            AI_LOAD_PROGRESS = 100
+            AI_LOAD_STAGE = "本地模型已就绪"
+            return True, ""
+        if not AI_LOADING:
+            AI_LOADING = True
+            AI_LOAD_START = time.time()
+            AI_LOAD_STAGE = "启动本地模型"
+            AI_LOAD_PROGRESS = 8
+        if AI_PROC and AI_PROC.poll() is None:
+            # 其他请求已经启动，等它就绪即可。
+            AI_LOAD_STAGE = "等待模型响应"
+            AI_LOAD_PROGRESS = max(AI_LOAD_PROGRESS, 20)
+        else:
+            try:
+                env = dict(os.environ)
+                env["LD_LIBRARY_PATH"] = AI_RUNTIME_DIR + ((":" + env["LD_LIBRARY_PATH"]) if env.get("LD_LIBRARY_PATH") else "")
+                env.setdefault("LLAMA_LOG_LEVEL", "error")
+                threads = ai_threads()
+                log = open(AI_LOG, "ab", buffering=0)
+                AI_PROC = subprocess.Popen(
+                    [AI_SERVER, "-m", AI_MODEL_PATH, "--host", "127.0.0.1",
+                     "--port", str(AI_PORT), "-c", str(AI_CTX), "-t", str(threads),
+                     "--no-webui", "-b", "512", "-ub", "512"],
+                    cwd=AI_RUNTIME_DIR, env=env, stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=True, preexec_fn=_ai_preexec,
+                )
+                AI_LAST_START = time.time()
+                AI_LOAD_STAGE = "加载模型权重"
+                AI_LOAD_PROGRESS = 15
+                AI_ERROR = ""
+            except Exception as e:
+                AI_LOADING = False
+                AI_LOAD_PROGRESS = 0
+                AI_LOAD_STAGE = "启动失败"
+                AI_ERROR = "启动 AI 运行时失败：" + str(e)
+                return False, AI_ERROR
+        deadline = time.time() + max(5, wait)
+        while time.time() < deadline:
+            if ai_health(timeout=0.5):
+                AI_LOADING = False
+                AI_LOAD_PROGRESS = 100
+                AI_LOAD_STAGE = "本地模型已就绪"
+                return True, ""
+            if AI_PROC and AI_PROC.poll() is not None:
+                break
+            elapsed = time.time() - AI_LOAD_START
+            if elapsed > 2:
+                AI_LOAD_STAGE = "加载模型权重"
+                AI_LOAD_PROGRESS = max(AI_LOAD_PROGRESS, min(88, 15 + int(elapsed * 2)))
+            time.sleep(0.35)
+        tail = ""
+        try:
+            with open(AI_LOG, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 1200))
+                tail = f.read().decode("utf-8", "replace")
+        except Exception:
+            pass
+        AI_LOADING = False
+        AI_LOAD_PROGRESS = 0
+        AI_LOAD_STAGE = "启动超时"
+        AI_ERROR = "AI 运行时启动超时" + (("：" + tail.strip().splitlines()[-1]) if tail.strip() else "")
+        return False, AI_ERROR
+
+
+def ai_chat(data):
+    messages = data.get("messages")
+    if not isinstance(messages, list):
+        return {"ok": False, "error": "messages 必须是数组"}
+    clean = []
+    total = 0
+    for m in messages[-14:]:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        content = str(m.get("content") or "").strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        content = content[:6000]
+        total += len(content)
+        if total > 16000:
+            break
+        clean.append({"role": role, "content": content})
+    if not clean or clean[-1]["role"] != "user":
+        return {"ok": False, "error": "请先输入问题"}
+    ok, err = ai_start(wait=180)
+    if not ok:
+        return {"ok": False, "error": err, "installed": os.path.isfile(AI_MODEL_PATH)}
+    payload = {
+        "model": "ploxos-local",
+        "messages": ([{"role": "system", "content": ai_system_prompt()}] + clean),
+        "temperature": 0.6,
+        "top_p": 0.9,
+        "max_tokens": 640,
+        "stream": False,
+    }
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            body = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            pass
+        return {"ok": False, "error": f"模型返回 HTTP {e.code}" + (("：" + detail) if detail else "")}
+    except Exception as e:
+        return {"ok": False, "error": "调用本地模型失败：" + str(e)}
+    try:
+        reply = body["choices"][0]["message"]["content"].strip()
+    except Exception:
+        return {"ok": False, "error": "模型返回格式异常"}
+    if not reply:
+        return {"ok": False, "error": "模型没有生成内容"}
+    return {"ok": True, "reply": reply, "model": AI_MODEL_LABEL,
+            "usage": body.get("usage") or {}, "timings": body.get("timings") or {}}
+
+
+
+# ---- 系统保护 / 卡死恢复 ----
+GUARD_DIR = "/run/ploxos-guard"
+GUARD_STATUS = os.path.join(GUARD_DIR, "status.json")
+GUARD_CMD = os.path.join(GUARD_DIR, "cmd")
+
+
+def guard_status():
+    data = {}
+    try:
+        with open(GUARD_STATUS, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    m = mem_info()
+    return {
+        "ok": bool(data.get("ok")),
+        "available": bool(data),
+        "desktop_ok": data.get("desktop_ok"),
+        "heartbeat_failures": data.get("heartbeat_failures", 0),
+        "mem_available_mb": data.get("mem_available_mb", round(m.get("total", 0) / 1048576 - m.get("used", 0) / 1048576)),
+        "mem_total_mb": data.get("mem_total_mb", round(m.get("total", 0) / 1048576)),
+        "mem_pct": data.get("mem_pct", m.get("pct", 0)),
+        "load1": data.get("load1", 0),
+        "ai_state": data.get("ai_state", "unknown"),
+        "ai_rss_mb": data.get("ai_rss_mb", 0),
+        "last_recovery": data.get("last_recovery"),
+        "recoveries": data.get("recoveries") or [],
+        "mode": data.get("mode", "normal"),
+        "version": data.get("version", ""),
+        "ts": data.get("ts", 0),
+    }
+
+
+def guard_command(action):
+    if action not in ("restart-desktop", "restart-ai", "free-memory", "status"):
+        return {"ok": False, "error": "未知恢复操作"}
+    try:
+        os.makedirs(GUARD_DIR, mode=0o755, exist_ok=True)
+        tmp = GUARD_CMD + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"action": action, "ts": time.time()}, f)
+        os.replace(tmp, GUARD_CMD)
+        return {"ok": True, "action": action}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
 
 def media_allowed(path):
     real = os.path.realpath(path)
@@ -189,271 +556,522 @@ def media_list(kind="music"):
 
 
 
-MAIL_CONFIG_PATH = os.path.join(HOME, ".config", "novaos", "mail.json")
-MAIL_DEMO_DIR = "/usr/share/novaos/mail/demo"
-
-
-class _HTMLText(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("br", "p", "div", "li", "tr", "h1", "h2", "h3"):
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in ("p", "div", "li", "tr", "h1", "h2", "h3"):
-            self.parts.append("\n")
-
-    def handle_data(self, data):
-        self.parts.append(data)
-
-
-def _mail_cfg():
+# ---------------- audio (ALSA) ----------------
+def _audio_card():
     try:
-        with open(MAIL_CONFIG_PATH, "r", encoding="utf-8") as f:
-            cfg = json.load(f)
-        return cfg if isinstance(cfg, dict) else {}
+        with open("/proc/asound/cards", "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        m = re.search(r"\s*(\d+)\s*\[", text)
+        if m:
+            return m.group(1)
     except Exception:
-        return {}
-
-
-def mail_config_public():
-    cfg = _mail_cfg()
-    return {
-        "ok": True,
-        "configured": bool(cfg.get("host") and cfg.get("username") and cfg.get("password")),
-        "email": cfg.get("email", ""),
-        "host": cfg.get("host", ""),
-        "port": int(cfg.get("port", 993) or 993),
-        "ssl": bool(cfg.get("ssl", True)),
-        "username": cfg.get("username", ""),
-        "demo_count": len([f for f in os.listdir(MAIL_DEMO_DIR) if f.endswith(".eml")])
-        if os.path.isdir(MAIL_DEMO_DIR) else 0,
-    }
-
-
-def mail_config_save(data):
-    host = str(data.get("host", "")).strip()
-    username = str(data.get("username") or data.get("email") or "").strip()
-    password = str(data.get("password", ""))
-    email_addr = str(data.get("email", "")).strip() or username
-    try:
-        port = int(data.get("port", 993) or 993)
-    except Exception:
-        port = 993
-    if not host or not username or not password:
-        return {"ok": False, "error": "请填写邮箱、IMAP 服务器和授权码"}
-    if not re.match(r"^[A-Za-z0-9.\-]+$", host):
-        return {"ok": False, "error": "IMAP 服务器地址不合法"}
-    if not (1 <= port <= 65535):
-        return {"ok": False, "error": "端口不合法"}
-    cfg = {
-        "email": email_addr, "host": host, "port": port,
-        "ssl": bool(data.get("ssl", True)),
-        "username": username, "password": password,
-    }
-    os.makedirs(os.path.dirname(MAIL_CONFIG_PATH), exist_ok=True)
-    tmp = MAIL_CONFIG_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, MAIL_CONFIG_PATH)
-    return {"ok": True, "config": mail_config_public()}
-
-
-def _mail_error(e):
-    text = str(e or "")
-    low = text.lower()
-    if "auth" in low or "login" in low or "password" in low:
-        return "登录失败：请检查邮箱地址与授权码（QQ/163 需使用授权码）"
-    if "timed out" in low or "timeout" in low:
-        return "连接超时：请检查 IMAP 服务器、端口和网络"
-    if "certificate" in low or "ssl" in low:
-        return "SSL 连接失败：请检查加密方式和服务器端口"
-    return text[:240] or "收取失败"
-
-
-def _mail_connect(cfg):
-    host = cfg["host"]
-    port = int(cfg.get("port", 993) or 993)
-    if cfg.get("ssl", True):
-        conn = imaplib.IMAP4_SSL(host, port, timeout=20)
-    else:
-        conn = imaplib.IMAP4(host, port, timeout=20)
-    conn.login(cfg["username"], cfg["password"])
-    if "qq.com" in host or "163.com" in host or "126.com" in host:
-        try:
-            conn._simple_command("ID", '("name" "ploxOS" "version" "4.8" "vendor" "ploxOS")')
-        except Exception:
-            pass
-    typ, _ = conn.select("INBOX", readonly=True)
-    if typ != "OK":
-        raise RuntimeError("无法打开收件箱")
-    return conn
-
-
-def _mail_header(value):
-    if not value:
-        return ""
-    try:
-        return str(make_header(decode_header(str(value))))
-    except Exception:
-        return str(value)
-
-
-def _mail_body_text(msg):
-    plain, html = [], []
-    if msg.is_multipart():
-        for part in msg.walk():
-            ctype = part.get_content_type()
-            disp = str(part.get("Content-Disposition") or "")
-            if "attachment" in disp.lower():
-                continue
-            try:
-                payload = part.get_payload(decode=True) or b""
-                charset = part.get_content_charset() or "utf-8"
-                text = payload.decode(charset, errors="replace")
-            except Exception:
-                continue
-            if ctype == "text/plain":
-                plain.append(text)
-            elif ctype == "text/html":
-                html.append(text)
-    else:
-        try:
-            payload = msg.get_payload(decode=True) or b""
-            charset = msg.get_content_charset() or "utf-8"
-            text = payload.decode(charset, errors="replace")
-        except Exception:
-            text = ""
-        if msg.get_content_type() == "text/html":
-            html.append(text)
-        else:
-            plain.append(text)
-    if plain:
-        return "\n".join(plain).strip()[:200000]
-    if html:
-        parser = _HTMLText()
-        try:
-            parser.feed(html[0])
-            text = "".join(parser.parts)
-            return re.sub(r"\n{3,}", "\n\n", text).strip()[:200000]
-        except Exception:
-            return ""
+        pass
     return ""
 
 
-def _demo_files():
-    if not os.path.isdir(MAIL_DEMO_DIR):
-        return []
-    return sorted([os.path.join(MAIL_DEMO_DIR, f) for f in os.listdir(MAIL_DEMO_DIR) if f.endswith(".eml")])
-
-
-def _demo_item(path, idx):
-    with open(path, "rb") as f:
-        msg = BytesParser(policy=policy.default).parse(f)
-    sender = parseaddr(_mail_header(msg.get("From")))[1] or _mail_header(msg.get("From"))
-    return {
-        "uid": "demo:%d" % idx,
-        "from": sender,
-        "from_name": parseaddr(_mail_header(msg.get("From")))[0] or sender,
-        "subject": _mail_header(msg.get("Subject")) or "(无主题)",
-        "date": _mail_header(msg.get("Date")),
-        "size": os.path.getsize(path),
-        "demo": True,
-    }
-
-
-def mail_list(limit=30):
-    cfg = _mail_cfg()
-    if cfg.get("host") and cfg.get("username") and cfg.get("password"):
-        try:
-            conn = _mail_connect(cfg)
-            typ, data = conn.search(None, "ALL")
-            if typ != "OK":
-                raise RuntimeError("搜索收件箱失败")
-            nums = (data[0] or b"").split()[-int(limit):][::-1]
-            items = []
-            for seq in nums:
-                typ, d = conn.fetch(seq, "(UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-                raw, uid = b"", ""
-                for part in d or []:
-                    if isinstance(part, tuple):
-                        raw += part[1]
-                        m = re.search(rb"UID (\d+)", part[0])
-                        if m:
-                            uid = m.group(1).decode()
-                msg = BytesParser(policy=policy.default).parsebytes(raw)
-                sender = _mail_header(msg.get("From"))
-                name, addr = parseaddr(sender)
-                items.append({
-                    "uid": uid or seq.decode(),
-                    "from": addr or sender,
-                    "from_name": name or addr or sender,
-                    "subject": _mail_header(msg.get("Subject")) or "(无主题)",
-                    "date": _mail_header(msg.get("Date")),
-                    "size": len(raw),
-                    "demo": False,
-                })
-            try:
-                conn.logout()
-            except Exception:
-                pass
-            return {"ok": True, "configured": True, "items": items, "demo": False}
-        except Exception as e:
-            return {"ok": False, "configured": True, "items": [], "error": _mail_error(e)}
-    files = _demo_files()
-    items = [_demo_item(p, i) for i, p in enumerate(files)][::-1]
-    return {"ok": True, "configured": False, "items": items, "demo": True}
-
-
-def mail_read(uid):
-    uid = str(uid or "")
-    if uid.startswith("demo:"):
-        try:
-            idx = int(uid.split(":", 1)[1])
-            files = _demo_files()
-            if idx < 0 or idx >= len(files):
-                return {"ok": False, "error": "邮件不存在"}
-            with open(files[idx], "rb") as f:
-                msg = BytesParser(policy=policy.default).parse(f)
-            name, addr = parseaddr(_mail_header(msg.get("From")))
-            return {"ok": True, "uid": uid, "subject": _mail_header(msg.get("Subject")) or "(无主题)",
-                    "from": addr or _mail_header(msg.get("From")), "from_name": name or addr,
-                    "date": _mail_header(msg.get("Date")), "body": _mail_body_text(msg), "demo": True}
-        except Exception as e:
-            return {"ok": False, "error": _mail_error(e)}
-    cfg = _mail_cfg()
-    if not (cfg.get("host") and cfg.get("username") and cfg.get("password")):
-        return {"ok": False, "error": "尚未配置邮箱"}
+def _amixer(args, card, timeout=6):
     try:
-        conn = _mail_connect(cfg)
-        typ, d = conn.uid("fetch", uid, "(RFC822)")
-        raw = b""
-        for part in d or []:
-            if isinstance(part, tuple):
-                raw += part[1]
-        msg = BytesParser(policy=policy.default).parsebytes(raw)
-        name, addr = parseaddr(_mail_header(msg.get("From")))
-        out = {"ok": True, "uid": uid, "subject": _mail_header(msg.get("Subject")) or "(无主题)",
-               "from": addr or _mail_header(msg.get("From")), "from_name": name or addr,
-               "date": _mail_header(msg.get("Date")), "body": _mail_body_text(msg), "demo": False}
-        try:
-            conn.logout()
-        except Exception:
-            pass
-        return out
+        p = subprocess.run(["amixer", "-c", card] + args, capture_output=True, text=True,
+                           timeout=timeout)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
     except Exception as e:
-        return {"ok": False, "error": _mail_error(e)}
+        return 1, str(e)
+
+
+AUDIO_PREF = ("Master", "Speaker", "PCM", "Headphone", "Front", "Playback")
+
+
+def _audio_control(card):
+    code, out = _amixer(["scontrols"], card)
+    if code != 0:
+        return None, out
+    names = re.findall(r"'([^']+)'", out)
+    if not names:
+        return None, "没有可用的音量控制"
+    for want in AUDIO_PREF:
+        for n in names:
+            if want.lower() in n.lower():
+                return n, ""
+    return names[0], ""
+
+
+def audio_status():
+    card = _audio_card()
+    if not card:
+        return {"ok": False, "error": "未检测到声卡（/proc/asound 为空），请检查驱动或用 USB 声卡",
+                "card": "", "percent": 0, "muted": False, "control": ""}
+    ctl, err = _audio_control(card)
+    if not ctl:
+        return {"ok": False, "error": err or "没有可用的音量控制", "card": card,
+                "percent": 0, "muted": False, "control": ""}
+    code, out = _amixer(["sget", ctl], card)
+    if code != 0:
+        return {"ok": False, "error": out.strip()[-160:] or "读取音量失败", "card": card,
+                "percent": 0, "muted": False, "control": ctl}
+    pct, muted = 0, False
+    for line in out.splitlines():
+        if "Playback" not in line and "Mono:" not in line:
+            continue
+        m = re.search(r"\[(\d+)%\]", line)
+        if m:
+            pct = int(m.group(1))
+            muted = "[off]" in line
+    return {"ok": True, "percent": pct, "muted": muted, "control": ctl,
+            "card": card, "error": ""}
+
+
+def audio_set(percent=None, muted=None):
+    card = _audio_card()
+    if not card:
+        return {"ok": False, "error": "未检测到声卡"}
+    ctl, err = _audio_control(card)
+    if not ctl:
+        return {"ok": False, "error": err or "没有可用的音量控制"}
+    logs = []
+    if percent is not None:
+        try:
+            pct = max(0, min(100, int(percent)))
+        except Exception:
+            return {"ok": False, "error": "invalid percent"}
+        code, out = _amixer(["sset", ctl, "%d%%" % pct], card)
+        if code != 0:
+            return {"ok": False, "error": out.strip()[-160:] or "设置音量失败"}
+        logs.append("volume=%d" % pct)
+    if muted is not None:
+        code, out = _amixer(["sset", ctl, "mute" if muted else "unmute"], card)
+        if code != 0:
+            return {"ok": False, "error": out.strip()[-160:] or "设置静音失败"}
+        logs.append("muted=%s" % bool(muted))
+    st = audio_status()
+    st["log"] = " ".join(logs)
+    return st
+
+
+# ---------------- disks / filesystems ----------------
+def _hsize(n):
+    try:
+        n = float(n)
+    except Exception:
+        return "?"
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or u == "TB":
+            return ("%.0f %s" if n >= 100 or u == "B" else "%.1f %s") % (n, u)
+        n /= 1024.0
+    return "?"
+
+
+def _lsblk_json(device=None):
+    cmd = ["lsblk", "-J", "-b", "-o",
+           "NAME,TYPE,SIZE,MOUNTPOINT,LABEL,FSTYPE,RM,TRAN,MODEL,PTTYPE,RO,VENDOR,SERIAL"]
+    if device:
+        cmd.append(device)
+    code, out = sh(cmd, timeout=10)
+    if code != 0:
+        return None, out.strip()[-200:]
+    try:
+        return json.loads(out), ""
+    except Exception as e:
+        return None, str(e)
+
+
+def _protected_mounts():
+    vals = set()
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2:
+                    mp = parts[1]
+                    if mp == "/" or mp.startswith("/run/live") or mp.startswith("/lib/live") \
+                            or mp.startswith("/run/novaos") or mp in ("/boot", "/boot/efi"):
+                        vals.add(parts[0])
+    except Exception:
+        pass
+    return vals
+
+
+def _is_protected_path(src, prot):
+    if not src:
+        return False
+    if src in prot:
+        return True
+    for p in prot:
+        if p.startswith("/dev/") and src.startswith(p):
+            return True
+    return False
+
+
+def _disk_tree(auto=False):
+    data, err = _lsblk_json()
+    if data is None:
+        low = (err or "").lower()
+        if "sysfs" in low or "no such file" in low:
+            err = "无法读取磁盘信息（缺少 /sys）；在正常启动的 ploxOS 里应可用"
+        return None, err
+    prot = _protected_mounts()
+    flat, disks = [], []
+
+    def walk(dev, parent_path="", parent_rm=False, parent_tran="", parent_model=""):
+        typ = dev.get("type") or ""
+        name = dev.get("name") or ""
+        path = "/dev/" + name if name else ""
+        rm = bool(dev.get("rm")) or parent_rm
+        tran = (dev.get("tran") or parent_tran or "").lower()
+        model = (dev.get("model") or parent_model or "").strip()
+        mp = (dev.get("mountpoint") or "").strip()
+        fstype = (dev.get("fstype") or "").strip()
+        node = {
+            "name": name, "path": path, "type": typ,
+            "label": (dev.get("label") or "").strip(), "fstype": fstype,
+            "size": dev.get("size") or 0, "size_h": _hsize(dev.get("size")),
+            "mountpoint": mp, "removable": rm or tran == "usb",
+            "tran": tran, "model": model, "parent": parent_path,
+            "pttype": (dev.get("pttype") or "").strip(),
+            "ro": bool(dev.get("ro")), "vendor": (dev.get("vendor") or "").strip(),
+            "protected": _is_protected_path(path, prot) or _is_protected_path(mp, prot),
+            "children": [],
+        }
+        node["protected"] = bool(node["protected"] or any(
+            (c.get("mountpoint") or "").startswith("/run/live") or (c.get("mountpoint") or "") == "/"
+            for c in dev.get("children") or []))
+        if typ == "part":
+            flat.append(node)
+        elif typ == "disk":
+            disks.append(node)
+        for ch in dev.get("children") or []:
+            child = walk(ch, path, rm or tran == "usb", tran, model)
+            node["children"].append(child)
+        return node
+
+    for d in data.get("blockdevices") or []:
+        walk(d, "", bool(d.get("rm")), d.get("tran") or "", d.get("model") or "")
+
+    # 给整盘补上 protected：任一子分区受保护
+    for d in disks:
+        if any(p.get("protected") for p in d["children"]):
+            d["protected"] = True
+        d["pttype_h"] = {"gpt": "GPT", "dos": "MBR", "": "无分区表"}.get(d["pttype"], d["pttype"])
+        d["partition_count"] = len([p for p in d["children"] if p["type"] == "part"])
+
+    for it in flat:
+        parent = next((d for d in disks if d["path"] == it["parent"]), None)
+        it["parent_model"] = parent["model"] if parent else ""
+        it["removable"] = bool(it["removable"] or (parent and parent["removable"]))
+
+    if auto:
+        for it in flat:
+            if it["removable"] and it["fstype"] and not it["mountpoint"] and not it["protected"]:
+                r = disk_mount(it["path"])
+                if r.get("ok") and r.get("mountpoint"):
+                    it["mountpoint"] = r["mountpoint"]
+    return {"disks": disks, "devices": flat}, ""
+
+
+def disk_list(auto=False):
+    data, err = _disk_tree(auto=auto)
+    if data is None:
+        return {"ok": False, "error": err or "lsblk 不可用", "devices": [], "disks": []}
+    data["ok"] = True
+    data["count"] = len(data["devices"])
+    data["disk_count"] = len(data["disks"])
+    return data
+
+
+def _dev_valid(device):
+    return bool(re.match(r"^/dev/[A-Za-z0-9._-]+$", device or ""))
+
+
+def _dev_info(device):
+    data, _ = _disk_tree(False)
+    if not data:
+        return None
+    for it in data["devices"]:
+        if it["path"] == device:
+            return it
+    for d in data["disks"]:
+        if d["path"] == device:
+            return d
+    return None
+
+
+def disk_mount(device):
+    device = (device or "").strip()
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    code, out = sh(["udisksctl", "mount", "-b", device], timeout=25)
+    m = re.search(r"at (/[^\s.]+)", out)
+    if code == 0 and m:
+        return {"ok": True, "mountpoint": m.group(1), "device": device, "via": "udisks"}
+    info = _dev_info(device) or {}
+    fstype = info.get("fstype", "")
+    name = os.path.basename(device).replace("/", "_")
+    dst = "/media/" + name
+    sh(["sudo", "-n", "mkdir", "-p", dst], timeout=8)
+    code2, out2 = sh(["sudo", "-n", "mount", "-t", fstype, device, dst] if fstype
+                     else ["sudo", "-n", "mount", device, dst], timeout=25)
+    if code2 == 0:
+        sh(["sudo", "-n", "chmod", "777", dst], timeout=6)
+        return {"ok": True, "mountpoint": dst, "device": device, "via": "mount"}
+    msg = (out or out2 or "").strip().splitlines()
+    return {"ok": False, "error": (msg[-1] if msg else "挂载失败")[:200]}
+
+
+def disk_unmount(device):
+    device = (device or "").strip()
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    code, out = sh(["udisksctl", "unmount", "-b", device], timeout=25)
+    if code == 0:
+        return {"ok": True, "device": device}
+    mp = (_dev_info(device) or {}).get("mountpoint", "")
+    if mp:
+        code2, out2 = sh(["sudo", "-n", "umount", mp], timeout=25)
+        if code2 == 0:
+            return {"ok": True, "device": device, "mountpoint": mp}
+        out = out2
+    msg = (out or "").strip().splitlines()
+    return {"ok": False, "error": (msg[-1] if msg else "卸载失败")[:200]}
+
+
+def _unmount_tree(disk_path):
+    logs = []
+    code, out = sh(["lsblk", "-ln", "-o", "NAME,MOUNTPOINT", disk_path], timeout=8)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("/"):
+            dev = "/dev/" + parts[0]
+            r = disk_unmount(dev)
+            logs.append(("卸载 %s：%s" % (dev, "成功" if r.get("ok") else r.get("error"))))
+    return logs
+
+
+def _tool(name):
+    for d in ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"):
+        p = os.path.join(d, name)
+        if os.path.exists(p) and os.access(p, os.X_OK):
+            return True
+    return sh(["sh", "-c", "command -v " + name], timeout=4)[0] == 0
+
+
+def _confirm_ok(device, confirm):
+    return (confirm or "").strip() == os.path.basename(device)
+
+
+def _guard_destructive(device, confirm):
+    if not _dev_valid(device):
+        return "设备路径不合法"
+    info = _dev_info(device)
+    if info is None:
+        return "未找到设备（请刷新磁盘列表）"
+    if info.get("protected"):
+        return "这是系统/Live 磁盘，禁止格式化或擦除"
+    if not _confirm_ok(device, confirm):
+        return "确认设备名不匹配，已取消"
+    return ""
+
+
+def disk_format(device, fstype, label, confirm):
+    err = _guard_destructive(device, confirm)
+    if err:
+        return {"ok": False, "error": err}
+    fstype = (fstype or "").strip().lower()
+    tools = {"ext4": "mkfs.ext4", "vfat": "mkfs.vfat", "fat32": "mkfs.vfat",
+             "exfat": "mkfs.exfat", "ntfs": "mkfs.ntfs", "swap": "mkswap"}
+    if fstype not in tools:
+        return {"ok": False, "error": "不支持的文件系统：%s" % fstype}
+    if not _tool(tools[fstype]):
+        return {"ok": False, "error": "缺少工具 %s，请先在应用中心安装" % tools[fstype]}
+    label = re.sub(r"[^0-9A-Za-z _.\-]", "", label or "").strip()
+    if fstype == "vfat":
+        label = label.upper()[:11]
+    elif fstype == "exfat":
+        label = label[:15]
+    elif fstype == "ntfs":
+        label = label[:32]
+    else:
+        label = label[:16]
+    info = _dev_info(device) or {}
+    if info.get("mountpoint"):
+        r = disk_unmount(device)
+        if not r.get("ok"):
+            return {"ok": False, "error": "先卸载失败：" + (r.get("error") or "")}
+    sh(["sudo", "-n", "wipefs", "-a", device], timeout=15)
+    cmd = {
+        "ext4": ["sudo", "-n", "mkfs.ext4", "-F", "-L", label, device],
+        "vfat": ["sudo", "-n", "mkfs.vfat", "-F", "32", "-n", label, device],
+        "fat32": ["sudo", "-n", "mkfs.vfat", "-F", "32", "-n", label, device],
+        "exfat": ["sudo", "-n", "mkfs.exfat", "-n", label, device],
+        "ntfs": ["sudo", "-n", "mkfs.ntfs", "-F", "-q", "-L", label, device],
+        "swap": ["sudo", "-n", "mkswap", "-L", label, device],
+    }[fstype]
+    code, out = sh(cmd, timeout=180)
+    tail = "\n".join((out or "").strip().splitlines()[-6:])
+    return {"ok": code == 0, "device": device, "fstype": fstype, "label": label,
+            "log": tail, "error": "" if code == 0 else tail[:300]}
+
+
+def disk_mklabel(device, scheme, confirm):
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    info = _dev_info(device)
+    if not info or info.get("type") != "disk":
+        return {"ok": False, "error": "只能对整块磁盘创建分区表"}
+    if info.get("protected"):
+        return {"ok": False, "error": "这是系统/Live 磁盘，禁止重建分区表"}
+    if not _confirm_ok(device, confirm):
+        return {"ok": False, "error": "确认设备名不匹配，已取消"}
+    scheme = (scheme or "").lower()
+    if scheme not in ("gpt", "msdos"):
+        return {"ok": False, "error": "分区表只能是 GPT 或 MBR"}
+    logs = _unmount_tree(device)
+    sh(["sudo", "-n", "wipefs", "-a", device], timeout=15)
+    code, out = sh(["sudo", "-n", "parted", "-s", device, "mklabel", scheme], timeout=40)
+    if code != 0:
+        return {"ok": False, "error": (out or "").strip()[-300:]}
+    if scheme == "gpt":
+        code2, out2 = sh(["sudo", "-n", "parted", "-s", device, "mkpart", "plox", "1MiB", "100%"], timeout=60)
+    else:
+        code2, out2 = sh(["sudo", "-n", "parted", "-s", device, "mkpart", "primary", "1MiB", "100%"], timeout=60)
+    sh(["sudo", "-n", "partprobe", device], timeout=15)
+    logs.append("创建 %s 分区表并新建整盘分区：%s" % (scheme.upper(), "成功" if code2 == 0 else (out2 or "")[-160:]))
+    return {"ok": code2 == 0, "device": device, "scheme": scheme, "log": "\n".join(logs)}
+
+
+def disk_label(device, label, confirm):
+    err = _guard_destructive(device, confirm)
+    if err:
+        return {"ok": False, "error": err}
+    info = _dev_info(device) or {}
+    fstype = info.get("fstype", "")
+    label = re.sub(r"[^0-9A-Za-z _.\-]", "", label or "").strip()
+    cmd = {"ext4": "e2label", "vfat": "fatlabel", "exfat": "exfatlabel", "ntfs": "ntfslabel"}.get(fstype)
+    if not cmd:
+        return {"ok": False, "error": "该文件系统不支持在线改卷标：%s" % (fstype or "未知")}
+    if not _tool(cmd):
+        return {"ok": False, "error": "缺少工具 " + cmd}
+    if fstype == "vfat":
+        label = label.upper()[:11]
+    code, out = sh(["sudo", "-n", cmd, device, label], timeout=20)
+    return {"ok": code == 0, "device": device, "label": label,
+            "log": (out or "").strip()[-200:], "error": "" if code == 0 else (out or "")[-200:]}
+
+
+def disk_fsck(device):
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    info = _dev_info(device) or {}
+    fstype = info.get("fstype", "")
+    mp = info.get("mountpoint", "")
+    if mp:
+        return {"ok": False, "error": "请先卸载再检查文件系统"}
+    cmd = {"ext4": "e2fsck", "vfat": "fsck.vfat", "exfat": "fsck.exfat", "ntfs": "ntfsfix"}.get(fstype)
+    if not cmd:
+        return {"ok": False, "error": "不支持检查的文件系统：%s" % (fstype or "未知")}
+    args = ["sudo", "-n", cmd]
+    if cmd == "e2fsck":
+        args += ["-f", "-n"]
+    elif cmd == "fsck.vfat":
+        args += ["-n"]
+    args.append(device)
+    code, out = sh(args, timeout=120)
+    tail = "\n".join((out or "").strip().splitlines()[-8:])
+    return {"ok": code == 0, "device": device, "fstype": fstype, "log": tail,
+            "error": "" if code == 0 else tail[:300]}
+
+
+def disk_wipe(device, confirm):
+    err = _guard_destructive(device, confirm)
+    if err:
+        return {"ok": False, "error": err}
+    info = _dev_info(device) or {}
+    if info.get("mountpoint"):
+        r = disk_unmount(device)
+        if not r.get("ok"):
+            return {"ok": False, "error": "先卸载失败：" + (r.get("error") or "")}
+    code, out = sh(["sudo", "-n", "wipefs", "-a", device], timeout=20)
+    return {"ok": code == 0, "device": device, "log": (out or "").strip()[-200:],
+            "error": "" if code == 0 else (out or "")[-200:]}
+
+
+def disk_smart(device):
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    if not _tool("smartctl"):
+        return {"ok": False, "error": "未安装 smartmontools"}
+    code, out = sh(["sudo", "-n", "smartctl", "-a", device], timeout=30)
+    return {"ok": True, "device": device, "log": (out or "").strip()[:1600], "rc": code}
+
+
+def disk_eject(device):
+    if not _dev_valid(device):
+        return {"ok": False, "error": "设备路径不合法"}
+    info = _dev_info(device)
+    if not info:
+        return {"ok": False, "error": "未找到设备"}
+    if info.get("protected"):
+        return {"ok": False, "error": "系统磁盘不能弹出"}
+    logs = _unmount_tree(device)
+    code, out = sh(["udisksctl", "power-off", "-b", device], timeout=25)
+    if code != 0:
+        code2, out2 = sh(["sudo", "-n", "eject", device], timeout=20)
+        code, out = code2, out2
+    return {"ok": code == 0, "device": device, "log": "\n".join(logs + [(out or "").strip()[-160:]])}
+
+
+# ---------------- power ----------------
+def system_power(action):
+    if action not in ("reboot", "poweroff"):
+        return {"ok": False, "error": "unknown action"}
+    state = "unknown"
+    code, out = sh(["systemctl", "is-system-running"], timeout=6)
+    state = (out or "").strip().splitlines()[0] if out.strip() else "unknown"
+    if state in ("running", "degraded", "starting", "maintenance"):
+        code, log = sh(["sudo", "-n", "systemctl", action], timeout=30)
+        if code == 0:
+            return {"ok": True, "via": "systemd", "state": state}
+    # 兜底：直接调用 poweroff/reboot
+    code, log = sh(["sudo", "-n", action], timeout=30)
+    if code == 0:
+        return {"ok": True, "via": "binary", "state": state}
+    msg = (log or "").strip().splitlines()
+    return {"ok": False, "error": (msg[-1] if msg else "命令执行失败")[:200],
+            "state": state}
+
+
+# ---------------- audio & disk routes helper ----------------
+def net_repair():
+    log = []
+    code, out = sh(["systemctl", "is-active", "NetworkManager"], timeout=6)
+    if "active" not in (out or ""):
+        code2, out2 = sh(["sudo", "-n", "systemctl", "start", "NetworkManager"], timeout=30)
+        log.append("启动 NetworkManager：%s" % ("成功" if code2 == 0 else out2.strip()[:80]))
+        time.sleep(1.5)
+    code, out = sh(["sudo", "-n", "nmcli", "radio", "all", "on"], timeout=15)
+    log.append("打开无线/网络开关：%s" % ("成功" if code == 0 else out.strip()[:80]))
+    devs = net_devices().get("devices", [])
+    for d in devs:
+        if d.get("type") == "ethernet" and d.get("state") not in ("connected", "unmanaged"):
+            c, o = sh(["sudo", "-n", "nmcli", "device", "connect", d["device"]], timeout=45)
+            log.append("有线 %s：%s" % (d["device"], "已连接" if c == 0 else o.strip()[:80]))
+    return {"ok": True, "log": "\n".join(log), "devices": net_devices()}
 
 
 def _run_nmcli(args, timeout=40):
     try:
-        return subprocess.run(["nmcli"] + args, capture_output=True, text=True, timeout=timeout)
-    except Exception as e:
-        return None
+        p = subprocess.run(["nmcli"] + args, capture_output=True, text=True, timeout=timeout)
+        if p.returncode == 0:
+            return p
+        low = ((p.stderr or "") + (p.stdout or "")).lower()
+        if any(k in low for k in ("not authorized", "insufficient", "permission", "polkit")):
+            return subprocess.run(["sudo", "-n", "nmcli"] + args, capture_output=True,
+                                  text=True, timeout=timeout)
+        return p
+    except Exception:
+        try:
+            return subprocess.run(["sudo", "-n", "nmcli"] + args, capture_output=True,
+                                  text=True, timeout=timeout)
+        except Exception:
+            return None
 
 
 def _split_nmcli(line):
@@ -474,7 +1092,8 @@ def wifi_networks(scan=True):
         return {"ok": False, "wifi": wifi_on, "networks": [], "error": "nmcli unavailable"}
     if r.returncode != 0:
         err = (r.stderr or "").strip().splitlines()
-        return {"ok": False, "wifi": wifi_on, "networks": [], "error": err[-1] if err else "nmcli failed"}
+        return {"ok": False, "wifi": wifi_on, "networks": [],
+                "error": _nm_err(err[-1]) if err else "nmcli failed"}
     seen = {}
     for line in r.stdout.splitlines():
         p = _split_nmcli(line)
@@ -506,15 +1125,28 @@ def net_ip():
         return ""
 
 
+def _nm_err(text):
+    low = (text or "").lower()
+    if "nmclient" in low or "could not connect" in low or "no such file or directory" in low:
+        return "NetworkManager 未运行（无法连接系统总线）"
+    return (text or "").strip()
+
+
 def net_devices():
     r = _run_nmcli(["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"], timeout=8)
     out = []
-    if r and r.returncode == 0:
+    err = ""
+    if r is None:
+        err = "nmcli 不可用（NetworkManager 未安装或未运行）"
+    elif r.returncode != 0:
+        err = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()
+        err = err[-1] if err else "nmcli 执行失败"
+    else:
         for line in r.stdout.splitlines():
             p = _split_nmcli(line)
             if len(p) >= 4:
                 out.append({"device": p[0], "type": p[1], "state": p[2], "connection": p[3]})
-    return {"ok": True, "devices": out, "ip": net_ip()}
+    return {"ok": not err, "devices": out, "ip": net_ip(), "error": _nm_err(err)}
 
 
 def wired_up():
@@ -602,6 +1234,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/weather":
             q = parse_qs(parsed.query)
             return self._json(weather((q.get("city", ["扬州"])[0] or "扬州").strip()))
+        if path == "/api/health":
+            return self._json({"ok": True, "ts": time.time(), "pid": os.getpid()})
+        if path == "/api/ai/status":
+            return self._json(ai_status())
+        if path == "/api/guard/status":
+            return self._json(guard_status())
         if path == "/api/stats":
             m = mem_info()
             return self._json({
@@ -652,6 +1290,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(pkg_search(q.get("q", [""])[0]))
         if path == "/api/compat":
             return self._json(compat_status())
+        if path == "/api/compat/wine-progress":
+            return self._json(compat_wine_progress())
         if path == "/api/persist":
             return self._json(persist_status())
         if path == "/api/net/wifi":
@@ -660,18 +1300,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(wifi_networks(scan))
         if path == "/api/net/devices":
             return self._json(net_devices())
-        if path == "/api/mail/config":
-            return self._json(mail_config_public())
-        if path == "/api/mail/list":
+        if path == "/api/audio":
+            return self._json(audio_status())
+        if path == "/api/disk/list":
             q = parse_qs(parsed.query)
-            try:
-                limit = int(q.get("limit", ["30"])[0])
-            except Exception:
-                limit = 30
-            return self._json(mail_list(limit))
-        if path == "/api/mail/read":
+            auto = q.get("auto", ["0"])[0] not in ("0", "false")
+            return self._json(disk_list(auto))
+        if path == "/api/disk/smart":
             q = parse_qs(parsed.query)
-            return self._json(mail_read(q.get("uid", [""])[0]))
+            return self._json(disk_smart(q.get("device", [""])[0]))
+        if path == "/api/market/list":
+            q = parse_qs(parsed.query)
+            return self._json(market_list(q.get("q", [""])[0], q.get("cat", ["全部"])[0]))
+        if path == "/api/market/job":
+            return self._json(market_job_state())
         if path == "/api/media/list":
             q = parse_qs(parsed.query)
             kind = q.get("kind", ["music"])[0]
@@ -713,13 +1355,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": str(e)}, 400)
         if path == "/api/calc":
             return self._json(calc(str(data.get("expr", ""))))
+        if path == "/api/ai/chat":
+            return self._json(ai_chat(data))
+        if path == "/api/guard":
+            return self._json(guard_command(str(data.get("action", ""))))
+        if path == "/api/panic":
+            # 主后端还活着时的备用路径；真正的“永不失灵”入口在 guard 的 8766 端口。
+            try:
+                subprocess.Popen(["/usr/bin/ploxos-panic"], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return self._json({"ok": True, "action": "panic"})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
         if path == "/api/power":
             action = data.get("action")
             if action in ("reboot", "poweroff"):
-                threading.Thread(target=lambda: (time.sleep(0.4), subprocess.Popen(
-                    ["sudo", "-n", "systemctl", action])), daemon=True).start()
-                return self._json({"ok": True})
-            return self._json({"ok": False}, 400)
+                res = system_power(action)
+                return self._json(res)
+            return self._json({"ok": False, "error": "unknown action"}, 400)
         if path == "/api/launch":
             app = data.get("app")
             if app == "browser":
@@ -733,12 +1386,55 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": bool(pid)})
         if path == "/api/windows/tile":
             return self._json(tile_windows())
-        if path == "/api/mail/config":
-            return self._json(mail_config_save(data))
         if path == "/api/net/wifi/connect":
             return self._json(wifi_connect(data.get("ssid", ""), data.get("password", "")))
         if path == "/api/net/wired/up":
             return self._json(wired_up())
+        if path == "/api/net/repair":
+            return self._json(net_repair())
+        if path == "/api/net/restart":
+            code, out = sh(["sudo", "-n", "systemctl", "restart", "NetworkManager"], timeout=45)
+            return self._json({"ok": code == 0, "log": out.strip()[-300:]})
+        if path == "/api/audio":
+            return self._json(audio_set(data.get("percent"), data.get("muted")))
+        if path == "/api/disk/mount":
+            return self._json(disk_mount(data.get("device", "")))
+        if path == "/api/disk/unmount":
+            return self._json(disk_unmount(data.get("device", "")))
+        if path.startswith("/api/disk/op/"):
+            # 路径式接口，便于终端/脚本调用：
+            # /api/disk/op/mklabel/dev/sda/gpt/sda
+            # /api/disk/op/format/dev/sda1/vfat/PLOXUSB/sda1
+            parts = [x for x in path[len("/api/disk/op/"):].split("/") if x]
+            action = parts[0] if parts else ""
+            if action == "mklabel" and len(parts) >= 4:
+                dev = "/" + "/".join(parts[1:-2])
+                return self._json(disk_mklabel(dev, parts[-2], parts[-1]))
+            if action == "format" and len(parts) >= 5:
+                dev = "/" + "/".join(parts[1:-3])
+                return self._json(disk_format(dev, parts[-3], parts[-2], parts[-1]))
+            if action == "wipe" and len(parts) >= 3:
+                dev = "/" + "/".join(parts[1:-1])
+                return self._json(disk_wipe(dev, parts[-1]))
+            if action == "label" and len(parts) >= 4:
+                dev = "/" + "/".join(parts[1:-2])
+                return self._json(disk_label(dev, parts[-2], parts[-1]))
+            return self._json({"ok": False, "error": "bad op path"}, 400)
+        if path == "/api/disk/format":
+            return self._json(disk_format(data.get("device", ""), data.get("fstype", ""),
+                                          data.get("label", ""), data.get("confirm", "")))
+        if path == "/api/disk/mklabel":
+            return self._json(disk_mklabel(data.get("device", ""), data.get("scheme", ""),
+                                           data.get("confirm", "")))
+        if path == "/api/disk/label":
+            return self._json(disk_label(data.get("device", ""), data.get("label", ""),
+                                         data.get("confirm", "")))
+        if path == "/api/disk/fsck":
+            return self._json(disk_fsck(data.get("device", "")))
+        if path == "/api/disk/wipe":
+            return self._json(disk_wipe(data.get("device", ""), data.get("confirm", "")))
+        if path == "/api/disk/eject":
+            return self._json(disk_eject(data.get("device", "")))
         if path == "/api/app":
             return self._json(launch_exec(data.get("exec", "")))
         if path == "/api/pkg/install":
@@ -747,6 +1443,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(pkg_install_deb(data.get("path", "")))
         if path == "/api/pkg/update":
             return self._json(pkg_update())
+        if path == "/api/market/install":
+            return self._json(market_start(data.get("pkg", ""), "install"))
+        if path == "/api/market/remove":
+            return self._json(market_start(data.get("pkg", ""), "remove"))
+        if path == "/api/market/index":
+            return self._json(market_start("", "index"))
         if path == "/api/persist":
             return self._json(persist_create(data.get("device", "")))
         if path == "/api/install/start":
@@ -761,6 +1463,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(compat_install_wine())
             if act == "install-wine-persist":
                 return self._json(compat_install_wine_persist())
+            if act == "wine-check":
+                return self._json(compat_wine_check())
             if act in ("run-appimage", "run-win"):
                 return self._json(compat_run(act, data.get("path", "")))
             return self._json({"ok": False, "error": "unknown action"}, 400)
@@ -823,11 +1527,33 @@ class Handler(BaseHTTPRequestHandler):
         full = os.path.normpath(os.path.join(SHELL_DIR, rel))
         if not full.startswith(SHELL_DIR) or not os.path.isfile(full):
             return self._send(404, "not found", "text/plain; charset=utf-8")
+        try:
+            st = os.stat(full)
+            etag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
+        except OSError:
+            etag = ""
+        if etag and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
         with open(full, "rb") as f:
-            self._send(200, f.read(), ctype, cache=False)
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        if etag:
+            self.send_header("ETag", etag)
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except BrokenPipeError:
+            pass
 
 
 def list_dir(path):
@@ -1118,7 +1844,23 @@ def parse_desktop(fp):
             "icon": icon_name, "desc": comment or "", "path": fp}
 
 
+_APPS_CACHE = {}
+_APPS_TTL = 8.0
+
+
 def desktop_apps(root, limit=200):
+    """带 8 秒缓存的桌面入口扫描：避免每次 /api/apps 都走一遍文件系统。"""
+    key = (root, limit)
+    now = time.time()
+    hit = _APPS_CACHE.get(key)
+    if hit and now - hit[0] < _APPS_TTL:
+        return hit[1]
+    out = _desktop_apps_uncached(root, limit)
+    _APPS_CACHE[key] = (now, out)
+    return out
+
+
+def _desktop_apps_uncached(root, limit=200):
     out = []
     if not os.path.isdir(root):
         return out
@@ -1286,6 +2028,257 @@ def launch_exec(cmd):
         return {"ok": False, "error": str(e)}
 
 
+# ---------------- app market ----------------
+# 精选目录：只收录在 Debian 12 / bookworm 里真实存在的包，名称与源保持一致。
+MARKET_CATALOG = [
+    {"pkg": "firefox-esr", "name": "Firefox ESR", "cat": "网络", "icon": "globe", "cls": "g-browser",
+     "desc": "Debian 官方长期支持版浏览器，默认隐私保护。", "size": "约 80 MB"},
+    {"pkg": "thunderbird", "name": "Thunderbird", "cat": "网络", "icon": "mail", "cls": "g-mail",
+     "desc": "完整的桌面邮件与日历客户端（比 Claws 更重）。", "size": "约 60 MB"},
+    {"pkg": "filezilla", "name": "FileZilla", "cat": "网络", "icon": "cloud", "cls": "g-browser",
+     "desc": "FTP / SFTP 文件传输客户端。", "size": "约 15 MB"},
+    {"pkg": "remmina", "name": "Remmina", "cat": "网络", "icon": "grid", "cls": "g-apps",
+     "desc": "远程桌面客户端，支持 RDP / VNC / SSH。", "size": "约 12 MB"},
+    {"pkg": "transmission-gtk", "name": "Transmission", "cat": "网络", "icon": "up", "cls": "g-install",
+     "desc": "轻量 BT 下载器，界面简洁。", "size": "约 6 MB"},
+
+    {"pkg": "libreoffice-writer", "name": "LibreOffice 文字", "cat": "办公", "icon": "doc", "cls": "g-doc",
+     "desc": "完整文字处理，兼容 docx / odt。", "size": "约 120 MB"},
+    {"pkg": "libreoffice-calc", "name": "LibreOffice 表格", "cat": "办公", "icon": "sheet", "cls": "g-sheet",
+     "desc": "电子表格，兼容 xlsx / ods。", "size": "约 30 MB"},
+    {"pkg": "libreoffice-impress", "name": "LibreOffice 演示", "cat": "办公", "icon": "pdf", "cls": "g-pdf",
+     "desc": "幻灯片制作，兼容 pptx / odp。", "size": "约 25 MB"},
+    {"pkg": "okular", "name": "Okular", "cat": "办公", "icon": "pdf", "cls": "g-pdf",
+     "desc": "KDE PDF 阅读器，支持批注与表单。", "size": "约 20 MB"},
+    {"pkg": "calibre", "name": "Calibre", "cat": "办公", "icon": "note", "cls": "g-editor",
+     "desc": "电子书管理与格式转换。", "size": "约 90 MB"},
+
+    {"pkg": "gimp", "name": "GIMP", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "位图编辑与修图，替代 Photoshop 的自由软件。", "size": "约 120 MB"},
+    {"pkg": "inkscape", "name": "Inkscape", "cat": "图形", "icon": "edit", "cls": "g-editor",
+     "desc": "矢量绘图，编辑 SVG。", "size": "约 70 MB"},
+    {"pkg": "krita", "name": "Krita", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "数字绘画与插画工具。", "size": "约 150 MB"},
+    {"pkg": "imagemagick", "name": "ImageMagick", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "命令行图像处理套件（convert / magick）。", "size": "约 8 MB"},
+    {"pkg": "simple-scan", "name": "Simple Scan", "cat": "图形", "icon": "pdf", "cls": "g-pdf",
+     "desc": "扫描仪前端，输出 PDF 或图片。", "size": "约 5 MB"},
+
+    {"pkg": "vlc", "name": "VLC", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "几乎什么格式都能播的多媒体播放器。", "size": "约 50 MB"},
+    {"pkg": "mpv", "name": "mpv", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "轻量高效播放器，硬件解码友好。", "size": "约 8 MB"},
+    {"pkg": "audacity", "name": "Audacity", "cat": "影音", "icon": "music", "cls": "g-music",
+     "desc": "多轨录音与音频编辑。", "size": "约 25 MB"},
+    {"pkg": "obs-studio", "name": "OBS Studio", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "录屏与直播推流工作台。", "size": "约 60 MB"},
+    {"pkg": "rhythmbox", "name": "Rhythmbox", "cat": "影音", "icon": "music", "cls": "g-music",
+     "desc": "音乐库管理与播放。", "size": "约 12 MB"},
+
+    {"pkg": "geany", "name": "Geany", "cat": "开发", "icon": "edit", "cls": "g-editor",
+     "desc": "轻量 IDE，语法高亮与编译执行。", "size": "约 12 MB"},
+    {"pkg": "git", "name": "Git", "cat": "开发", "icon": "terminal", "cls": "g-term",
+     "desc": "版本控制工具。", "size": "约 20 MB"},
+    {"pkg": "python3-pip", "name": "pip", "cat": "开发", "icon": "terminal", "cls": "g-term",
+     "desc": "Python 包管理器。", "size": "约 5 MB"},
+    {"pkg": "meld", "name": "Meld", "cat": "开发", "icon": "grid", "cls": "g-apps",
+     "desc": "图形化文件与目录差异比较。", "size": "约 6 MB"},
+    {"pkg": "sqlitebrowser", "name": "DB Browser", "cat": "开发", "icon": "sheet", "cls": "g-sheet",
+     "desc": "SQLite 数据库可视化编辑。", "size": "约 10 MB"},
+
+    {"pkg": "htop", "name": "htop", "cat": "系统", "icon": "cpu", "cls": "g-settings",
+     "desc": "交互式进程与资源查看器。", "size": "约 1 MB"},
+    {"pkg": "gnome-disk-utility", "name": "磁盘工具", "cat": "系统", "icon": "disk", "cls": "g-install",
+     "desc": "GNOME 磁盘与分区图形工具。", "size": "约 6 MB"},
+    {"pkg": "gparted", "name": "GParted", "cat": "系统", "icon": "disk", "cls": "g-install",
+     "desc": "图形化分区编辑器（与磁盘管理互补）。", "size": "约 10 MB"},
+    {"pkg": "bleachbit", "name": "BleachBit", "cat": "系统", "icon": "trash", "cls": "g-settings",
+     "desc": "系统清理与隐私擦除。", "size": "约 6 MB"},
+    {"pkg": "synaptic", "name": "Synaptic", "cat": "系统", "icon": "apps", "cls": "g-apps",
+     "desc": "经典图形包管理器，可看依赖树。", "size": "约 8 MB"},
+
+    {"pkg": "gnome-mines", "name": "扫雷", "cat": "游戏", "icon": "grid", "cls": "g-apps",
+     "desc": "GNOME 扫雷小游戏。", "size": "约 3 MB"},
+    {"pkg": "gnome-sudoku", "name": "数独", "cat": "游戏", "icon": "grid", "cls": "g-calc",
+     "desc": "GNOME 数独。", "size": "约 3 MB"},
+    {"pkg": "aisleriot", "name": "纸牌", "cat": "游戏", "icon": "grid", "cls": "g-apps",
+     "desc": "经典纸牌游戏合集。", "size": "约 4 MB"},
+]
+
+MARKET_CATS = ["全部", "办公", "网络", "图形", "影音", "开发", "系统", "游戏"]
+MARKET_LOCK = threading.Lock()
+MARKET_JOB = {"running": False, "ok": None, "pkg": "", "action": "", "stage": "", "pct": 0,
+              "log": "", "start": 0.0, "done": 0, "total": 0}
+
+
+def _market_log(line):
+    MARKET_JOB["log"] = (MARKET_JOB["log"] + line + "\n")[-12000:]
+
+
+def _dpkg_versions(pkgs):
+    """一次 dpkg-query 批量取版本，避免每个包起一个进程。"""
+    res = {}
+    if not pkgs:
+        return res
+    code, out = sh(["dpkg-query", "-W", "-f=${Package}\t${Status}\t${Version}\n"] + list(pkgs), timeout=20)
+    for line in (out or "").splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3 and "installed" in parts[1]:
+            res[parts[0]] = parts[2]
+    return res
+
+
+def market_list(q="", cat="全部"):
+    q = (q or "").strip().lower()
+    vers = _dpkg_versions([x["pkg"] for x in MARKET_CATALOG])
+    items = []
+    for it in MARKET_CATALOG:
+        if cat and cat not in ("全部", "all") and it["cat"] != cat:
+            continue
+        if q and q not in it["name"].lower() and q not in it["pkg"] and q not in it["desc"].lower():
+            continue
+        row = dict(it)
+        row["installed"] = bool(vers.get(it["pkg"]))
+        row["version"] = vers.get(it["pkg"], "")
+        items.append(row)
+    du = shutil.disk_usage("/")
+    return {"ok": True, "items": items, "cats": MARKET_CATS,
+            "total": len(MARKET_CATALOG),
+            "installed": sum(1 for x in MARKET_CATALOG if vers.get(x["pkg"])),
+            "free": du.free, "total_bytes": du.total,
+            "job": _market_job_view()}
+
+
+def _market_job_view():
+    return {k: MARKET_JOB.get(k) for k in
+            ("running", "ok", "pkg", "action", "stage", "pct", "done", "total", "log")}
+
+
+def market_job_state():
+    return {"ok": True, "job": _market_job_view()}
+
+
+def _apt_lists_ready():
+    d = "/var/lib/apt/lists"
+    try:
+        for f in os.listdir(d):
+            if "Packages" in f and not f.endswith(".lock"):
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def _market_run(cmd, stage="", total_hint=0):
+    """执行一条 apt 命令并把输出实时写进 MARKET_JOB。返回 (ok, text)。"""
+    env = dict(os.environ)
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    env["LANG"] = "C.UTF-8"
+    _market_log("$ " + " ".join(cmd))
+    text = []
+    total = total_hint
+    done = 0
+    counting = False
+    gets = [0]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, bufsize=1, env=env)
+        for raw in proc.stdout:
+            line = raw.rstrip("\n")
+            text.append(line)
+            if counting:
+                if line.strip() and (line.startswith(" ") or line.startswith("\t")):
+                    total += len(line.split())
+                    MARKET_JOB.update(total=total)
+                    _market_log(line)
+                    continue
+                counting = False
+            if not line.strip():
+                continue
+            _market_log(line)
+            if ("The following NEW packages will be installed" in line
+                    or "The following packages will be REMOVED" in line
+                    or "The following packages will be upgraded" in line):
+                counting = True
+                total = 0
+                MARKET_JOB.update(stage="解析依赖", total=0)
+            elif line.startswith("Need to get"):
+                MARKET_JOB.update(stage="下载软件包", pct=max(10, MARKET_JOB["pct"]))
+            elif line.startswith("Unpacking "):
+                done += 1
+                pct = 16 + int(68 * done / max(1, total or done))
+                MARKET_JOB.update(stage="解包 %d/%d" % (done, total or done), pct=min(84, pct), done=done)
+            elif line.startswith("Setting up "):
+                MARKET_JOB.update(stage="配置 " + line[11:][:40], pct=max(88, MARKET_JOB["pct"]))
+            elif line.startswith("Processing triggers"):
+                MARKET_JOB.update(stage="收尾", pct=96)
+            elif line.startswith("Get:"):
+                if "索引" in (MARKET_JOB.get("stage") or ""):
+                    gets[0] += 1
+                    MARKET_JOB.update(pct=min(34, 5 + gets[0] * 2))
+                else:
+                    MARKET_JOB.update(pct=max(12, MARKET_JOB["pct"]))
+            elif line.startswith("Fetched "):
+                MARKET_JOB.update(pct=max(12, MARKET_JOB["pct"]))
+        proc.wait(timeout=120)
+        return proc.returncode == 0, "\n".join(text)
+    except Exception as e:
+        _market_log("错误：%s" % e)
+        return False, str(e)
+
+
+def _market_worker(pkg, action):
+    MARKET_JOB.update(stage="准备", pct=2)
+    ok = False
+    if action == "index":
+        MARKET_JOB.update(stage="更新软件索引", pct=5)
+        ok, _ = _market_run(["sudo", "-n", "apt-get", "update"], "更新软件索引")
+        MARKET_JOB.update(pct=100 if ok else MARKET_JOB["pct"])
+    elif action == "remove":
+        MARKET_JOB.update(stage="卸载 " + pkg, pct=6)
+        ok, _ = _market_run(["sudo", "-n", "apt-get", "remove", "-y", pkg])
+    else:
+        if not _apt_lists_ready():
+            MARKET_JOB.update(stage="首次安装，先更新软件索引", pct=4)
+            up_ok, _ = _market_run(["sudo", "-n", "apt-get", "update"])
+            if not up_ok:
+                _market_log("索引更新失败，尝试直接安装…")
+        MARKET_JOB.update(stage="准备安装 " + pkg, pct=8)
+        ok, out = _market_run(["sudo", "-n", "apt-get", "install", "-y",
+                               "--no-install-recommends", pkg])
+        if not ok and ("无法定位软件包" in out or "Unable to locate package" in out):
+            _market_log("软件索引过期，更新后重试一次…")
+            MARKET_JOB.update(stage="更新索引后重试", pct=6)
+            _market_run(["sudo", "-n", "apt-get", "update"])
+            MARKET_JOB.update(stage="重新安装 " + pkg, pct=10)
+            ok, _ = _market_run(["sudo", "-n", "apt-get", "install", "-y",
+                                 "--no-install-recommends", pkg])
+    MARKET_JOB.update(running=False, ok=ok, pct=100 if ok else MARKET_JOB["pct"],
+                      stage=("完成" if ok else "失败"))
+    _market_log("完成。" if ok else "失败，请查看上面的输出。")
+
+
+def market_start(pkg, action="install"):
+    action = action or "install"
+    if action not in ("install", "remove", "index"):
+        return {"ok": False, "error": "不支持的操作"}
+    if action != "index":
+        pkg = (pkg or "").strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9+._-]{1,60}", pkg):
+            return {"ok": False, "error": "包名不合法"}
+        known = {x["pkg"] for x in MARKET_CATALOG}
+        if pkg not in known:
+            return {"ok": False, "error": "该软件不在应用市场目录中"}
+    with MARKET_LOCK:
+        if MARKET_JOB["running"]:
+            return {"ok": False, "error": "已有安装任务在运行，请等它结束"}
+        MARKET_JOB.update(running=True, ok=None, pkg=pkg, action=action, stage="启动", pct=1,
+                          log="", start=time.time(), done=0, total=0)
+        t = threading.Thread(target=_market_worker, args=(pkg, action), daemon=True)
+        t.start()
+    return {"ok": True, "started": True, "pkg": pkg, "action": action}
+
+
 def pkg_search(q):
     q = (q or "").strip()
     if not q:
@@ -1391,16 +2384,45 @@ def _rewrite_desktops(target):
 
 
 # ---------------- compatibility layer ----------------
+WINE_JOB = {"running": False, "ok": None, "start": 0.0, "log": ""}
+WINE_LOG = "/tmp/nova-wine-install.log"
+
+
+def _wine_version(pw):
+    try:
+        code, out = sh([pw, "--version"], timeout=10)
+        line = (out or "").strip().splitlines()
+        if code == 0 and line:
+            return True, line[-1]
+    except Exception:
+        pass
+    return False, ""
+
+
 def compat_status():
     apps = []
     if os.path.isdir(APP_ROOT):
-        apps = sorted(x for x in os.listdir(APP_ROOT) if not x.startswith("."))
-    wine = shutil.which("wine64") or shutil.which("wine") or ""
+        apps = sorted(x for x in os.listdir(APP_ROOT)
+                      if not x.startswith(".") and x not in ("wine", "wine-prefix"))
     pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
+    prefix = os.path.join(APP_ROOT, "wine-prefix")
+    installed, version, detail = False, "", ""
     if os.path.exists(pw):
-        wine = pw + "（数据盘）"
+        installed, version = _wine_version(pw)
+        detail = "启动器存在但无法运行" if not installed else ""
+        path = os.path.join(APP_ROOT, "wine")
+    else:
+        w = shutil.which("wine64") or shutil.which("wine") or ""
+        path = w
+        if w:
+            installed, version = _wine_version(w)
     return {"ok": True, "apps": apps, "app_count": len(apps),
-            "wine": wine, "display": os.environ.get("DISPLAY", ":0"),
+            "wine_installed": bool(installed), "wine_version": version,
+            "wine_detail": detail, "wine_path": path or "",
+            "wine_running": WINE_JOB["running"],
+            "prefix": prefix, "prefix_exists": os.path.isdir(prefix),
+            "persist": os.path.isdir("/run/novaos-data") or os.path.isdir("/data"),
+            "display": os.environ.get("DISPLAY", ":0"),
             "apps_root": APP_ROOT}
 
 
@@ -1410,11 +2432,41 @@ def compat_install_wine():
     return {"ok": bool(ok), "log": out[-2000:]}
 
 
-def compat_install_wine_persist():
+def _wine_worker():
     code, out = sh(["sudo", "-n", "/usr/bin/nova-compat", "install-wine-persist"], timeout=2400)
-    wine = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
-    return {"ok": code == 0 and os.path.exists(wine), "log": out[-2500:],
-            "path": os.path.join(APP_ROOT, "wine")}
+    pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
+    ok = code == 0 and os.path.exists(pw) and _wine_version(pw)[0]
+    WINE_JOB.update(running=False, ok=bool(ok), log=(out or "")[-4000:])
+
+
+def compat_install_wine_persist():
+    if WINE_JOB["running"]:
+        return {"ok": True, "running": True, "message": "安装正在进行"}
+    WINE_JOB.update(running=True, ok=None, start=time.time(), log="")
+    threading.Thread(target=_wine_worker, daemon=True).start()
+    return {"ok": True, "running": True, "started": True, "path": os.path.join(APP_ROOT, "wine")}
+
+
+def compat_wine_progress():
+    tail = ""
+    try:
+        with open(WINE_LOG, "r", encoding="utf-8", errors="ignore") as f:
+            tail = f.read()[-3000:]
+    except Exception:
+        tail = (WINE_JOB.get("log") or "")[-3000:]
+    return {"running": WINE_JOB["running"], "ok": WINE_JOB["ok"],
+            "log": tail, "path": os.path.join(APP_ROOT, "wine")}
+
+
+def compat_wine_check():
+    pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
+    if not os.path.exists(pw):
+        return {"ok": False, "log": "未安装 Wine 启动器"}
+    ok, ver = _wine_version(pw)
+    prefix = os.path.join(APP_ROOT, "wine-prefix")
+    lines = ["wine --version → " + (ver or "失败"),
+             "前缀目录：" + prefix + ("（存在）" if os.path.isdir(prefix) else "（尚未初始化，首次运行程序时生成）")]
+    return {"ok": ok, "log": "\n".join(lines)}
 
 
 def compat_run(kind, path):

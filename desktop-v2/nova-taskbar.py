@@ -10,6 +10,7 @@
 import cairo
 import json
 import subprocess
+import threading
 import urllib.request
 
 import gi
@@ -23,6 +24,7 @@ BAR_H = 48
 
 ITEMS = [
     ("nova", "应用中心", "apps", "panel", "apps"),
+    ("market", "应用市场", "panel", "market"),
     ("files", "文件", "panel", "files"),
     ("terminal", "终端", "panel", "terminal"),
     ("browser", "浏览器", "launch", "browser"),
@@ -31,13 +33,16 @@ ITEMS = [
 
 
 def post(path, payload):
-    try:
-        req = urllib.request.Request(API + path, data=json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"},
-                                     method="POST")
-        urllib.request.urlopen(req, timeout=3).read()
-    except Exception:
-        pass
+    """所有后端请求都放到后台线程，GTK 主循环绝不等网络。"""
+    def worker():
+        try:
+            req = urllib.request.Request(API + path, data=json.dumps(payload).encode(),
+                                         headers={"Content-Type": "application/json"},
+                                         method="POST")
+            urllib.request.urlopen(req, timeout=2).read()
+        except Exception:
+            pass
+    threading.Thread(target=worker, daemon=True).start()
 
 
 def icon_desk(cr, s):
@@ -132,14 +137,27 @@ def icon_settings(cr, s):
     cr.fill()
 
 
+def icon_store(cr, s):
+    """购物袋：袋身 + 提手。"""
+    import math
+    w, h = s * 0.66, s * 0.52
+    x, y = (s - w) / 2, s * 0.36
+    rrect(cr, x, y, w, h, s * 0.10)
+    cr.fill()
+    cr.set_line_width(s * 0.075)
+    cr.arc(s / 2, y + s * 0.04, s * 0.18, math.pi * 1.06, math.pi * 1.94)
+    cr.stroke()
+
+
 HOLE = [0.5, 0.5, 0.5]
 
-ICONS = {"desk": icon_desk, "nova": icon_nova, "files": icon_files, "terminal": icon_terminal,
-         "browser": icon_browser, "settings": icon_settings}
+ICONS = {"desk": icon_desk, "nova": icon_nova, "market": icon_store, "files": icon_files,
+         "terminal": icon_terminal, "browser": icon_browser, "settings": icon_settings}
 
 
 COLORS = {
     "nova": ("#c0a8ff", "#7c5cff"),
+    "market": ("#ffd08a", "#ff8a3d"),
     "files": ("#7fb2ff", "#3b6bff"),
     "terminal": ("#4a5568", "#1d2433"),
     "browser": ("#ffb36b", "#ff7a3d"),
@@ -225,6 +243,12 @@ class Taskbar(Gtk.Window):
         .tray { color: #4a5a74; font-size: 12px; }
         .clock { color: #1f2c40; font-size: 13px; }
         .sub { color: #7c8ca5; font-size: 11px; }
+        .ime-btn { background: #e8f0fd; color: #1f4f8f; border: 1px solid #cfe0f7;
+                   border-radius: 8px; padding: 1px 7px; font-size: 13px; min-height: 26px; }
+        .ime-btn:hover { background: #d7e7fc; }
+        .panic-btn { background: #fff0ee; color: #b3261e; border: 1px solid #f3c7c1;
+                     border-radius: 8px; padding: 1px 7px; font-size: 13px; min-height: 26px; }
+        .panic-btn:hover { background: #ffe0db; }
         """)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -251,10 +275,32 @@ class Taskbar(Gtk.Window):
             center.pack_start(btn, False, False, 0)
 
         # 右侧托盘：天气 + 时间日期
-        tray = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        tray = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         tray.set_halign(Gtk.Align.END)
         tray.set_valign(Gtk.Align.CENTER)
         tray.set_margin_end(16)
+
+        # 输入法 / 虚拟键盘 / 重启所有应用：任务栏原生按钮不依赖 Web 后端。
+        self.ime = Gtk.Button(label="中")
+        self.ime.get_style_context().add_class("ime-btn")
+        self.ime.set_tooltip_text("切换中文输入法（fcitx5）")
+        self.ime.set_focus_on_click(False)
+        self.ime.connect("clicked", lambda *_: self.toggle_ime())
+        tray.pack_start(self.ime, False, False, 0)
+
+        self.kbd = Gtk.Button(label="⌨")
+        self.kbd.get_style_context().add_class("ime-btn")
+        self.kbd.set_tooltip_text("打开屏幕键盘")
+        self.kbd.set_focus_on_click(False)
+        self.kbd.connect("clicked", lambda *_: self.open_keyboard())
+        tray.pack_start(self.kbd, False, False, 0)
+
+        self.panic = Gtk.Button(label="↻")
+        self.panic.get_style_context().add_class("panic-btn")
+        self.panic.set_tooltip_text("重启所有应用（Ctrl+Alt+R）")
+        self.panic.set_focus_on_click(False)
+        self.panic.connect("clicked", lambda *_: self.panic_all())
+        tray.pack_start(self.panic, False, False, 0)
 
         self.wx = Gtk.Label(label="--°")
         self.wx.get_style_context().add_class("tray")
@@ -300,16 +346,22 @@ class Taskbar(Gtk.Window):
             if not gw:
                 return
             wid = hex(gw.get_xid())
-            spec = "32c"
-            vals = "0,0,0,%d,0,0,0,0,0,0,%d,%d" % (BAR_H, 0, max(0, self.w - 1))
-            subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT_PARTIAL", spec,
-                            "-set", "_NET_WM_STRUT_PARTIAL", vals],
-                           capture_output=True, timeout=3)
-            subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT", spec,
-                            "-set", "_NET_WM_STRUT", "0,0,0,%d" % BAR_H],
-                           capture_output=True, timeout=3)
+            width = self.w
         except Exception:
-            pass
+            return
+        def worker():
+            try:
+                spec = "32c"
+                vals = "0,0,0,%d,0,0,0,0,0,0,%d,%d" % (BAR_H, 0, max(0, width - 1))
+                subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT_PARTIAL", spec,
+                                "-set", "_NET_WM_STRUT_PARTIAL", vals],
+                               capture_output=True, timeout=3)
+                subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STRUT", spec,
+                                "-set", "_NET_WM_STRUT", "0,0,0,%d" % BAR_H],
+                               capture_output=True, timeout=3)
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
 
     def reposition(self):
         w, h = self.screen_size()
@@ -350,32 +402,64 @@ class Taskbar(Gtk.Window):
         return True
 
     def tick_desk(self):
-        try:
-            with urllib.request.urlopen(API + "/api/desk", timeout=4) as r:
-                d = json.loads(r.read().decode())
-            self.pager.set_tooltip_text("任务视图 · 桌面 %d/%d" % (d["current"] + 1, d["total"]))
-        except Exception:
-            pass
-        GLib.timeout_add_seconds(8, self.tick_desk)
-        return False
+        def worker():
+            text = None
+            try:
+                with urllib.request.urlopen(API + "/api/desk", timeout=2) as r:
+                    d = json.loads(r.read().decode())
+                text = "任务视图 · 桌面 %d/%d" % (d["current"] + 1, d["total"])
+            except Exception:
+                text = None
+            if text:
+                GLib.idle_add(self.pager.set_tooltip_text, text)
+        threading.Thread(target=worker, daemon=True).start()
+        return True
 
     def fetch_weather(self):
-        ok = False
+        def worker():
+            text = None
+            try:
+                with urllib.request.urlopen(API + "/api/weather?city=%E6%89%AC%E5%B7%9E",
+                                            timeout=5) as r:
+                    d = json.loads(r.read().decode())
+                if d.get("ok"):
+                    text = "%s°C  %s" % (round(d.get("temp", 0)), d.get("cond", ""))
+            except Exception:
+                text = None
+            GLib.idle_add(self.wx.set_text, text or "—")
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def toggle_ime(self):
+        """启动/切换 fcitx5；全部放后台，避免输入法异常时冻结任务栏。"""
+        def worker():
+            try:
+                subprocess.run(["sh", "-c",
+                                "pgrep -x fcitx5 >/dev/null 2>&1 || (fcitx5 -d >/dev/null 2>&1 &); "
+                                "sleep 0.25; fcitx5-remote -t >/dev/null 2>&1 || true"],
+                               timeout=3)
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def open_keyboard(self):
+        def worker():
+            for cmd in (["onboard"], ["matchbox-keyboard"]):
+                try:
+                    subprocess.Popen(cmd, start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return
+                except Exception:
+                    continue
+        threading.Thread(target=worker, daemon=True).start()
+
+    def panic_all(self):
+        """独立于 server.py 的硬重启路径：直接调用 root 安装的 panic 脚本。"""
         try:
-            with urllib.request.urlopen(API + "/api/weather?city=%E6%89%AC%E5%B7%9E",
-                                        timeout=6) as r:
-                d = json.loads(r.read().decode())
-            if d.get("ok"):
-                self.wx.set_text("%s°C  %s" % (round(d.get("temp", 0)), d.get("cond", "")))
-                ok = d.get("source") == "live"
+            subprocess.Popen(["/usr/bin/ploxos-panic"], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
-            pass
-        if ok:
-            return True
-        if self.wx.get_text() in ("", "--°C"):
-            self.wx.set_text("—")
-        GLib.timeout_add_seconds(45, self.fetch_weather)   # 失败则 45 秒后重试
-        return False
+            post("/api/panic", {})
 
     def on_click(self, _btn, action, target):
         if action == "panel":
