@@ -14,6 +14,7 @@ const ICONS = {
   chevron: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trash: '<path d="M4.4 7h15.2"/><path d="M9.4 7V4.6h5.2V7"/><path d="M6.8 7l.9 12.8h8.6l.9-12.8"/><path d="M10.4 10.4v6M13.6 10.4v6"/>',
   moon: '<path d="M20.4 14.3A8.6 8.6 0 0 1 9.7 3.6 8.7 8.7 0 1 0 20.4 14.3z"/>',
   restart: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
   power: '<path d="M12 3.6v8"/><path d="M6.6 6.9a8.2 8.2 0 1 0 10.8 0"/>',
@@ -37,11 +38,18 @@ const ICONS = {
   music: '<path d="M9 18V5.6l9-1.8v12.4"/><circle cx="6.6" cy="18" r="2.6"/><circle cx="15.6" cy="16.2" r="2.6"/>',
   video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2l5.4 2.8L10 14.8z" fill="currentColor" stroke="none"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2.8"/><path d="M3.8 6.6 12 13l8.2-6.4"/>',
+  spark: '<path d="M12 2.4l2 6.1 6.1 2-6.1 2-2 6.1-2-6.1-6.1-2 6.1-2z"/><path d="M19 15.2l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z"/>',
+  shield: '<path d="M12 3.2 20 6v6.2c0 4.2-3.2 7.1-8 8.6-4.8-1.5-8-4.4-8-8.6V6z"/><path d="m9 12 2 2 4-4"/>',
+  store: '<path d="M4.4 9.6 5.9 4.4h12.2l1.5 5.2"/><path d="M4.4 9.6a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0"/><path d="M5.6 12v6.2a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4V12"/><path d="M10 19.6v-4.4h4v4.4"/>',
+  down: '<path d="M12 4v10.5"/><path d="M7.4 10.4 12 15l4.6-4.6"/><path d="M5 19.2h14"/>',
+  up2: '<path d="M12 19V8.5"/><path d="M7.4 12.6 12 8l4.6 4.6"/><path d="M5 4.8h14"/>',
 };
 
 const APPS = [
+  { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'本地 Qwen 0.5B' },
   { id:'files',    name:'文件',    icon:'folder',   cls:'g-files',    desc:'浏览本地文件' },
   { id:'apps',     name:'应用中心', icon:'apps',    cls:'g-apps',     desc:'全部应用' },
+  { id:'market',   name:'应用市场', icon:'store',   cls:'g-market',   desc:'浏览、安装与卸载软件' },
   { id:'terminal', name:'终端',    icon:'terminal', cls:'g-term',     desc:'真实 Bash 会话' },
   { id:'browser',  name:'浏览器',  icon:'globe',    cls:'g-browser',  desc:'Firefox' },
   { id:'settings', name:'设置',    icon:'gear',     cls:'g-settings', desc:'外观与电源' },
@@ -51,7 +59,8 @@ const APPS = [
   { id:'writer',   name:'文档',    icon:'doc',     cls:'g-doc',      desc:'AbiWord 文字处理', exec:'abiword' },
   { id:'sheetapp', name:'表格',    icon:'sheet',   cls:'g-sheet',    desc:'Gnumeric 电子表格', exec:'gnumeric' },
   { id:'pdf',      name:'PDF',     icon:'pdf',     cls:'g-pdf',      desc:'Evince 阅读器', exec:'evince' },
-  { id:'mail',     name:'邮件',    icon:'mail',    cls:'g-mail',     desc:'IMAP 收件箱' },
+  { id:'mailapp',  name:'邮件',    icon:'mail',    cls:'g-mail',     desc:'Claws Mail（轻量客户端）', exec:'claws-mail' },
+  { id:'devices',   name:'磁盘管理', icon:'disk',    cls:'g-install',  desc:'分区表、格式化、挂载、检查与 SMART' },
   { id:'music',    name:'音乐',    icon:'music',   cls:'g-music',    desc:'本地音乐播放器' },
   { id:'video',    name:'视频',    icon:'video',   cls:'g-video',    desc:'本地视频播放器' },
   { id:'install',  name:'安装',    icon:'disk',    cls:'g-install',  desc:'安装到磁盘' },
@@ -87,7 +96,38 @@ const state = {
   cwd: '/home/nova',
   termCwd: '/home/nova',
   theme: 'light',
+  motion: 'lite',          // full | lite | off
 };
+
+/* 动效等级：lite 是默认值，只做 transform/opacity 微动效 */
+const MOTION_KEY = 'nova.motion';
+try {
+  const m = localStorage.getItem(MOTION_KEY);
+  if (m === 'full' || m === 'lite' || m === 'off') state.motion = m;
+} catch (e) {}
+document.documentElement.dataset.motion = state.motion;
+
+function setMotion(level) {
+  if (!['full', 'lite', 'off'].includes(level)) return;
+  state.motion = level;
+  document.documentElement.dataset.motion = level;
+  try { localStorage.setItem(MOTION_KEY, level); } catch (e) {}
+  $$('[data-motion-set]').forEach(b => b.classList.toggle('on', b.dataset.motionSet === level));
+}
+
+/* 帧率探针：设置页打开时用 rAF 实测当前界面帧率，作为性能改进的可验证指标 */
+function measureFps(ms = 1000) {
+  return new Promise(resolve => {
+    let frames = 0;
+    const t0 = performance.now();
+    function step(t) {
+      frames++;
+      if (t - t0 < ms) requestAnimationFrame(step);
+      else resolve(Math.round(frames * 1000 / (t - t0)));
+    }
+    requestAnimationFrame(step);
+  });
+}
 
 /* ---------------- clock & stats ---------------- */
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -111,38 +151,80 @@ function human(bytes) {
   return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${u[i]}`;
 }
 
+function setText(el, val) {
+  if (el && el.textContent !== val) el.textContent = val;
+}
+
 async function refreshStats() {
+  if (document.hidden) return;
   try {
     const s = await api('/api/stats');
-    $('#cpuVal').textContent = `${s.cpu}%`;
+    setText($('#cpuVal'), `${s.cpu}%`);
     $('#cpuBar').style.width = `${Math.min(100, s.cpu)}%`;
-    $('#memVal').textContent = `${s.mem.pct}%`;
-    $('#memTxt').textContent = `${human(s.mem.used)} / ${human(s.mem.total)}`;
+    setText($('#memVal'), `${s.mem.pct}%`);
+    setText($('#memTxt'), `${human(s.mem.used)} / ${human(s.mem.total)}`);
     $('#memBar').style.width = `${Math.min(100, s.mem.pct)}%`;
-    $('#diskPct').textContent = `${s.disk.pct}%`;
+    setText($('#diskPct'), `${s.disk.pct}%`);
     $('#diskRing').style.setProperty('--p', s.disk.pct);
-    $('#diskTxt').textContent = `${human(s.disk.used)} / ${human(s.disk.total)}`;
-    $('#pillUptime').textContent = `已运行 ${s.uptime}`;
-    $('#pillKernel').textContent = `kernel ${s.kernel}`;
+    setText($('#diskTxt'), `${human(s.disk.used)} / ${human(s.disk.total)}`);
+    setText($('#pillUptime'), `已运行 ${s.uptime}`);
+    setText($('#pillKernel'), `kernel ${s.kernel}`);
     let _net = (s.net || '').replace(/有線|Wired(\s+connection)?\s*\d*/i, '有线网络').replace(/無線|Wi-?Fi/i, '无线网络');
-    $('#tbNet em').textContent = _net || '未连接';
-    $('#tbBatt').textContent = '100%';
-    $('#netHost').textContent = (s.host || '').length > 18 ? s.host.slice(0, 17) + '…' : (s.host || '—');
-    $('#netHost').title = s.host || '';
-    $('#netIp').textContent = s.ip || '—';
-    $('#wifiState').textContent = s.net ? '已连接' : '未连接';
+    setText($('#tbNet em'), _net || '未连接');
+    setText($('#tbBatt'), '100%');
+    setText($('#netHost'), (s.host || '').length > 18 ? s.host.slice(0, 17) + '…' : (s.host || '—'));
+    if ($('#netHost').title !== (s.host || '')) $('#netHost').title = s.host || '';
+    setText($('#netIp'), s.ip || '—');
+    setText($('#wifiState'), s.net ? '已连接' : '未连接');
   } catch (e) { /* server momentarily unavailable */ }
 }
 
 /* ---------------- home render ---------------- */
+const RECENT_KEY = 'nova.recent.apps';
+const HOME_SLOTS = 4;
+const HOME_FALLBACK = ['files', 'terminal', 'assistant', 'settings'];
+let RECENT = [];
+try {
+  const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+  if (Array.isArray(r)) RECENT = r.filter(x => typeof x === 'string').slice(0, HOME_SLOTS);
+} catch (e) { RECENT = []; }
+
+function rememberApp(id) {
+  if (!id) return;
+  RECENT = [id, ...RECENT.filter(x => x !== id)].slice(0, HOME_SLOTS);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(RECENT)); } catch (e) {}
+  renderHome();
+}
+
+function homeApps() {
+  const all = APPS.concat(EXTERNAL);
+  const picked = [];
+  for (const id of RECENT) {
+    const a = all.find(x => x.id === id);
+    if (a && !picked.includes(a)) picked.push(a);
+  }
+  for (const id of HOME_FALLBACK) {
+    if (picked.length >= HOME_SLOTS) break;
+    const a = all.find(x => x.id === id);
+    if (a && !picked.includes(a)) picked.push(a);
+  }
+  for (const a of all) {
+    if (picked.length >= HOME_SLOTS) break;
+    if (!picked.includes(a)) picked.push(a);
+  }
+  return picked.slice(0, HOME_SLOTS);
+}
+
 function appButton(app, small) {
-  return `<button class="app" data-open="${app.id}" data-name="${app.name}">
+  return `<button class="app" data-open="${app.id}" data-exec="${encodeURIComponent(app.exec || '')}" data-name="${app.name}">
     <div class="app-ico ${app.cls}">${icon(app.icon)}</div>
     <span>${app.name}</span></button>`;
 }
 
 function renderHome() {
-  $('#homeApps').innerHTML = APPS.map(a => appButton(a)).join('') + EXTERNAL.map(extButton).join('');
+  const grid = $('#homeApps');
+  if (!grid) return;
+  grid.innerHTML = homeApps().map(a => appButton(a)).join('');
   hydrate();
 }
 
@@ -159,12 +241,13 @@ async function loadExternal() {
 }
 
 function extButton(app) {
-  return `<button class="app" data-exec="${encodeURIComponent(app.exec || '')}">
+  return `<button class="app" data-exec="${encodeURIComponent(app.exec || '')}" data-open="${app.id}">
     <div class="app-ico ${app.cls}">${icon(app.icon)}</div><span>${app.name}</span></button>`;
 }
 
-async function launchExternal(exec) {
+async function launchExternal(exec, appId) {
   if (!exec) return;
+  if (appId) rememberApp(appId);
   const r = await api('/api/app', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ exec }) }).catch(() => ({ ok: false }));
   toast(r.ok ? '正在启动应用…' : '启动失败');
@@ -220,6 +303,134 @@ function openStore() {
   });
 }
 
+/* ---------------- app market ---------------- */
+let MKT = { cat: '全部', q: '', poll: null, installing: '' };
+
+function marketCard(it) {
+  const btn = it.installed
+    ? `<button class="mbtn installed" data-mrm="${it.pkg}" title="卸载 ${it.name}">${icon('up2')}已安装</button>`
+    : `<button class="mbtn" data-minst="${it.pkg}">${icon('down')}安装</button>`;
+  return `<div class="market-card">
+    <div class="m-ico ${it.cls}">${icon(it.icon)}</div>
+    <div class="m-main">
+      <b>${escapeHtml(it.name)}</b>
+      <p>${escapeHtml(it.desc)}</p>
+      <div class="m-meta">${escapeHtml(it.cat)} · ${escapeHtml(it.size)}${it.installed && it.version ? ' · 已装 ' + escapeHtml(it.version) : ''}</div>
+    </div>
+    <div class="m-act">${btn}</div>
+  </div>`;
+}
+
+function mktRenderJob(j) {
+  const box = $('#mktJob');
+  if (!box || !j) return;
+  if (!j.running && !j.log) { box.hidden = true; return; }
+  box.hidden = false;
+  const name = j.action === 'remove' ? `卸载 ${j.pkg}` : j.action === 'index' ? '更新软件索引' : `安装 ${j.pkg}`;
+  $('#mktJobName').textContent = `${name} · ${j.stage || '准备中'}`;
+  $('#mktJobPct').textContent = (j.pct || 0) + '%';
+  $('#mktJobBar').style.width = Math.max(2, j.pct || 0) + '%';
+  const log = $('#mktLog');
+  const text = (j.log || '').trim();
+  log.textContent = text.length > 6000 ? text.slice(-6000) : text;
+  log.scrollTop = log.scrollHeight;
+}
+
+async function mktPollJob(after) {
+  const j = await api('/api/market/job').catch(() => null);
+  if (!j || !j.job) return;
+  mktRenderJob(j.job);
+  if (j.job.running) {
+    MKT.poll = setTimeout(() => mktPollJob(after), 900);
+    return;
+  }
+  MKT.poll = null;
+  if (j.job.ok !== null) {
+    toast(j.job.ok ? (j.job.action === 'remove' ? '已卸载' : '操作完成') : '操作失败，详见日志');
+    if (j.job.ok) { await loadExternal(); renderHome(); }
+    if (after) after();
+  }
+}
+
+async function openMarket(cat, q) {
+  MKT.cat = cat || MKT.cat || '全部';
+  MKT.q = q === undefined ? (MKT.q || '') : q;
+  openPanel('应用市场', `<button class="pbtn" id="mktIndex" title="更新软件索引">${icon('restart')}</button>`);
+  $('#panelBody').innerHTML = `
+    <div class="store-note" id="mktNote">应用来自 Debian 12 官方源，安装会解析依赖并写入系统。需要联网。</div>
+    <div class="search">${icon('search')}<input id="mktSearch" placeholder="搜索应用，例如 GIMP、VLC、htop" value="${escapeHtml(MKT.q)}"></div>
+    <div class="market-cats" id="mktCats"></div>
+    <div class="market-sum" id="mktSum">正在读取软件目录…</div>
+    <div class="market-job" id="mktJob" hidden>
+      <div class="mjob-top"><b id="mktJobName">准备中</b><span id="mktJobPct">0%</span></div>
+      <div class="mjob-bar"><i id="mktJobBar"></i></div>
+      <div class="market-log" id="mktLog"></div>
+    </div>
+    <div class="market-grid" id="mktGrid"></div>`;
+  hydrate($('#panelBody'));
+
+  async function load() {
+    const grid = $('#mktGrid');
+    if (!grid) return;
+    const d = await api(`/api/market/list?cat=${encodeURIComponent(MKT.cat)}&q=${encodeURIComponent(MKT.q)}`).catch(() => null);
+    if (!d || !d.ok) {
+      $('#mktSum').textContent = '软件目录读取失败，请稍后重试';
+      grid.innerHTML = '<div class="pkgmsg">无法连接后端服务。</div>';
+      return;
+    }
+    const cats = $('#mktCats');
+    cats.innerHTML = d.cats.map(c => `<button class="mcat ${c === MKT.cat ? 'on' : ''}" data-mcat="${c}">${c}</button>`).join('');
+    $('#mktSum').textContent = `${d.items.length} 个应用 · 已安装 ${d.installed}/${d.total} · 可用空间 ${human(d.free)}`;
+    grid.innerHTML = d.items.length ? d.items.map(marketCard).join('')
+      : '<div class="pkgmsg">没有匹配的应用，换个关键词试试。</div>';
+    hydrate(grid);
+    if (d.job) mktRenderJob(d.job);
+    if (d.job && d.job.running && !MKT.poll) mktPollJob(load);
+  }
+
+  $('#mktSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    MKT.q = e.target.value.trim();
+    load();
+  });
+  $('#mktCats').addEventListener('click', e => {
+    const b = e.target.closest('[data-mcat]');
+    if (!b) return;
+    MKT.cat = b.dataset.mcat;
+    load();
+  });
+  $('#mktGrid').addEventListener('click', async e => {
+    const ins = e.target.closest('[data-minst]');
+    const rem = e.target.closest('[data-mrm]');
+    if (ins) {
+      const pkg = ins.dataset.minst;
+      ins.disabled = true;
+      const r = await api('/api/market/install', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pkg }) }).catch(() => null);
+      if (!r || !r.ok) { ins.disabled = false; toast((r && r.error) || '无法开始安装'); return; }
+      $('#mktJob').hidden = false;
+      mktRenderJob({ running: true, ok: null, action: 'install', pkg, stage: '准备', pct: 2, log: '' });
+      mktPollJob(load);
+    } else if (rem) {
+      const pkg = rem.dataset.mrm;
+      if (!confirm(`卸载 ${pkg}？系统会保留配置文件。`)) return;
+      const r = await api('/api/market/remove', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pkg }) }).catch(() => null);
+      if (!r || !r.ok) { toast((r && r.error) || '无法卸载'); return; }
+      $('#mktJob').hidden = false;
+      mktPollJob(load);
+    }
+  });
+  $('#mktIndex').addEventListener('click', async () => {
+    const r = await api('/api/market/index', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    if (!r || !r.ok) { toast((r && r.error) || '无法更新索引'); return; }
+    $('#mktNote').textContent = '正在更新软件索引，完成后即可安装最新软件。';
+    $('#mktJob').hidden = false;
+    mktPollJob(load);
+  });
+  await load();
+}
+
 /* ---------------- data partition ---------------- */
 async function dataStatus() {
   try {
@@ -231,40 +442,95 @@ async function dataStatus() {
 
 
 /* ---------------- compatibility layer ---------------- */
+let compatPoll = null;
+
 async function openCompat() {
   openPanel('兼容层', '');
   const d = await api('/api/compat').catch(() => null);
   if (!d) { $('#panelBody').innerHTML = '<div class="pkgmsg">无法读取兼容层状态</div>'; return; }
-  const wine = d.wine ? `已安装（${d.wine.split('/').pop()}）` : '未安装';
+  const wine = d.wine_installed
+    ? `已安装 · ${d.wine_version || ''}`
+    : (d.wine_detail || '未安装');
+  const persistNote = d.persist
+    ? '已检测到持久化数据盘，Wine 重启后仍在。'
+    : '未启用持久化：Wine 装在内存盘，重启会消失。先创建数据盘再安装更划算。';
   $('#panelBody').innerHTML = `
     <div class="set-group">
       <div class="set-row"><span class="k">已解包应用</span><span class="v">${d.app_count} 个</span></div>
       <div class="set-row"><span class="k">应用目录</span><span class="v">${d.apps_root}</span></div>
-      <div class="set-row"><span class="k">Windows 兼容层 (Wine)</span><span class="v">${wine}</span></div>
+      <div class="set-row"><span class="k">Windows 兼容层</span><span class="v" id="compatWineState">${wine}</span></div>
+      <div class="set-row"><span class="k">Wine 前缀</span><span class="v">${d.prefix_exists ? '已初始化' : '未初始化'}</span></div>
+      <div class="set-row"><span class="k">持久化</span><span class="v">${d.persist ? '已启用' : '未启用'}</span></div>
     </div>
-    <div class="store-note">兼容层给 /opt/nova-apps 下解包的程序补齐库路径，并支持 AppImage 与 Windows 程序。Wine 体积较大，装在数据盘上才算持久。</div>
+    <div class="store-note">兼容层给 /opt/nova-apps 下解包的程序补齐库路径，并支持 AppImage 与 Windows 程序。${persistNote}</div>
     <div class="search" style="margin-top:12px">${icon('folder')}<input id="compatPath" placeholder="文件路径，例如 /home/nova/下载/x.AppImage 或 x.exe 或 .deb"></div>
     <div class="quick-grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
-      <button id="btnRunAppImage"><i data-icon="apps"></i><em>运行 AppImage</em></button>
+      <button id="btnWine"><i data-icon="bolt"></i><em>${d.wine_installed ? '重新安装 / 修复 Wine' : '安装 Wine（持久）'}</em></button>
+      <button id="btnWineCheck"><i data-icon="shield"></i><em>Wine 自检</em></button>
       <button id="btnRunWin"><i data-icon="terminal"></i><em>运行 EXE</em></button>
+      <button id="btnRunAppImage"><i data-icon="apps"></i><em>运行 AppImage</em></button>
       <button id="btnRunDeb"><i data-icon="plus"></i><em>安装 deb</em></button>
-      <button id="btnWine"><i data-icon="bolt"></i><em>安装 Wine（持久）</em></button>
     </div>
     <pre class="store-log" id="compatLog" hidden></pre>`;
   hydrate($('#panelBody'));
   const log = () => $('#compatLog');
-  const note = t => { const l = log(); l.hidden = false; l.textContent = t; };
+  const note = t => { const l = log(); if (!l) return; l.hidden = false; l.textContent = t; l.scrollTop = l.scrollHeight; };
   const post = (body) => api('/api/compat', { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   const p = () => ($('#compatPath').value || '').trim();
+  const stopPoll = () => { if (compatPoll) { clearInterval(compatPoll); compatPoll = null; } };
+
+  async function refreshWineState() {
+    const s = await api('/api/compat').catch(() => null);
+    const el = document.getElementById('compatWineState');
+    if (el && s) el.textContent = s.wine_installed ? `已安装 · ${s.wine_version || ''}` : (s.wine_detail || '未安装');
+    const btn = document.getElementById('btnWine');
+    if (btn && s) {
+      btn.disabled = false;
+      btn.querySelector('em').textContent = s.wine_installed ? '重新安装 / 修复 Wine' : '安装 Wine（持久）';
+    }
+  }
+
+  async function wineTick() {
+    const prog = await api('/api/compat/wine-progress').catch(() => null);
+    if (!prog) return;
+    if (prog.log) {
+      const lines = prog.log.trim().split('\n');
+      note(lines.slice(-7).join('\n'));
+    }
+    if (!prog.running) {
+      stopPoll();
+      await refreshWineState();
+      const s = await api('/api/compat').catch(() => null);
+      if (s && s.wine_installed) {
+        toast('Wine 已就绪：' + (s.wine_version || ''));
+        note(prog.log ? (prog.log.trim() + '\n\nWine 可用：' + (s.wine_version || '')) : 'Wine 可用');
+      } else {
+        note(prog.log || '安装未完成，请查看日志');
+      }
+    }
+  }
 
   $('#btnWine').addEventListener('click', async e => {
-    e.currentTarget.disabled = true;
-    note('正在下载并解包 Wine 到数据盘（几分钟，取决于网速）…');
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    note('正在下载并解包 Wine（约 100MB，取决于网速）…');
     const r = await post({ action: 'install-wine-persist' });
-    note(r && r.ok ? ('Wine 已装到 ' + r.path + '，重启后仍在。验证：nova-compat run wine --version')
-                   : ((r && r.log) || '安装失败'));
-    if (!(r && r.ok)) e.currentTarget.disabled = false;
+    if (r && (r.running || r.started)) {
+      if (r.message) note(r.message);
+      stopPoll();
+      compatPoll = setInterval(wineTick, 1200);
+      wineTick();
+    } else {
+      note((r && (r.log || r.error)) || '安装启动失败');
+      btn.disabled = false;
+    }
+  });
+
+  $('#btnWineCheck').addEventListener('click', async () => {
+    const r = await post({ action: 'wine-check' });
+    note(r && r.log ? r.log : '自检失败');
+    refreshWineState();
   });
   $('#btnRunAppImage').addEventListener('click', async () => {
     if (!p()) return note('先填写 AppImage 文件路径');
@@ -284,8 +550,13 @@ async function openCompat() {
     note(r && r.ok ? ('已安装：' + (r.apps || []).join('、') + '（重启后仍在）') : ('失败：' + ((r && r.error) || '未知')));
     if (r && r.ok) toast('安装完成');
   });
-}
 
+  if (d.wine_running) {
+    note('Wine 正在后台安装，显示最新进度…');
+    compatPoll = setInterval(wineTick, 1200);
+    wineTick();
+  }
+}
 
 /* ---------------- persistence manager ---------------- */
 async function openPersist() {
@@ -339,36 +610,57 @@ function setPage(name) { $('#tbPage').textContent = name; }
 function closePanel() {
   setVideoFullscreen(false);
   MUSIC.panelOpen = false;
+  try { if (MKT && MKT.poll) { clearTimeout(MKT.poll); MKT.poll = null; } } catch (e) {}
   $('#panel').classList.remove('open');
   $('#panel').setAttribute('aria-hidden', 'true');
   setPage('桌面');
   updateIsland();
 }
 
+/* 右上角 ❌ = 真正关闭应用（不是“返回”）：停掉视频、结束该面板的所有占用 */
+function closeApp() {
+  const v = document.getElementById('mediaEl');
+  if (v && !v.paused) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+  if (window.__panelJobs) window.__panelJobs = null;
+  closePanel();
+  const body = $('#panelBody');
+  if (body) body.innerHTML = '';
+  $('#panelTitle').textContent = '桌面';
+  $('#panelTools').innerHTML = '';
+  hydrate($('#panelTools'));
+}
+
+const PANEL_CLOSE_HTML = `<button class="pbtn pclose" id="panelClose" title="关闭应用">${icon('close')}</button>`;
+
 function openPanel(title, tools = '') {
   $('#panelTitle').textContent = title;
-  $('#panelTools').innerHTML = tools;
+  $('#panelTools').innerHTML = tools + PANEL_CLOSE_HTML;
   setVideoFullscreen(false);
   $('#panel').classList.add('open');
   $('#panel').setAttribute('aria-hidden', 'false');
   setPage(title);
   hydrate($('#panelTools'));
+  const x = document.getElementById('panelClose');
+  if (x) x.addEventListener('click', closeApp);
   updateIsland();
 }
 
 function openApp(id) {
   const app = APPS.find(a => a.id === id);
   if (!app) return;
+  rememberApp(id);
   if (app.exec) {
     launchExternal(app.exec);
     return;
   }
   $('#panelBody').innerHTML = '';
   if (id === 'apps') return renderAppCenter();
+  if (id === 'market') return openMarket();
+  if (id === 'assistant') return openAssistant();
   if (id === 'files') return openFiles(state.cwd);
   if (id === 'terminal') return openTerminal();
   if (id === 'settings') return openSettings();
-  if (id === 'mail') return openMail();
+  if (id === 'devices') return openDevices();
   if (id === 'music') return openMediaPlayer('music');
   if (id === 'video') return openMediaPlayer('video');
   if (id === 'install') return openInstall();
@@ -384,6 +676,251 @@ function openApp(id) {
     return;
   }
   openPanel(app.name, '');
+}
+
+/* ---------------- 本地 AI 助手 ---------------- */
+const AI_KEY = 'nova.ai.history';
+let aiHistory = [];
+let aiBusy = false;
+let aiLoadWatch = null;
+const AI_LOAD = { active: false, progress: 0, stage: '' };
+try {
+  const saved = JSON.parse(localStorage.getItem(AI_KEY) || '[]');
+  if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20);
+} catch (e) { aiHistory = []; }
+
+function aiSave() {
+  try { localStorage.setItem(AI_KEY, JSON.stringify(aiHistory.slice(-20))); } catch (e) {}
+}
+
+function aiScroll() {
+  const box = document.getElementById('aiChat');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+
+function aiRender() {
+  const box = document.getElementById('aiChat');
+  if (!box) return;
+  if (!aiHistory.length) {
+    box.innerHTML = `<div class="ai-empty">
+      <div class="ai-empty-orb">${icon('spark')}</div>
+      <b>ploxOS 本地助手</b>
+      <p>模型就在这台电脑上运行，不需要联网。可以问我系统功能、文件操作或终端命令。</p>
+    </div>`;
+  } else {
+    box.innerHTML = aiHistory.map(m => `
+      <div class="ai-msg ${m.role}">
+        <div class="ai-who">${m.role === 'user' ? '你' : 'ploxOS'}</div>
+        <div class="ai-text">${escapeHtml(m.content)}</div>
+      </div>`).join('');
+  }
+  if (aiBusy) {
+    box.insertAdjacentHTML('beforeend',
+      `<div class="ai-msg assistant ai-typing" id="aiTyping"><div class="ai-who">ploxOS</div><div class="ai-text"><i></i><i></i><i></i></div></div>`);
+  }
+  aiScroll();
+}
+
+function aiSetState(text, tone) {
+  const el = document.getElementById('aiState');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'ai-badge' + (tone ? ' ' + tone : '');
+}
+
+/* AI 加载进度：轮询 /api/ai/status，让顶部灵动岛不再只显示「正在使用」 */
+function stopAiLoadWatch() {
+  if (aiLoadWatch && aiLoadWatch.timer) clearTimeout(aiLoadWatch.timer);
+  aiLoadWatch = null;
+  AI_LOAD.active = false;
+  updateIsland();
+}
+
+function startAiLoadWatch() {
+  if (aiLoadWatch) return;
+  AI_LOAD.active = true;
+  AI_LOAD.progress = Math.max(8, AI_LOAD.progress || 0);
+  AI_LOAD.stage = AI_LOAD.stage || '启动本地模型';
+  updateIsland();
+  const token = { timer: null };
+  aiLoadWatch = token;
+  const tick = async () => {
+    if (aiLoadWatch !== token) return;
+    const st = await api('/api/ai/status').catch(() => null);
+    if (aiLoadWatch !== token) return;
+    if (st && st.loading) {
+      AI_LOAD.active = true;
+      AI_LOAD.progress = Math.max(AI_LOAD.progress, Number(st.load_progress) || 0);
+      AI_LOAD.stage = st.load_stage || '加载模型';
+      const badge = document.getElementById('aiState');
+      if (badge) { badge.textContent = AI_LOAD.progress + '% · ' + AI_LOAD.stage; badge.className = 'ai-badge busy'; }
+      updateIsland();
+      token.timer = setTimeout(tick, 650);
+    } else if (st && st.ready) {
+      AI_LOAD.active = true;
+      AI_LOAD.progress = 100;
+      AI_LOAD.stage = '本地模型已就绪';
+      updateIsland();
+      token.timer = setTimeout(() => {
+        if (aiLoadWatch === token) stopAiLoadWatch();
+      }, 1100);
+    } else {
+      AI_LOAD.stage = (st && st.error) || '模型未就绪';
+      AI_LOAD.progress = 0;
+      updateIsland();
+      token.timer = setTimeout(() => {
+        if (aiLoadWatch === token) stopAiLoadWatch();
+      }, 1400);
+    }
+  };
+  tick();
+}
+
+async function aiSend(text) {
+  const value = String(text || '').trim();
+  if (!value || aiBusy) return;
+  aiHistory.push({ role: 'user', content: value });
+  aiHistory = aiHistory.slice(-20);
+  aiSave();
+  const input = document.getElementById('aiInput');
+  if (input) input.value = '';
+  aiBusy = true;
+  aiRender();
+  startAiLoadWatch();
+  const send = document.getElementById('aiSend');
+  if (send) send.disabled = true;
+  aiSetState('思考中', 'busy');
+  try {
+    const r = await api('/api/ai/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: aiHistory })
+    });
+    aiBusy = false;
+    if (r && r.ok) {
+      aiHistory.push({ role: 'assistant', content: r.reply });
+      aiSetState('本地就绪', 'on');
+    } else {
+      aiHistory.push({ role: 'assistant', content: '⚠️ ' + ((r && r.error) || '本地模型暂时不可用') });
+      aiSetState('未就绪', 'off');
+    }
+  } catch (e) {
+    aiBusy = false;
+    aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接本地模型服务，请查看 /tmp/ploxos-ai.log' });
+    aiSetState('连接失败', 'off');
+  }
+  aiHistory = aiHistory.slice(-20);
+  aiSave();
+  aiRender();
+  if (send) send.disabled = false;
+  if (input) input.focus();
+}
+
+async function openAssistant() {
+  openPanel('AI 助手', `<button class="pbtn" id="aiClear" title="清空对话（不会关闭应用）">${icon('trash')}</button>`);
+  $('#panelBody').innerHTML = `
+    <div class="ai-app">
+      <div class="ai-head">
+        <div class="ai-avatar">${icon('spark')}</div>
+        <div class="ai-id"><b>ploxOS 本地助手</b><span id="aiModel">Qwen2.5-0.5B · Q4_0 · 本机推理</span></div>
+        <span class="ai-badge" id="aiState">检测中</span>
+      </div>
+      <div class="ai-chat" id="aiChat"></div>
+      <div class="ai-quick" id="aiQuick">
+        <button data-ai-prompt="介绍一下 ploxOS 有哪些功能">介绍系统</button>
+        <button data-ai-prompt="怎么把 ploxOS 安装到硬盘？">安装到硬盘</button>
+        <button data-ai-prompt="帮我写一个查看磁盘占用的终端命令">终端命令</button>
+      </div>
+      <div class="ai-compose">
+        <textarea id="aiInput" rows="2" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="btn primary" id="aiSend">发送</button>
+      </div>
+      <div class="ai-hint">模型在本机离线运行，首次回答会加载模型，可能需要几十秒。</div>
+    </div>`;
+  hydrate($('#panelBody'));
+  aiRender();
+  const input = document.getElementById('aiInput');
+  const send = document.getElementById('aiSend');
+  const clear = document.getElementById('aiClear');
+  if (send) send.addEventListener('click', () => aiSend(input ? input.value : ''));
+  if (input) {
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        aiSend(input.value);
+      }
+    });
+    setTimeout(() => input.focus(), 120);
+  }
+  if (clear) clear.addEventListener('click', () => {
+    aiHistory = [];
+    aiSave();
+    aiRender();
+    toast('对话已清空');
+  });
+  const quick = document.getElementById('aiQuick');
+  if (quick) quick.addEventListener('click', e => {
+    const b = e.target.closest('[data-ai-prompt]');
+    if (b) aiSend(b.dataset.aiPrompt);
+  });
+  aiSetState('待加载', 'idle');
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const st = await api('/api/ai/status', { signal: ctrl.signal });
+    clearTimeout(timer);
+    const model = document.getElementById('aiModel');
+    if (model && st.model) model.textContent = st.model + (st.runtime ? ' · ' + String(st.runtime).toUpperCase() : '') + ' · 本机推理';
+    if (!st.installed) aiSetState('模型未安装', 'off');
+    else if (st.ready) aiSetState('本地就绪', 'on');
+    else if (st.loading) {
+      AI_LOAD.progress = Number(st.load_progress) || 8;
+      AI_LOAD.stage = st.load_stage || '加载模型';
+      startAiLoadWatch();
+      aiSetState(AI_LOAD.progress + '% · ' + AI_LOAD.stage, 'busy');
+    }
+    else aiSetState('待加载', 'idle');
+  } catch (e) {
+    aiSetState('状态未知', 'off');
+  }
+}
+
+/* ---------------- 系统保护 / 卡死恢复 ---------------- */
+async function openGuard() {
+  openPanel('系统保护', '');
+  const g = await api('/api/guard/status').catch(() => ({ available: false }));
+  const ok = g.desktop_ok !== false;
+  const last = g.last_recovery;
+  const lastText = last ? `${last.time} · ${last.reason || ''}` : '没有恢复记录';
+  const recCount = (g.recoveries || []).length;
+  $('#panelBody').innerHTML = `
+    <div class="guard-banner ${ok ? 'ok' : 'warn'}">
+      <div class="guard-orb">${icon('shield')}</div>
+      <div class="guard-copy"><b>${ok ? '桌面守护正常' : '桌面可能卡住'}</b>
+        <p>${g.available ? '守护进程正在后台检查桌面心跳和内存压力。' : '守护进程尚未就绪，请稍后刷新；仍可用下方按钮强制恢复。'}</p></div>
+      <span class="ai-badge ${ok ? 'on' : 'off'}">${ok ? '守护中' : '异常'}</span>
+    </div>
+    <div class="set-group">
+      <div class="set-row"><span class="k">桌面心跳</span><span class="v">${g.desktop_ok === null || g.desktop_ok === undefined ? '启动中' : (ok ? '正常' : `连续 ${g.heartbeat_failures || 0} 次失败`)}</span></div>
+      <div class="set-row"><span class="k">可用内存</span><span class="v">${g.mem_available_mb || 0} MB / ${g.mem_total_mb || 0} MB</span></div>
+      <div class="set-row"><span class="k">本地 AI</span><span class="v">${g.ai_state === 'running' ? `运行中 · ${g.ai_rss_mb || 0} MB` : '未运行'}</span></div>
+      <div class="set-row"><span class="k">最近恢复</span><span class="v" style="max-width:58%;text-align:right">${escapeHtml(lastText)}</span></div>
+      <div class="set-row"><span class="k">恢复次数</span><span class="v">${recCount}</span></div>
+    </div>
+    <div class="defaults-note">守护每 2 秒检查一次桌面。连续约 16 秒没有响应会自动重启桌面；可用内存低于安全线时先停止本地 AI，避免整机卡死。恢复记录只保存在本次运行中。</div>
+    <div class="btnbar">
+      <button class="btn primary" id="guardCheck">${icon('restart')} 立即体检</button>
+      <button class="btn" id="guardDesktop">重启桌面</button>
+      <button class="btn danger" id="guardFree">停止 AI 并释放内存</button>
+    </div>`;
+  const run = async (action, note) => {
+    const r = await api('/api/guard', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) }).catch(() => ({ ok: false }));
+    toast(r.ok ? note : (r.error || '操作失败'));
+    setTimeout(() => openGuard().catch(() => {}), 1800);
+  };
+  $('#guardCheck').addEventListener('click', () => openGuard().catch(() => {}));
+  $('#guardDesktop').addEventListener('click', () => run('restart-desktop', '正在重启桌面…'));
+  $('#guardFree').addEventListener('click', () => run('free-memory', '正在停止 AI 并释放内存…'));
+  hydrate($('#panelBody'));
 }
 
 /* ---------------- app center ---------------- */
@@ -473,7 +1010,8 @@ function openDefaultApps() {
 async function openFiles(path) {
   openPanel('文件', `<button class="pbtn" id="btnMkdir" title="新建文件夹">${icon('plus')}</button>
                      <button class="pbtn" id="btnDefaults" title="默认应用">${icon('gear')}</button>
-                     <button class="pbtn" id="btnRefresh" title="刷新">${icon('restart')}</button>`);
+                     <button class="pbtn" id="btnRefresh" title="刷新">${icon('restart')}</button>
+                     <button class="pbtn" id="btnDevices" title="磁盘管理">${icon('disk')}</button>`);
   const data = await api(`/api/fs/list?path=${encodeURIComponent(path)}`);
   state.cwd = data.path;
   const crumbs = data.path.split('/').filter(Boolean);
@@ -497,6 +1035,7 @@ async function openFiles(path) {
   $$('.frow[data-type="dir"]').forEach(row => row.addEventListener('dblclick', () => openFiles(row.dataset.path)));
   $$('.frow[data-type="file"]').forEach(row => row.addEventListener('dblclick', () => openPath(row.dataset.path).catch(() => toast('打开失败'))));
   $('#btnRefresh').addEventListener('click', () => openFiles(state.cwd));
+  $('#btnDevices').addEventListener('click', openDevices);
   $('#btnDefaults').addEventListener('click', openDefaultApps);
   $('#btnMkdir').addEventListener('click', async () => {
     const name = prompt('新建文件夹名称');
@@ -565,7 +1104,7 @@ function openEditor(path = '', content = '') {
 
 /* ---------------- terminal ---------------- */
 function openTerminal() {
-  openPanel('终端', `<button class="pbtn" id="btnClear" title="清屏">${icon('close')}</button>`);
+  openPanel('终端', `<button class="pbtn" id="btnClear" title="清屏（不会关闭应用）">${icon('trash')}</button>`);
   $('#panelBody').innerHTML = `
     <div class="term">
       <div class="term-out" id="termOut"><span class="p">ploxOS Terminal</span> · 真实 Bash · 输入 <span class="c">help</span> 查看示例
@@ -605,13 +1144,23 @@ async function openSettings() {
   $('#panelBody').innerHTML = `
     <div class="set-group">
       <div class="set-row"><span class="k">深色模式</span><button class="switch ${state.theme === 'dark' ? 'on' : ''}" id="swTheme"></button></div>
-      <div class="set-row"><span class="k">壁纸动态光晕</span><button class="switch on" id="swAnim"></button></div>
+      <div class="set-row stack"><span class="k">动画效果</span>
+        <div class="row-inline motion-row">
+          <button class="motion-btn ${state.motion === 'full' ? 'on' : ''}" data-motion-set="full">完整</button>
+          <button class="motion-btn ${state.motion === 'lite' ? 'on' : ''}" data-motion-set="lite">精简</button>
+          <button class="motion-btn ${state.motion === 'off' ? 'on' : ''}" data-motion-set="off">关闭</button>
+        </div></div>
+      <div class="set-row"><span class="k">界面帧率（实测）</span><div class="row-inline" style="width:auto"><span class="v" id="fpsVal">点击测量</span><button class="pkgbtn" id="btnFps">测量</button></div></div>
     </div>
     <div class="set-group">
       <div class="set-row stack"><span class="k">数据盘（持久化）</span>
         <div class="row-inline"><span class="v" id="dataState">检测中…</span><button class="pkgbtn" id="btnPersist">管理</button></div></div>
       <div class="set-row"><span class="k">网络连接</span><div class="row-inline" style="width:auto"><span class="v">${s.net ? '已连接' : '未连接'}</span><button class="pkgbtn" id="btnNetSet">打开</button></div></div>
+      <div class="set-row"><span class="k">声音</span><div class="row-inline" style="width:auto"><span class="v" id="setVol">检测中…</span><button class="pkgbtn" id="btnSound">调节</button></div></div>
+      <div class="set-row"><span class="k">磁盘管理</span><button class="pkgbtn" id="btnDevSet">管理</button></div>
       <div class="set-row"><span class="k">默认应用</span><button class="pkgbtn" id="btnDefaultsSet">管理</button></div>
+      <div class="set-row"><span class="k">本地 AI 助手</span><button class="pkgbtn" id="btnAISet">打开</button></div>
+      <div class="set-row"><span class="k">系统保护</span><div class="row-inline" style="width:auto"><span class="v" id="guardState">检测中…</span><button class="pkgbtn" id="btnGuard">管理</button></div></div>
       <div class="set-row"><span class="k">兼容层</span><button class="pkgbtn" id="btnCompat">查看</button></div>
       <div class="set-row"><span class="k">主机名</span><span class="v" title="${s.host}">${s.host.length > 26 ? s.host.slice(0, 26) + '…' : s.host}</span></div>
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -629,22 +1178,42 @@ async function openSettings() {
       <button class="btn danger" id="sPower">${icon('power')} 关机</button>
     </div>`;
   dataStatus().then(t => { const el = $('#dataState'); if (el) el.textContent = t; });
+  api('/api/guard/status').then(g => { const el = $('#guardState'); if (el) el.textContent = g.available ? (g.desktop_ok === false ? '需恢复' : '守护中') : '未就绪'; }).catch(() => { const el = $('#guardState'); if (el) el.textContent = '未就绪'; });
 const _cb = document.getElementById('btnCompat');
 if (_cb) _cb.addEventListener('click', openCompat);
 const _pb = document.getElementById('btnPersist');
 if (_pb) _pb.addEventListener('click', openPersist);
 const _nb = document.getElementById('btnNetSet');
 if (_nb) _nb.addEventListener('click', openNetworkSettings);
+const _snd = document.getElementById('btnSound');
+if (_snd) _snd.addEventListener('click', () => { closePanel(); openControl(); });
+const _ds = document.getElementById('btnDevSet');
+if (_ds) _ds.addEventListener('click', openDevices);
+api('/api/audio').then(a => {
+  const el = document.getElementById('setVol');
+  if (el) el.textContent = a && a.ok ? (a.percent + '%' + (a.muted ? '（静音）' : '')) : ((a && a.error) || '不可用');
+}).catch(() => {});
 const _db = document.getElementById('btnDefaultsSet');
 if (_db) _db.addEventListener('click', openDefaultApps);
+const _aib = document.getElementById('btnAISet');
+if (_aib) _aib.addEventListener('click', openAssistant);
+const _gb = document.getElementById('btnGuard');
+if (_gb) _gb.addEventListener('click', openGuard);
 const _ib = document.getElementById('btnInstall');
 if (_ib) _ib.addEventListener('click', openInstall);
 const _sb = document.getElementById('btnStress');
 if (_sb) _sb.addEventListener('click', startStressTest);
 $('#swTheme').addEventListener('click', toggleTheme);
-  $('#swAnim').addEventListener('click', e => {
-    document.querySelectorAll('.blob').forEach(b => b.style.animationPlayState = e.currentTarget.classList.contains('on') ? 'paused' : 'running');
-    e.currentTarget.classList.toggle('on');
+  $$('[data-motion-set]').forEach(b => b.addEventListener('click', () => {
+    setMotion(b.dataset.motionSet);
+    $$('[data-motion-set]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  const _fps = document.getElementById('btnFps');
+  if (_fps) _fps.addEventListener('click', async () => {
+    const el = document.getElementById('fpsVal');
+    el.textContent = '测量中…';
+    const fps = await measureFps(1200);
+    el.textContent = `${fps} FPS${fps >= 50 ? ' · 流畅' : fps >= 30 ? ' · 可用' : ' · 偏慢'}`;
   });
   $('#sReboot').addEventListener('click', () => power('reboot'));
   $('#sPower').addEventListener('click', () => power('poweroff'));
@@ -657,6 +1226,10 @@ let netSel = null;
 function renderNetWifi(r) {
   const box = document.querySelector('#netCfgList');
   if (!box) return;
+  if (r && r.ok === false) {
+    box.innerHTML = `<div class="wifi-item">无线扫描失败：${escapeHtml(r.error || '未知错误')}</div>`;
+    return;
+  }
   const nets = (r && r.networks) || [];
   if (!nets.length) {
     box.innerHTML = '<div class="wifi-item">未发现 Wi-Fi（或无线网卡未启用）</div>';
@@ -682,22 +1255,34 @@ async function loadNetPage(scan) {
   if (box) box.innerHTML = '<div class="wifi-item">正在扫描 Wi-Fi…</div>';
   try {
     const [w, d] = await Promise.all([
-      api('/api/net/wifi' + (scan ? '?scan=1' : '')),
-      api('/api/net/devices')
+      api('/api/net/wifi' + (scan ? '?scan=1' : '')).catch(() => ({ ok: false, networks: [], error: '无线服务不可用' })),
+      api('/api/net/devices').catch(() => ({ ok: false, devices: [], error: '网络服务不可用' }))
     ]);
     const devices = d.devices || [];
     const eth = devices.find(x => x.type === 'ethernet');
     const wifiDev = devices.find(x => x.type === 'wifi');
     const wired = document.querySelector('#netCfgWired');
-    if (wired) wired.textContent = eth ? (eth.state === 'connected' ? '已连接' : '未连接') : '无有线网卡';
+    if (wired) wired.textContent = eth ? (eth.state === 'connected' ? '已连接' : eth.state) : (d.ok ? '无有线网卡' : '未知');
     const ip = document.querySelector('#netCfgIp');
     if (ip) ip.textContent = d.ip || '--';
+    const nm = document.querySelector('#netCfgNm');
+    if (nm) nm.textContent = d.ok ? '运行中' : (d.error || '不可用');
     const cur = (w.networks || []).find(n => n.active);
     const ws = document.querySelector('#netCfgWifiState');
-    if (ws) ws.textContent = cur ? cur.ssid : (wifiDev ? (w.wifi ? '未连接' : '无线已关闭') : '无无线网卡');
+    if (ws) ws.textContent = cur ? cur.ssid : (wifiDev ? (w.wifi ? '未连接' : '无线已关闭') : (d.ok ? '无无线网卡' : '未知'));
+    const devBox = document.querySelector('#netCfgDevs');
+    if (devBox) {
+      devBox.innerHTML = devices.length
+        ? devices.map(x => `<div class="net-row"><span>${escapeHtml(x.device)} · ${escapeHtml(x.type)}</span><b>${escapeHtml(x.state)}</b></div>`).join('')
+        : `<div class="wifi-item">${escapeHtml(d.error || '没有网络设备')}</div>`;
+    }
+    const err = document.querySelector('#netCfgErr');
+    if (err) err.textContent = (d.error || w.error || '').trim();
     renderNetWifi(w);
   } catch (e) {
     if (box) box.innerHTML = '<div class="wifi-item">网络服务不可用</div>';
+    const err = document.querySelector('#netCfgErr');
+    if (err) err.textContent = String(e && e.message || e);
   }
 }
 
@@ -709,17 +1294,40 @@ async function openNetworkSettings() {
         <div class="set-row"><span class="k">有线网络</span><div class="row-inline" style="width:auto">
           <span class="v" id="netCfgWired">检测中…</span><button class="pkgbtn" id="netCfgWiredUp">重连</button></div></div>
         <div class="set-row"><span class="k">IP 地址</span><span class="v" id="netCfgIp">--</span></div>
+        <div class="set-row"><span class="k">NetworkManager</span><span class="v" id="netCfgNm">检测中…</span></div>
       </div>
+      <div class="net-card"><div class="wifi-head"><span>网络设备</span><b>状态</b></div>
+        <div id="netCfgDevs"><div class="wifi-item">读取中…</div></div>
+      </div>
+      <div class="net-err" id="netCfgErr"></div>
       <div class="net-card">
         <div class="wifi-head"><span>无线网络</span><b id="netCfgWifiState">扫描中…</b><button class="mini" id="netCfgScan">扫描</button></div>
         <div class="wifi-list" id="netCfgList"><div class="wifi-item">正在扫描…</div></div>
         <div class="wifi-join"><input id="netCfgPass" type="password" placeholder="Wi-Fi 密码（开放网络可留空）"><button class="mini" id="netCfgJoin">连接</button></div>
       </div>
-      <div class="btnbar"><button class="btn" id="netCfgBack">${icon('back')} 返回设置</button><button class="btn" id="netCfgControl">${icon('wifi')} 打开控制中心</button></div>
+      <div class="btnbar">
+        <button class="btn primary" id="netCfgRepair">${icon('restart')} 修复网络</button>
+        <button class="btn" id="netCfgRestartNm">重启 NetworkManager</button>
+        <button class="btn" id="netCfgBack">${icon('back')} 返回设置</button>
+      </div>
     </div>`;
   const back = document.getElementById('netCfgBack');
   if (back) back.addEventListener('click', openSettings);
   document.getElementById('netCfgScan').addEventListener('click', () => loadNetPage(true));
+  document.getElementById('netCfgRepair').addEventListener('click', async () => {
+    toast('正在修复网络…');
+    const r = await api('/api/net/repair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    const err = document.getElementById('netCfgErr');
+    if (err) err.textContent = (r && r.log) || (r && r.error) || '修复请求失败';
+    toast(r && r.ok ? '网络修复完成' : '修复失败');
+    setTimeout(() => loadNetPage(false), 1200);
+  });
+  document.getElementById('netCfgRestartNm').addEventListener('click', async () => {
+    toast('正在重启 NetworkManager…');
+    const r = await api('/api/net/restart', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    toast(r && r.ok ? 'NetworkManager 已重启' : ('失败：' + ((r && r.log) || (r && r.error) || '未知错误')));
+    setTimeout(() => loadNetPage(false), 2500);
+  });
   document.getElementById('netCfgWiredUp').addEventListener('click', async () => {
     toast('正在重连有线网络…');
     const r = await api('/api/net/wired/up', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
@@ -737,219 +1345,230 @@ async function openNetworkSettings() {
     toast(r && r.ok ? '已连接 ' + netSel.ssid : ('连接失败：' + ((r && r.error) || '未知错误')));
     if (r && r.ok) setTimeout(() => loadNetPage(false), 1200);
   });
-  document.getElementById('netCfgControl').addEventListener('click', () => {
-    closePanel();
-    document.querySelector('#control').classList.add('open');
-    loadWifi(true);
-  });
   await loadNetPage(true);
 }
 
-/* ---------------- 邮件（IMAP 收件箱） ---------------- */
-let mailCfg = null;
-let mailItems = [];
-
-const MAIL_PRESETS = {
-  qq: ['imap.qq.com', 993, true],
-  mail163: ['imap.163.com', 993, true],
-  mail126: ['imap.126.com', 993, true],
-  gmail: ['imap.gmail.com', 993, true],
-  outlook: ['outlook.office365.com', 993, true],
-};
-
-function mailEsc(s) { return escapeHtml(String(s == null ? '' : s)); }
-
-function mailShortDate(s) {
-  if (!s) return '';
-  const d = new Date(s);
-  if (isNaN(d.getTime())) return String(s).slice(0, 18);
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+/* ---------------- 磁盘管理 ---------------- */
+function _diskBadge(t) {
+  return `<span class="badge">${escapeHtml(t)}</span>`;
 }
+function _fmtId(path) { return 'fmt-' + path.replace(/[^A-Za-z0-9]/g, ''); }
 
-async function loadMailConfig() {
-  try {
-    mailCfg = await api('/api/mail/config');
-  } catch (e) { mailCfg = { configured: false }; }
-  const acc = document.getElementById('mailAccount');
-  const sub = document.getElementById('mailSub');
-  if (acc) acc.textContent = mailCfg.configured ? (mailCfg.email || mailCfg.username) : '演示邮箱';
-  if (sub) sub.textContent = mailCfg.configured ? ('IMAP · ' + mailCfg.host) : '未配置账户 · 以下为演示邮件';
-  const email = document.getElementById('mailEmail');
-  const host = document.getElementById('mailHost');
-  const port = document.getElementById('mailPort');
-  const ssl = document.getElementById('mailSsl');
-  if (email && mailCfg.configured) email.value = mailCfg.email || mailCfg.username || '';
-  if (host && mailCfg.configured) host.value = mailCfg.host || '';
-  if (port && mailCfg.configured) port.value = mailCfg.port || 993;
-  if (ssl && mailCfg.configured) ssl.value = mailCfg.ssl ? '1' : '0';
-}
-
-function showMailSetup(show) {
-  const box = document.getElementById('mailSetupBox');
-  const reader = document.getElementById('mailReader');
-  const list = document.getElementById('mailList');
-  if (box) box.hidden = !show;
-  const sub = document.getElementById('mailSub');
-  if (show) {
-    if (reader) reader.hidden = true;
-    if (list) list.hidden = true;
-    if (sub && !(mailCfg && mailCfg.configured)) sub.textContent = '未配置账户 · 填写后接收真实邮件';
-  } else if (list) {
-    list.hidden = false;
-    if (sub && !(mailCfg && mailCfg.configured)) sub.textContent = '演示邮箱 · 以下为演示邮件';
-  }
-}
-
-async function loadMailList() {
-  const box = document.getElementById('mailList');
-  const err = document.getElementById('mailError');
-  if (box) box.innerHTML = '<div class="mail-empty">正在收取邮件…</div>';
-  if (err) { err.hidden = true; err.textContent = ''; }
-  try {
-    const r = await api('/api/mail/list?limit=30');
-    if (!r.ok) throw new Error(r.error || '收取失败');
-    mailItems = r.items || [];
-    const acc = document.getElementById('mailAccount');
-    const sub = document.getElementById('mailSub');
-    if (acc) acc.textContent = r.demo ? '演示邮箱' : (mailCfg && (mailCfg.email || mailCfg.username) || '收件箱');
-    if (sub) sub.textContent = r.demo ? '未配置账户 · 以下为演示邮件' : ('IMAP · ' + ((mailCfg && mailCfg.host) || ''));
-    renderMailList();
-  } catch (e) {
-    if (box) box.innerHTML = '<div class="mail-empty">暂时无法收取邮件</div>';
-    if (err) { err.hidden = false; err.textContent = String(e.message || e); }
-  }
-}
-
-function renderMailList() {
-  const box = document.getElementById('mailList');
-  if (!box) return;
-  if (!mailItems.length) {
-    box.innerHTML = '<div class="mail-empty">收件箱为空</div>';
-    return;
-  }
-  box.innerHTML = mailItems.map((m, i) => `
-    <button class="mail-item" data-mail="${i}">
-      <span class="mail-item-top"><b>${mailEsc(m.from_name || m.from || '未知发件人')}</b><em>${mailEsc(mailShortDate(m.date))}</em></span>
-      <span class="mail-subject">${mailEsc(m.subject || '(无主题)')}${m.demo ? '<i class="mail-demo">演示</i>' : ''}</span>
-      <span class="mail-preview">${mailEsc(m.from || '')}</span>
-    </button>`).join('');
-  box.querySelectorAll('[data-mail]').forEach(el => el.addEventListener('click', () => readMail(Number(el.dataset.mail))));
-}
-
-async function readMail(i) {
-  const m = mailItems[i];
-  if (!m) return;
-  const reader = document.getElementById('mailReader');
-  const list = document.getElementById('mailList');
-  if (!reader) return;
-  reader.hidden = false;
-  if (list) list.hidden = true;
-  reader.innerHTML = '<div class="mail-empty">正在读取…</div>';
-  try {
-    const r = await api('/api/mail/read?uid=' + encodeURIComponent(m.uid));
-    if (!r.ok) throw new Error(r.error || '读取失败');
-    reader.innerHTML = `
-      <div class="mail-reader-head">
-        <button class="mini" id="mailBack">← 返回</button>
-        <div><h4>${mailEsc(r.subject || '(无主题)')}</h4>
-        <p>${mailEsc(r.from_name || r.from || '')} &lt;${mailEsc(r.from || '')}&gt; · ${mailEsc(mailShortDate(r.date))}</p></div>
-      </div>
-      <div class="mail-body" id="mailBody"></div>`;
-    const body = document.getElementById('mailBody');
-    if (body) body.textContent = r.body || '(无正文)';
-    document.getElementById('mailBack').addEventListener('click', () => {
-      reader.hidden = true;
-      if (list) list.hidden = false;
-    });
-  } catch (e) {
-    reader.innerHTML = `<div class="mail-error">${mailEsc(e.message || e)}</div>`;
-  }
-}
-
-async function openMail() {
-  openPanel('邮件', '');
+async function openDisks() {
+  openPanel('磁盘管理', `<button class="pbtn" id="devRefresh" title="刷新">${icon('restart')}</button>`);
   $('#panelBody').innerHTML = `
-    <div class="mail-app">
-      <div class="mail-head">
-        <div><b id="mailAccount">正在检测…</b><div class="mail-sub" id="mailSub">IMAP 收件箱</div></div>
-        <div class="mail-actions">
-          <button class="mini" id="mailRefresh">刷新</button>
-          <button class="mini" id="mailSetupBtn">账户设置</button>
-        </div>
+    <div class="store-note">查看分区表、挂载、格式化、检查文件系统、改卷标、擦除签名与 SMART。危险操作需要输入设备名确认；系统盘会被锁定。</div>
+    <div class="disk-sum" id="diskSum">正在读取磁盘…</div>
+    <div class="disklist" id="devList"></div>
+    <pre class="store-log" id="devLog" hidden></pre>
+    <div class="ask-mask" id="askMask" hidden>
+      <div class="ask-box">
+        <h4 id="askTitle">确认操作</h4>
+        <p id="askMsg"></p>
+        <input id="askInput" autocomplete="off" spellcheck="false">
+        <div class="ask-btns"><button class="mini ghost" id="askCancel">取消</button><button class="mini warn" id="askOk">确认</button></div>
       </div>
-      <div class="mail-setup" id="mailSetupBox" hidden>
-        <div class="mail-grid">
-          <label>常用邮箱<select id="mailPreset">
-            <option value="">自定义</option><option value="qq">QQ 邮箱</option><option value="mail163">163 邮箱</option>
-            <option value="mail126">126 邮箱</option><option value="gmail">Gmail</option><option value="outlook">Outlook</option>
-          </select></label>
-          <label>邮箱地址<input id="mailEmail" type="email" placeholder="you@example.com"></label>
-          <label>IMAP 服务器<input id="mailHost" placeholder="imap.example.com"></label>
-          <label>端口<input id="mailPort" type="number" value="993" min="1" max="65535"></label>
-          <label>加密方式<select id="mailSsl"><option value="1">SSL / TLS</option><option value="0">不加密</option></select></label>
-          <label class="wide">授权码 / 密码<input id="mailPass" type="password" placeholder="QQ/163 请填写授权码"></label>
-        </div>
-        <div class="mail-hint">密码只保存在本机 <code>~/.config/novaos/mail.json</code>（权限 600）。</div>
-        <div class="mail-form-actions"><button class="mini" id="mailSave">保存并接收</button><button class="mini" id="mailCancel">取消</button></div>
-      </div>
-      <div class="mail-error" id="mailError" hidden></div>
-      <div class="mail-list" id="mailList"><div class="mail-empty">正在收取邮件…</div></div>
-      <div class="mail-reader" id="mailReader" hidden></div>
     </div>`;
-  const refresh = document.getElementById('mailRefresh');
-  const setupBtn = document.getElementById('mailSetupBtn');
-  const setupBox = document.getElementById('mailSetupBox');
-  const preset = document.getElementById('mailPreset');
-  const save = document.getElementById('mailSave');
-  const cancel = document.getElementById('mailCancel');
-  const closeSetup = () => showMailSetup(false);
-  refresh.addEventListener('click', () => {
-    showMailSetup(false);
-    const reader = document.getElementById('mailReader');
-    if (reader) reader.hidden = true;
-    loadMailList();
-  });
-  setupBtn.addEventListener('click', () => {
-    const willShow = !!setupBox && setupBox.hidden;
-    showMailSetup(willShow);
-    if (willShow) {
-      const email = document.getElementById('mailEmail');
-      if (email) email.focus();
+  hydrate($('#panelBody'));
+  const log = t => { const l = $('#devLog'); if (!l) return; l.hidden = false; l.textContent = t; };
+  let disks = [];
+  let busy = false;
+
+  function askInput(title, message, value = '', placeholder = '') {
+    return new Promise(resolve => {
+      const mask = document.getElementById('askMask');
+      const t = document.getElementById('askTitle');
+      const m = document.getElementById('askMsg');
+      const inp = document.getElementById('askInput');
+      const ok = document.getElementById('askOk');
+      const cancel = document.getElementById('askCancel');
+      if (!mask || !inp) { resolve(null); return; }
+      t.textContent = title;
+      m.textContent = message;
+      inp.value = value;
+      inp.placeholder = placeholder || '';
+      mask.hidden = false;
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      const done = v => {
+        mask.hidden = true;
+        ok.removeEventListener('click', onOk);
+        cancel.removeEventListener('click', onCancel);
+        inp.removeEventListener('keydown', onKey);
+        mask.removeEventListener('click', onMask);
+        resolve(v);
+      };
+      const onOk = () => done(inp.value);
+      const onCancel = () => done(null);
+      const onKey = e => {
+        if (e.key === 'Enter') { e.preventDefault(); done(inp.value); }
+        else if (e.key === 'Escape') { e.preventDefault(); done(null); }
+      };
+      const onMask = e => { if (e.target === mask) done(null); };
+      ok.addEventListener('click', onOk);
+      cancel.addEventListener('click', onCancel);
+      inp.addEventListener('keydown', onKey);
+      mask.addEventListener('click', onMask);
+    });
+  }
+
+  async function askConfirm(path, what) {
+    const name = path.split('/').pop();
+    const typed = await askInput('危险操作确认',
+      `将清空 ${path} 上的数据，且不可恢复。请输入设备名 ${name} 确认：`, '', name);
+    if (typed === null) return false;
+    if (typed.trim() !== name) { toast('设备名不匹配，已取消'); return false; }
+    return true;
+  }
+
+  function partActions(p) {
+    const act = [];
+    if (p.fstype) {
+      act.push(p.mountpoint
+        ? `<button class="mini" data-open="${p.path}">打开</button><button class="mini ghost" data-umount="${p.path}">卸载</button>`
+        : `<button class="mini" data-mount="${p.path}">挂载</button>`);
+      act.push(`<button class="mini ghost" data-fsck="${p.path}">检查</button>`);
+      if (['ext4', 'vfat', 'exfat', 'ntfs'].includes(p.fstype))
+        act.push(`<button class="mini ghost" data-label="${p.path}">卷标</button>`);
+    }
+    act.push(`<button class="mini ghost" data-wipe="${p.path}">擦除</button>`);
+    act.push(`<button class="mini warn" data-fmt="${p.path}">格式化</button>`);
+    return act.join('');
+  }
+
+  function partRow(p) {
+    const fs = p.fstype ? _diskBadge(p.fstype) : _diskBadge('未格式化');
+    const meta = [p.size_h, p.label ? ('卷标 ' + p.label) : '', p.mountpoint ? ('挂载 ' + p.mountpoint) : '未挂载']
+      .filter(Boolean).join(' · ');
+    return `<div class="partrow ${p.protected ? 'locked' : ''}">
+      <div class="partmain"><b>${escapeHtml(p.name)}</b>${fs}<p>${escapeHtml(meta)}</p></div>
+      <div class="partbtns">${partActions(p)}</div>
+      <div class="fmt-host" id="${_fmtId(p.path)}"></div>
+    </div>`;
+  }
+
+  function diskCard(d) {
+    const title = d.model || d.name || d.path;
+    const meta = [d.path, d.size_h, d.tran ? d.tran.toUpperCase() : '', d.pttype_h, `${d.partition_count} 个分区`]
+      .filter(Boolean).join(' · ');
+    const lock = d.protected ? _diskBadge('系统盘 · 已锁定') : (d.removable ? _diskBadge('可移动') : _diskBadge('内置'));
+    const parts = (d.children || []).filter(p => p.type === 'part');
+    const diskBtns = d.protected ? '' : `
+      <button class="mini ghost" data-mklabel="${d.path}" data-scheme="gpt">重建 GPT</button>
+      <button class="mini ghost" data-mklabel="${d.path}" data-scheme="msdos">重建 MBR</button>
+      <button class="mini ghost" data-smart="${d.path}">SMART</button>
+      <button class="mini ghost" data-eject="${d.path}">弹出整盘</button>`;
+    return `<section class="diskcard">
+      <div class="disk-head">
+        <div class="devico ${d.removable ? 'usb' : ''}">${icon('disk')}</div>
+        <div class="devmain"><b>${escapeHtml(title)}</b><p>${escapeHtml(meta)}</p></div>
+        ${lock}
+      </div>
+      <div class="disk-actions">${diskBtns}</div>
+      <div class="partlist">${parts.length ? parts.map(partRow).join('') : '<div class="pkgmsg">该磁盘还没有分区</div>'}</div>
+    </section>`;
+  }
+
+  async function load(auto = true) {
+    if (busy) return;
+    busy = true;
+    const d = await api('/api/disk/list?auto=' + (auto ? '1' : '0')).catch(() => null);
+    busy = false;
+    const box = $('#devList'), sum = $('#diskSum');
+    if (!box) return;
+    if (!d || !d.ok) {
+      box.innerHTML = '<div class="pkgmsg">没有发现磁盘。<br><small>若刚插入 U 盘，请点右上角刷新。</small></div>';
+      if (sum) sum.textContent = '磁盘服务不可用';
+      log((d && d.error) || '磁盘服务不可用');
+      return;
+    }
+    disks = d.disks || [];
+    if (sum) sum.textContent = `${disks.length} 块磁盘 · ${(d.devices || []).filter(x => x.type === 'part').length} 个分区 · ${disks.filter(x => x.removable).length} 块可移动`;
+    if (!disks.length) { box.innerHTML = '<div class="pkgmsg">没有发现磁盘设备。</div>'; return; }
+    box.innerHTML = disks.map(diskCard).join('');
+    hydrate(box);
+  }
+
+  const box = $('#devList');
+  box.addEventListener('click', async e => {
+    const el = e.target.closest('button');
+    if (!el) return;
+    const ds = el.dataset;
+    if (ds.mount) {
+      const r = await api('/api/disk/mount', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.mount }) }).catch(() => null);
+      log(r && r.ok ? `已挂载 ${ds.mount} → ${r.mountpoint}` : ('挂载失败：' + ((r && r.error) || '未知错误')));
+      load(false);
+    } else if (ds.umount) {
+      const r = await api('/api/disk/unmount', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.umount }) }).catch(() => null);
+      log(r && r.ok ? ('已卸载 ' + ds.umount) : ('卸载失败：' + ((r && r.error) || '未知错误')));
+      load(false);
+    } else if (ds.open) {
+      const p = disks.flatMap(x => x.children || []).find(x => x.path === ds.open);
+      if (p && p.mountpoint) openFiles(p.mountpoint);
+    } else if (ds.fmt) {
+      const host = document.getElementById(_fmtId(ds.fmt));
+      if (host) host.innerHTML = `<div class="fmtbox">
+        <select class="fmt-type"><option value="ext4">ext4（Linux）</option><option value="vfat">FAT32（通用/U盘）</option><option value="exfat">exFAT（大文件/U盘）</option><option value="ntfs">NTFS（Windows）</option><option value="swap">swap（交换分区）</option></select>
+        <input class="fmt-label" placeholder="卷标（可留空）" maxlength="15">
+        <button class="mini warn" data-fsubmit="${ds.fmt}">确认格式化</button>
+        <button class="mini ghost" data-fcancel="${ds.fmt}">取消</button>
+      </div>`;
+    } else if (ds.fcancel) {
+      const host = document.getElementById(_fmtId(ds.fcancel));
+      if (host) host.innerHTML = '';
+    } else if (ds.fsubmit) {
+      const host = document.getElementById(_fmtId(ds.fsubmit));
+      const type = host.querySelector('.fmt-type').value;
+      const label = host.querySelector('.fmt-label').value;
+      if (!await askConfirm(ds.fsubmit, '格式化为 ' + type.toUpperCase())) return;
+      log('正在格式化 ' + ds.fsubmit + ' …');
+      const r = await api('/api/disk/format', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.fsubmit, fstype: type, label, confirm: ds.fsubmit.split('/').pop() }) }).catch(() => null);
+      log(r && r.ok ? `格式化完成：${ds.fsubmit} → ${r.fstype}${r.label ? ' · ' + r.label : ''}\n${r.log || ''}` : ('格式化失败：' + ((r && r.error) || '未知错误')));
+      toast(r && r.ok ? '格式化完成' : '格式化失败');
+      load(false);
+    } else if (ds.fsck) {
+      toast('正在检查文件系统…');
+      const r = await api('/api/disk/fsck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.fsck }) }).catch(() => null);
+      log((r && r.ok ? '检查完成：' : '检查失败：') + (r && (r.log || r.error) || '') + ' (' + ds.fsck + ')');
+      toast(r && r.ok ? '检查完成' : '检查失败');
+    } else if (ds.label) {
+      const p = disks.flatMap(x => x.children || []).find(x => x.path === ds.label);
+      const cur = (p && p.label) || '';
+      const v = await askInput('修改卷标', '输入新卷标（字母/数字/空格，最多 15 字符）：', cur, '卷标');
+      if (v === null) return;
+      if (!await askConfirm(ds.label, '修改卷标')) return;
+      const r = await api('/api/disk/label', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.label, label: v, confirm: ds.label.split('/').pop() }) }).catch(() => null);
+      log(r && r.ok ? `卷标已改为 ${r.label}` : ('改卷标失败：' + ((r && r.error) || '未知错误')));
+      load(false);
+    } else if (ds.wipe) {
+      if (!await askConfirm(ds.wipe, '擦除文件系统签名')) return;
+      const r = await api('/api/disk/wipe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.wipe, confirm: ds.wipe.split('/').pop() }) }).catch(() => null);
+      log(r && r.ok ? ('已擦除 ' + ds.wipe + ' 的文件系统签名') : ('擦除失败：' + ((r && r.error) || '未知错误')));
+      load(false);
+    } else if (ds.mklabel) {
+      const scheme = ds.scheme;
+      if (!await askConfirm(ds.mklabel, '重建 ' + scheme.toUpperCase() + ' 分区表')) return;
+      log('正在重建分区表 ' + ds.mklabel + ' …');
+      const r = await api('/api/disk/mklabel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.mklabel, scheme, confirm: ds.mklabel.split('/').pop() }) }).catch(() => null);
+      log(r && r.ok ? (r.log || '分区表已重建') : ('重建失败：' + ((r && r.error) || '未知错误')));
+      load(false);
+    } else if (ds.smart) {
+      toast('正在读取 SMART…');
+      const r = await api('/api/disk/smart?device=' + encodeURIComponent(ds.smart)).catch(() => null);
+      log(r && r.ok ? (r.log || 'SMART 无输出') : ('SMART 失败：' + ((r && r.error) || '未知错误')));
+    } else if (ds.eject) {
+      if (!await askConfirm(ds.eject, '弹出整块磁盘')) return;
+      const r = await api('/api/disk/eject', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: ds.eject }) }).catch(() => null);
+      log(r && r.ok ? ('已弹出 ' + ds.eject + '\n' + (r.log || '')) : ('弹出失败：' + ((r && r.error) || '未知错误')));
+      load(false);
     }
   });
-  cancel.addEventListener('click', closeSetup);
-  preset.addEventListener('change', () => {
-    const p = MAIL_PRESETS[preset.value];
-    if (!p) return;
-    document.getElementById('mailHost').value = p[0];
-    document.getElementById('mailPort').value = p[1];
-    document.getElementById('mailSsl').value = p[2] ? '1' : '0';
-  });
-  save.addEventListener('click', async () => {
-    const email = document.getElementById('mailEmail').value.trim();
-    const host = document.getElementById('mailHost').value.trim();
-    const port = Number(document.getElementById('mailPort').value || 993);
-    const ssl = document.getElementById('mailSsl').value === '1';
-    const password = document.getElementById('mailPass').value;
-    if (!email || !host || !password) { toast('请填写邮箱、IMAP 服务器和授权码'); return; }
-    const r = await api('/api/mail/config', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, username: email, host, port, ssl, password })
-    }).catch(() => null);
-    if (!r || !r.ok) { toast('保存失败：' + ((r && r.error) || '未知错误')); return; }
-    mailCfg = r.config;
-    document.getElementById('mailPass').value = '';
-    showMailSetup(false);
-    const reader = document.getElementById('mailReader');
-    if (reader) reader.hidden = true;
-    toast('账户已保存，正在收信…');
-    await loadMailList();
-  });
-  await loadMailConfig();
-  await loadMailList();
-  if (!mailCfg.configured) showMailSetup(true);
+
+  const rf = $('#devRefresh');
+  if (rf) rf.addEventListener('click', () => load(true));
+  await load(true);
 }
+
+function openDevices() { return openDisks(); }
 
 /* ---------------- media players ---------------- */
 function fmtSize(n) {
@@ -1181,22 +1800,25 @@ function updateIsland() {
   if (!el) return;
   const panelOpen = $('#panel') && $('#panel').classList.contains('open');
   const audio = MUSIC.audio;
-  if (MUSIC.current && MUSIC.active) {
+  const title = document.getElementById('islandTitle');
+  const sub = document.getElementById('islandSub');
+  const bar = document.getElementById('islandProgress');
+  if (AI_LOAD.active) {
+    el.className = 'island ai expanded';
+    if (title) title.textContent = 'AI 助手';
+    if (sub) sub.textContent = AI_LOAD.stage + ' · ' + Math.round(AI_LOAD.progress) + '%';
+    if (bar) bar.style.width = Math.max(2, Math.min(100, AI_LOAD.progress)) + '%';
+  } else if (MUSIC.current && MUSIC.active) {
     el.className = 'island music expanded';
-    const title = document.getElementById('islandTitle');
-    const sub = document.getElementById('islandSub');
     if (title) title.textContent = MUSIC.current.name;
     if (sub) sub.textContent = audio && !audio.paused ? '正在后台播放' : '已暂停';
     const play = document.getElementById('islandPlay');
     if (play) play.textContent = audio && !audio.paused ? '❚❚' : '▶';
-    const bar = document.getElementById('islandProgress');
     if (bar && audio && isFinite(audio.duration) && audio.duration > 0) {
       bar.style.width = Math.min(100, (audio.currentTime / audio.duration) * 100) + '%';
     }
   } else if (panelOpen) {
     el.className = 'island appmode expanded';
-    const title = document.getElementById('islandTitle');
-    const sub = document.getElementById('islandSub');
     if (title) title.textContent = $('#panelTitle').textContent || 'ploxOS';
     if (sub) sub.textContent = '正在使用';
   } else {
@@ -1247,10 +1869,10 @@ async function openInstall() {
         <div class="install-warning" id="installPlanWarn" hidden></div>
       </div>
       <div class="install-block" id="installConfirmBlock" hidden>
-        <div class="install-block-head"><b>3. 输入确认</b></div>
+        <div class="install-block-head"><b>3. 开始安装</b><span class="install-tag">一键</span></div>
         <div class="install-confirm">
-          <input id="installConfirm" autocomplete="off" spellcheck="false" placeholder="输入 ERASE 以确认清空磁盘">
-          <button class="btn danger" id="installStart" disabled>开始安装</button>
+          <div class="install-hint" style="margin:0">已选择目标磁盘，点击按钮立即开始；安装会清空该磁盘。</div>
+          <button class="btn danger" id="installStart">开始安装（清空磁盘）</button>
         </div>
         <div class="install-hint">安装使用镜像内置的普通 initrd，无需现场重建，通常 4–6 分钟完成；请保持电源接通。</div>
       </div>
@@ -1272,7 +1894,6 @@ async function openInstall() {
   const planBlock = document.getElementById('installPlanBlock');
   const confirmBlock = document.getElementById('installConfirmBlock');
   const startBtn = document.getElementById('installStart');
-  const confirmInput = document.getElementById('installConfirm');
   const progress = document.getElementById('installProgress');
   const logEl = document.getElementById('installLog');
   const statusEl = document.getElementById('installStatus');
@@ -1294,7 +1915,7 @@ async function openInstall() {
     const warn = document.getElementById('installPlanWarn');
     warn.hidden = !p.warning; warn.textContent = p.warning || '';
     planBlock.hidden = false; confirmBlock.hidden = false;
-    confirmInput.value = ''; startBtn.disabled = true;
+    startBtn.disabled = false;
   };
 
   const renderDisks = (r) => {
@@ -1354,9 +1975,6 @@ async function openInstall() {
   };
 
   document.getElementById('installRefresh').addEventListener('click', load);
-  confirmInput.addEventListener('input', () => {
-    startBtn.disabled = confirmInput.value.trim().toUpperCase() !== 'ERASE';
-  });
   startBtn.addEventListener('click', async () => {
     if (!installSel) return;
     startBtn.disabled = true;
@@ -1364,7 +1982,7 @@ async function openInstall() {
     progress.hidden = false; logEl.textContent = '正在启动安装器…';
     const r = await api('/api/install/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ disk: installSel, confirm: confirmInput.value.trim() })
+      body: JSON.stringify({ disk: installSel, confirm: 'ERASE' })
     }).catch(() => null);
     if (!r || !r.ok) {
       toast('安装未启动：' + ((r && r.error) || '未知错误'));
@@ -1419,14 +2037,14 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.10 · Aurora</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.18 · Pulse</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
       <div class="set-row"><span class="k">主机</span><span class="v" title="${s.host}">${s.host.length > 26 ? s.host.slice(0, 26) + '…' : s.host}</span></div>
       <div class="set-row"><span class="k">内存</span><span class="v">${human(s.mem.total)}</span></div>
       <div class="set-row"><span class="k">处理器</span><span class="v">${s.cores} 核</span></div>
-      <div class="set-row"><span class="k">图形会话</span><span class="v">ploxOS Shell (Web) · Openbox · X11</span></div>
+      <div class="set-row"><span class="k">图形会话</span><span class="v">ploxOS Shell (Web) · Openbox · X11 · 本地 AI</span></div>
     </div>`;
 }
 
@@ -1459,7 +2077,30 @@ function toggleTheme() {
 async function power(action) {
   const label = action === 'reboot' ? '重启' : '关机';
   if (!confirm(`确认${label}？`)) return;
-  await api('/api/power', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+  toast(`正在${label}，请稍候…`);
+  const r = await api('/api/power', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action }) }).catch(() => null);
+  if (r && r.ok) {
+    toast(`已发送${label}命令（${r.via || 'systemd'}）`);
+  } else {
+    const err = (r && r.error) || '命令未执行，可尝试长按电源键';
+    toast(`${label}失败：${err}`);
+    console.warn('power failed', r);
+  }
+}
+
+/* 卡死恢复：先打 guard 的独立端口（不经过 server.py），失败再走主后端。 */
+async function panicAll() {
+  toast('正在重启所有应用…');
+  let sent = false;
+  try {
+    await fetch('http://127.0.0.1:8766/panic', { method: 'POST', mode: 'no-cors', cache: 'no-store' });
+    sent = true;
+  } catch (e) { sent = false; }
+  if (!sent) {
+    try { await api('/api/panic', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); }
+    catch (e) { toast('恢复服务未响应，请按 Ctrl+Alt+R 或长按电源键'); }
+  }
 }
 
 function toast(msg) {
@@ -1475,17 +2116,126 @@ document.addEventListener('click', e => {
   if (open) { openApp(open.dataset.open); return; }
 });
 
-$('#btnBack').addEventListener('click', closePanel);
+$('#btnBack').addEventListener('click', closeApp);
+$('#btnAssistant').addEventListener('click', () => openApp('assistant'));
+$('#btnPanic').addEventListener('click', panicAll);
+const _pf = document.getElementById('panicFloat');
+let _pfTimer = null;
+function pfWake() {
+  if (!_pf) return;
+  _pf.classList.remove('idle');
+  clearTimeout(_pfTimer);
+  _pfTimer = setTimeout(() => _pf.classList.add('idle'), 6000);
+}
+if (_pf) {
+  _pf.addEventListener('click', panicAll);
+  _pf.addEventListener('mouseenter', pfWake);
+  _pf.addEventListener('pointerdown', pfWake);
+  pfWake();
+}
+/* ---- 音量（ALSA） ---- */
+let AUDIO = { ready: false, percent: 50, muted: false };
+let audioTimer = null;
+
+function paintAudio() {
+  const pct = $('#volPct'), vol = $('#volume'), mute = $('#btnMute'), dev = $('#volDev');
+  if (pct) pct.textContent = AUDIO.ready ? (AUDIO.percent + '%') : '—';
+  if (vol) {
+    vol.disabled = !AUDIO.ready;
+    if (document.activeElement !== vol) vol.value = AUDIO.percent;
+  }
+  if (mute) mute.textContent = AUDIO.muted ? '取消静音' : '静音';
+  if (dev && !AUDIO.ready) dev.textContent = '未检测到音频设备';
+}
+
+async function loadAudio(showError = false) {
+  const d = await api('/api/audio').catch(() => null);
+  const dev = $('#volDev'), mute = $('#btnMute');
+  if (!d || !d.ok) {
+    AUDIO.ready = false;
+    if (dev) dev.textContent = (d && d.error) || '音频服务不可用';
+    if (mute) mute.disabled = true;
+    if (showError) toast((d && d.error) || '音频服务不可用');
+    paintAudio();
+    return;
+  }
+  AUDIO = { ready: true, percent: d.percent, muted: d.muted };
+  if (mute) mute.disabled = false;
+  if (dev) dev.textContent = `${d.control || '音量'} · 声卡 ${d.card}`;
+  paintAudio();
+}
+
+async function setAudio(payload, showError = true) {
+  const r = await api('/api/audio', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload) }).catch(() => null);
+  if (!r || !r.ok) {
+    if (showError) toast('音量设置失败：' + ((r && r.error) || '未知错误'));
+    loadAudio(false);
+    return false;
+  }
+  AUDIO = { ready: true, percent: r.percent, muted: r.muted };
+  paintAudio();
+  return true;
+}
+
+async function refreshUsbBadge() {
+  const d = await api('/api/disk/list?auto=0').catch(() => null);
+  const em = $('#usbState');
+  if (!em) return;
+  if (!d || !d.ok) { em.textContent = '不可用'; return; }
+  const n = (d.devices || []).filter(x => x.removable).length;
+  em.textContent = n ? `${n} 个可移动设备` : '管理磁盘';
+}
+
+/* ---- 浮层自动收回：控制中心、右键菜单、悬浮恢复键 ---- */
+const _ctl = document.getElementById('control');
+let _ctlTimer = null;
+function closeControl() {
+  if (_ctl) _ctl.classList.remove('open');
+  clearTimeout(_ctlTimer); _ctlTimer = null;
+}
+function openControl(autoHide = 15000) {
+  if (!_ctl) return;
+  _ctl.classList.add('open');
+  loadAudio(false);
+  refreshUsbBadge();
+  clearTimeout(_ctlTimer);
+  if (autoHide) _ctlTimer = setTimeout(closeControl, autoHide);
+}
 $('#btnControl').addEventListener('click', () => {
-  $('#control').classList.toggle('open');
+  if (_ctl && _ctl.classList.contains('open')) closeControl();
+  else openControl();
 });
-$('#btnCloseCtl').addEventListener('click', () => $('#control').classList.remove('open'));
+$('#btnCloseCtl').addEventListener('click', closeControl);
+/* 点空白处 / 点桌面 / 切窗口都收回控制中心 */
+document.addEventListener('pointerdown', e => {
+  if (!_ctl || !_ctl.classList.contains('open')) return;
+  if (_ctl.contains(e.target) || e.target.closest('#btnControl') || e.target.closest('#tbNet')) return;
+  closeControl();
+}, true);
+window.addEventListener('blur', closeControl);
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeControl(); });
 $('#tileTheme').addEventListener('click', toggleTheme);
 $('#btnReboot').addEventListener('click', () => power('reboot'));
 $('#btnPower').addEventListener('click', () => power('poweroff'));
 $('#brightness').addEventListener('input', e => {
   const v = e.target.value;
   document.documentElement.style.filter = v >= 90 ? 'none' : `brightness(${0.55 + v / 200})`;
+});
+const _vol = document.getElementById('volume');
+if (_vol) {
+  _vol.addEventListener('input', e => {
+    const v = Number(e.target.value);
+    const pct = document.getElementById('volPct');
+    if (pct) pct.textContent = v + '%';
+    clearTimeout(audioTimer);
+    audioTimer = setTimeout(() => setAudio({ percent: v }, false), 220);
+  });
+}
+const _mute = document.getElementById('btnMute');
+if (_mute) _mute.addEventListener('click', () => {
+  if (!AUDIO.ready) { loadAudio(true); return; }
+  setAudio({ muted: !AUDIO.muted });
 });
 
 document.addEventListener('keydown', e => {
@@ -1498,8 +2248,8 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if ($('#panel').classList.contains('video-fs')) setVideoFullscreen(false);
-    else closePanel();
-    $('#control').classList.remove('open');
+    else if ($('#panel').classList.contains('open')) closeApp();
+    closeControl();
   }
   if ((e.key === 'f' || e.key === 'F') && document.getElementById('mediaEl')) {
     e.preventDefault();
@@ -1509,17 +2259,29 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-exec]');
-  if (el) { e.preventDefault(); launchExternal(decodeURIComponent(el.dataset.exec || '')); }
+  if (el && !el.dataset.open) { e.preventDefault(); launchExternal(decodeURIComponent(el.dataset.exec || '')); }
 });
 
 /* ---------------- boot ---------------- */
 loadExternal().then(() => { renderHome(); hydrate(); });
 renderHome();
+/* 深链：?app=files 直接打开应用（便于自动化测试与从浏览器书签启动） */
+try {
+  const _app = new URLSearchParams(location.search).get('app');
+  if (_app) setTimeout(() => {
+    if (_app === 'compat') openCompat();
+    else if (_app === 'net') openNetworkSettings();
+    else if (_app === 'ctl') openControl();
+    else if (_app === 'disks') openDisks();
+    else if (_app === 'market') openMarket();
+    else openApp(_app);
+  }, 500);
+} catch (e) {}
 hydrate();
 tickClock();
-setInterval(tickClock, 15000);
+setInterval(tickClock, 20000);
 refreshStats();
-setInterval(refreshStats, 6000);
+setInterval(refreshStats, 8000);
 $('#tileWifi').addEventListener('click', e => {
   e.currentTarget.classList.toggle('on');
   toast('无线开关为界面演示，连接请使用设置中的网络');
@@ -1528,11 +2290,12 @@ $('#tileWifi').addEventListener('click', e => {
 
 /* ---------------- 面板指令轮询 ---------------- */
 setInterval(async () => {
+  if (document.hidden) return;
   try {
     const r = await api('/api/panel');
     if (r && r.panel) openApp(r.panel);
   } catch (e) { /* offline */ }
-}, 900);
+}, 1500);
 
 /* ---------------- 小组件：布局 / 天气 / 日历 / 便签 ---------------- */
 const CARDS = [
@@ -1903,7 +2666,7 @@ async function pollDesk() {
     }
   });
 
-  setInterval(pollDesk, 4000);
+  setInterval(() => { if (!document.hidden) pollDesk(); }, 6000);
   pollDesk();
 })();
 
@@ -1977,14 +2740,11 @@ async function joinWifi() {
 }
 
 document.addEventListener('click', e => {
-  if (e.target.closest('#tbNet')) {
-    document.querySelector('#control').classList.add('open');
-    loadWifi(true);
-  }
+  if (e.target.closest('#tbNet')) openNetworkSettings();
 });
 document.addEventListener('click', e => {
   if (e.target.closest('#btnWifiScan')) loadWifi(true);
-  if (e.target.closest('#btnWifiJoin')) joinWifi();
+  if (e.target.closest('#btnWifiJoin')) { closeControl(); openNetworkSettings(); }
   if (e.target.closest('#btnWiredUp')) {
     toast('正在连接有线网络…');
     api('/api/net/wired/up', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })

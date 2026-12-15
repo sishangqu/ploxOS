@@ -25,9 +25,13 @@
     <span class="tb-chip" id="tbNet" style="cursor:pointer" title="网络设置"><i data-icon="wifi"></i><em>连接中</em></span>
     <span class="tb-chip"><i data-icon="battery"></i><em id="tbBatt">--</em></span>
     <span class="tb-time" id="tbClock">--:--</span>
+    <button class="tb-btn" id="btnAssistant" title="AI 助手"><i data-icon="spark"></i></button>
+    <button class="tb-btn panic" id="btnPanic" title="重启所有应用（卡死时使用，Ctrl+Alt+R）"><i data-icon="restart"></i></button>
     <button class="tb-btn" id="btnControl" title="控制中心"><i data-icon="tune"></i></button>
   </div>
 </header>
+
+<button class="panic-float" id="panicFloat" title="重启所有应用（卡死时始终可用，Ctrl+Alt+R）">↻</button>
 
 <div id="dynamicIsland" class="island collapsed" aria-live="polite">
   <button class="island-main" id="islandMain" title="灵动岛">
@@ -104,8 +108,9 @@
   </section>
 
   <section class="apps-block">
-    <div class="block-head"><h2>应用</h2><span class="link" data-open="apps">全部 <i data-icon="chevron"></i></span></div>
+    <div class="block-head"><h2>最近使用</h2><span class="link" data-open="apps">全部应用 <i data-icon="chevron"></i></span></div>
     <div class="appgrid" id="homeApps"></div>
+    <p class="apps-note">主屏只保留最近使用的 4 个应用，其余都在「全部应用」里。</p>
   </section>
 </main>
 
@@ -140,21 +145,22 @@
     <button class="tile on" id="tileWifi"><i data-icon="wifi"></i><span>无线网络</span><em id="wifiState">已连接</em></button>
     <button class="tile" id="tileTheme"><i data-icon="moon"></i><span>深色模式</span><em id="themeState">关闭</em></button>
     <button class="tile" data-open="files"><i data-icon="folder"></i><span>文件</span><em>打开</em></button>
-    <button class="tile" data-open="settings"><i data-icon="gear"></i><span>设置</span><em>打开</em></button>
+    <button class="tile" data-open="devices"><i data-icon="disk"></i><span>磁盘</span><em id="usbState">管理</em></button>
   </div>
   <div class="ctl-slider">
     <label>亮度</label>
     <input type="range" min="20" max="100" value="86" id="brightness">
   </div>
+  <div class="ctl-slider">
+    <div class="slider-head"><label>音量</label>
+      <span class="slider-val"><b id="volPct">--%</b><button class="mini ghost" id="btnMute">静音</button></span>
+    </div>
+    <input type="range" min="0" max="100" value="50" id="volume">
+    <div class="vol-dev" id="volDev">正在检测音频设备…</div>
+  </div>
   <div class="ctl-net">
     <div class="net-row"><span>主机</span><b id="netHost">--</b></div>
     <div class="net-row"><span>地址</span><b id="netIp">--</b></div>
-  </div>
-  <div class="ctl-wifi">
-    <div class="wifi-head"><span>有线网络</span><b id="wiredState">--</b><button class="mini" id="btnWiredUp">重连</button></div>
-    <div class="wifi-head"><span>无线网络</span><b id="wifiSsid">--</b><button class="mini" id="btnWifiScan">扫描</button></div>
-    <div class="wifi-list" id="wifiList"><div class="wifi-item">打开控制中心后自动扫描</div></div>
-    <div class="wifi-join"><input id="wifiPass" type="password" placeholder="Wi-Fi 密码（开放网络可留空）"><button class="mini" id="btnWifiJoin">连接</button></div>
   </div>
   <div class="ctl-power">
     <button id="btnReboot"><i data-icon="restart"></i>重启</button>
