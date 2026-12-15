@@ -134,9 +134,12 @@ function pad(n) { return String(n).padStart(2, '0'); }
 
 function tickClock() {
   const d = new Date();
-  const hh = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  $('#tbClock').textContent = hh;
-  $('#bigClock').textContent = hh;
+  const h24 = (typeof SET_PREFS !== 'undefined') ? !!SET_PREFS.h24 : true;
+  let hh = d.getHours();
+  if (!h24) hh = hh % 12 || 12;
+  const hhmm = `${pad(hh)}:${pad(d.getMinutes())}`;
+  $('#tbClock').textContent = hhmm;
+  $('#bigClock').textContent = hhmm;
   const wd = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getDay()];
   $('#bigDate').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${wd}`;
   const h = d.getHours();
@@ -608,6 +611,7 @@ async function openPersist() {
 function setPage(name) { $('#tbPage').textContent = name; }
 
 function closePanel() {
+  try { if (typeof SET_STACK !== 'undefined') { SET_STACK = []; settingsStopTimers(); } } catch (e) {}
   setVideoFullscreen(false);
   MUSIC.panelOpen = false;
   try { if (MKT && MKT.poll) { clearTimeout(MKT.poll); MKT.poll = null; } } catch (e) {}
@@ -1137,88 +1141,725 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-/* ---------------- settings ---------------- */
-async function openSettings() {
-  openPanel('设置', '');
-  const s = await api('/api/stats');
-  $('#panelBody').innerHTML = `
-    <div class="set-group">
-      <div class="set-row"><span class="k">深色模式</span><button class="switch ${state.theme === 'dark' ? 'on' : ''}" id="swTheme"></button></div>
-      <div class="set-row stack"><span class="k">动画效果</span>
-        <div class="row-inline motion-row">
-          <button class="motion-btn ${state.motion === 'full' ? 'on' : ''}" data-motion-set="full">完整</button>
-          <button class="motion-btn ${state.motion === 'lite' ? 'on' : ''}" data-motion-set="lite">精简</button>
-          <button class="motion-btn ${state.motion === 'off' ? 'on' : ''}" data-motion-set="off">关闭</button>
-        </div></div>
-      <div class="set-row"><span class="k">界面帧率（实测）</span><div class="row-inline" style="width:auto"><span class="v" id="fpsVal">点击测量</span><button class="pkgbtn" id="btnFps">测量</button></div></div>
-    </div>
-    <div class="set-group">
-      <div class="set-row stack"><span class="k">数据盘（持久化）</span>
-        <div class="row-inline"><span class="v" id="dataState">检测中…</span><button class="pkgbtn" id="btnPersist">管理</button></div></div>
-      <div class="set-row"><span class="k">网络连接</span><div class="row-inline" style="width:auto"><span class="v">${s.net ? '已连接' : '未连接'}</span><button class="pkgbtn" id="btnNetSet">打开</button></div></div>
-      <div class="set-row"><span class="k">声音</span><div class="row-inline" style="width:auto"><span class="v" id="setVol">检测中…</span><button class="pkgbtn" id="btnSound">调节</button></div></div>
-      <div class="set-row"><span class="k">磁盘管理</span><button class="pkgbtn" id="btnDevSet">管理</button></div>
-      <div class="set-row"><span class="k">默认应用</span><button class="pkgbtn" id="btnDefaultsSet">管理</button></div>
-      <div class="set-row"><span class="k">本地 AI 助手</span><button class="pkgbtn" id="btnAISet">打开</button></div>
-      <div class="set-row"><span class="k">系统保护</span><div class="row-inline" style="width:auto"><span class="v" id="guardState">检测中…</span><button class="pkgbtn" id="btnGuard">管理</button></div></div>
-      <div class="set-row"><span class="k">兼容层</span><button class="pkgbtn" id="btnCompat">查看</button></div>
-      <div class="set-row"><span class="k">主机名</span><span class="v" title="${s.host}">${s.host.length > 26 ? s.host.slice(0, 26) + '…' : s.host}</span></div>
-      <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
-      <div class="set-row"><span class="k">内存</span><span class="v">${human(s.mem.used)} / ${human(s.mem.total)}</span></div>
-      <div class="set-row"><span class="k">交换空间（zram）</span><span class="v">${s.swap && s.swap.total ? human(s.swap.used) + ' / ' + human(s.swap.total) : '未启用'}</span></div>
-      <div class="set-row"><span class="k">系统压力测试</span><div class="row-inline" style="width:auto"><span class="v" id="stressState">空闲</span><button class="pkgbtn" id="btnStress">运行 12 秒</button></div></div>
-      <div class="set-row"><span class="k">安装到磁盘</span><div class="row-inline" style="width:auto"><span class="v">${s.live ? 'Live 介质' : '已安装'}</span><button class="pkgbtn" id="btnInstall">打开</button></div></div>
-      <div class="set-row"><span class="k">存储</span><span class="v">${human(s.disk.used)} / ${human(s.disk.total)}</span></div>
-      <div class="set-row"><span class="k">运行时间</span><span class="v">${s.uptime}</span></div>
-    </div>
-    <div class="set-group"><div class="set-row"><span class="k">会话</span><span class="v">${s.live ? 'Live · 只读介质' : '已安装 · 可写根分区'}</span></div>
-      <div class="set-row"><span class="k">架构</span><span class="v">x86_64</span></div></div>
-    <div class="btnbar">
-      <button class="btn primary" id="sReboot">${icon('restart')} 重启</button>
-      <button class="btn danger" id="sPower">${icon('power')} 关机</button>
-    </div>`;
-  dataStatus().then(t => { const el = $('#dataState'); if (el) el.textContent = t; });
-  api('/api/guard/status').then(g => { const el = $('#guardState'); if (el) el.textContent = g.available ? (g.desktop_ok === false ? '需恢复' : '守护中') : '未就绪'; }).catch(() => { const el = $('#guardState'); if (el) el.textContent = '未就绪'; });
-const _cb = document.getElementById('btnCompat');
-if (_cb) _cb.addEventListener('click', openCompat);
-const _pb = document.getElementById('btnPersist');
-if (_pb) _pb.addEventListener('click', openPersist);
-const _nb = document.getElementById('btnNetSet');
-if (_nb) _nb.addEventListener('click', openNetworkSettings);
-const _snd = document.getElementById('btnSound');
-if (_snd) _snd.addEventListener('click', () => { closePanel(); openControl(); });
-const _ds = document.getElementById('btnDevSet');
-if (_ds) _ds.addEventListener('click', openDevices);
-api('/api/audio').then(a => {
-  const el = document.getElementById('setVol');
-  if (el) el.textContent = a && a.ok ? (a.percent + '%' + (a.muted ? '（静音）' : '')) : ((a && a.error) || '不可用');
-}).catch(() => {});
-const _db = document.getElementById('btnDefaultsSet');
-if (_db) _db.addEventListener('click', openDefaultApps);
-const _aib = document.getElementById('btnAISet');
-if (_aib) _aib.addEventListener('click', openAssistant);
-const _gb = document.getElementById('btnGuard');
-if (_gb) _gb.addEventListener('click', openGuard);
-const _ib = document.getElementById('btnInstall');
-if (_ib) _ib.addEventListener('click', openInstall);
-const _sb = document.getElementById('btnStress');
-if (_sb) _sb.addEventListener('click', startStressTest);
-$('#swTheme').addEventListener('click', toggleTheme);
-  $$('[data-motion-set]').forEach(b => b.addEventListener('click', () => {
-    setMotion(b.dataset.motionSet);
-    $$('[data-motion-set]').forEach(x => x.classList.toggle('on', x === b));
-  }));
-  const _fps = document.getElementById('btnFps');
-  if (_fps) _fps.addEventListener('click', async () => {
-    const el = document.getElementById('fpsVal');
-    el.textContent = '测量中…';
-    const fps = await measureFps(1200);
-    el.textContent = `${fps} FPS${fps >= 50 ? ' · 流畅' : fps >= 30 ? ' · 可用' : ' · 偏慢'}`;
-  });
-  $('#sReboot').addEventListener('click', () => power('reboot'));
-  $('#sPower').addEventListener('click', () => power('poweroff'));
-  hydrate($('#panelBody'));
+/* ---------------- settings (HarmonyOS / Android 风格) ---------------- */
+const SET_PREF_KEY = 'nova.prefs';
+const SET_PREF_DEFAULT = {
+  h24: true, dateFmt: 'cn', autoUpdate: false, notify: true, batteryPct: true,
+  fontScale: 1, screenTimeout: '5', developer: false, language: 'zh', themeAuto: false,
+};
+let SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
+try { SET_PREFS = Object.assign(SET_PREFS, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
+function saveSetPrefs() { try { localStorage.setItem(SET_PREF_KEY, JSON.stringify(SET_PREFS)); } catch (e) {} }
+
+let SET_STACK = [];
+let SET_CLOCK_TIMER = null;
+let SET_UPDATE_TIMER = null;
+
+function settingsStopTimers() {
+  if (SET_CLOCK_TIMER) { clearInterval(SET_CLOCK_TIMER); SET_CLOCK_TIMER = null; }
+  if (SET_UPDATE_TIMER) { clearInterval(SET_UPDATE_TIMER); SET_UPDATE_TIMER = null; }
 }
+
+function sIcon(name, cls) {
+  return `<span class="hs-ico ${cls || 'blue'}"><i data-icon="${name}"></i></span>`;
+}
+
+function sRow(o) {
+  const tag = o.go ? 'button' : 'div';
+  const attr = o.go ? ` data-set-go="${o.go}"` : (o.id ? ` id="${o.id}"` : '');
+  const right = o.right || '';
+  const arrow = o.noArrow ? '' : `<i class="hs-arrow" data-icon="chevron"></i>`;
+  return `<${tag} class="hs-row ${o.go ? 'tap' : ''}"${attr}>
+    ${o.icon ? sIcon(o.icon, o.cls) : ''}
+    <span class="hs-main"><b>${o.title}</b>${o.sub ? `<em>${o.sub}</em>` : ''}</span>
+    ${right ? `<span class="hs-right">${right}</span>` : ''}
+    ${o.noArrow ? '' : arrow}
+  </${tag}>`;
+}
+
+function sGroup(title, rows, note) {
+  return `<div class="hs-sec">${title ? `<div class="hs-sec-t">${title}</div>` : ''}
+    <div class="hs-card">${rows.join('')}</div>
+    ${note ? `<div class="hs-note">${note}</div>` : ''}</div>`;
+}
+
+function sSwitch(key, on, extra = '') {
+  return `<button class="hs-switch ${on ? 'on' : ''}" data-pref="${key}" ${extra} aria-label="开关"></button>`;
+}
+
+function sBar(pct, cls = '') {
+  return `<span class="hs-bar ${cls}"><i style="width:${Math.max(2, Math.min(100, pct))}%"></i></span>`;
+}
+
+const SET_HOME_GROUPS = [
+  { title: '连接与共享', rows: [
+    { id: 'wlan', icon: 'wifi', cls: 'blue', title: 'WLAN', sub: '无线网络、热点与网络修复' },
+    { id: 'bluetooth', icon: 'spark', cls: 'indigo', title: '蓝牙', sub: '耳机、键鼠与附近设备' },
+    { id: 'mobile', icon: 'globe', cls: 'cyan', title: '移动网络', sub: 'SIM 卡、流量与飞行模式' },
+    { id: 'more', icon: 'grid', cls: 'teal', title: '更多连接', sub: 'U 盘、打印、投屏与共享' },
+  ]},
+  { title: '显示与声音', rows: [
+    { id: 'display', icon: 'image', cls: 'orange', title: '显示和亮度', sub: '深色模式、亮度、字体与缩放' },
+    { id: 'sound', icon: 'music', cls: 'pink', title: '声音和振动', sub: '音量、静音与输出设备' },
+    { id: 'notify', icon: 'note', cls: 'amber', title: '通知和状态栏', sub: '通知、电量百分比与状态图标' },
+  ]},
+  { title: '系统', rows: [
+    { id: 'battery', icon: 'bolt', cls: 'green', title: '电池', sub: '电量、充电状态与省电' },
+    { id: 'storage', icon: 'disk', cls: 'slate', title: '存储', sub: '磁盘占用、数据分区与清理' },
+    { id: 'security', icon: 'shield', cls: 'red', title: '安全', sub: '防火墙、锁屏与系统保护' },
+    { id: 'privacy', icon: 'info', cls: 'purple', title: '隐私', sub: '本地数据、AI 对话与使用记录' },
+  ]},
+  { title: '应用', rows: [
+    { id: 'apps', icon: 'apps', cls: 'violet', title: '应用管理', sub: '已安装应用、默认应用与卸载' },
+    { id: 'defaults', icon: 'file', cls: 'blue', title: '默认应用', sub: '按文件类型指定打开方式' },
+    { id: 'marketlink', icon: 'store', cls: 'orange', title: '应用市场', sub: '浏览、安装与更新软件' },
+  ]},
+  { title: '系统与更新', rows: [
+    { id: 'datetime', icon: 'calendar', cls: 'cyan', title: '日期和时间', sub: '自动校准、时区与 24 小时制' },
+    { id: 'update', icon: 'restart', cls: 'blue', title: '系统更新', sub: '版本、检查更新与软件包升级' },
+    { id: 'language', icon: 'globe', cls: 'teal', title: '语言和输入法', sub: '语言、键盘与 Fcitx5 输入法' },
+    { id: 'accessibility', icon: 'apps', cls: 'indigo', title: '辅助功能', sub: '字体大小、动画效果与交互' },
+    { id: 'system', icon: 'gear', cls: 'slate', title: '系统', sub: '主机名、内核、恢复与电源' },
+    { id: 'about', icon: 'info', cls: 'blue', title: '关于设备', sub: '型号、处理器、内存与版本' },
+  ]},
+];
+
+function settingsHomeHTML() {
+  const hero = `<div class="hs-hero">
+    <div class="hs-avatar">n</div>
+    <div class="hs-hero-main"><b>nova</b><em>ploxOS 本机账户 · 管理员</em></div>
+    <button class="hs-hero-btn" data-set-go="account">账户</button>
+  </div>
+  <div class="hs-search"><i data-icon="search"></i><input id="setSearch" placeholder="搜索设置项，例如 时间、更新、声音" autocomplete="off"></div>`;
+  const groups = SET_HOME_GROUPS.map(g => {
+    const rows = g.rows.map(r => sRow({ go: r.id, icon: r.icon, cls: r.cls, title: r.title, sub: r.sub, cls2: '' })).join('');
+    return `<div class="hs-sec" data-sec="${g.title}"><div class="hs-sec-t">${g.title}</div><div class="hs-card">${rows}</div></div>`;
+  }).join('');
+  return `${hero}<div id="setHomeList">${groups}</div>`;
+}
+
+function settingsBindHome() {
+  const inp = $('#setSearch');
+  if (!inp) return;
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    $$('#setHomeList .hs-sec').forEach(sec => {
+      let shown = 0;
+      $$('.hs-row', sec).forEach(row => {
+        const hit = !q || row.textContent.toLowerCase().includes(q);
+        row.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      sec.style.display = shown ? '' : 'none';
+    });
+  });
+}
+
+function settingsShow(id, push = true) {
+  settingsStopTimers();
+  const page = SET_PAGES[id];
+  if (!page) return settingsHome();
+  if (push) SET_STACK.push(id);
+  openPanel(page.title, '');
+  $('#panelBody').innerHTML = page.render();
+  $('#panelBody').scrollTop = 0;
+  hydrate($('#panelBody'));
+  if (page.bind) page.bind();
+}
+
+function settingsHome() {
+  settingsStopTimers();
+  SET_STACK = ['home'];
+  openPanel('设置', '');
+  $('#panelBody').innerHTML = settingsHomeHTML();
+  hydrate($('#panelBody'));
+  settingsBindHome();
+}
+
+function openSettings(section) {
+  if (section && SET_PAGES[section]) {
+    SET_STACK = ['home'];
+    settingsShow(section);
+  } else {
+    settingsHome();
+  }
+}
+
+function settingsBack() {
+  if (SET_STACK.length > 1) {
+    SET_STACK.pop();
+    const id = SET_STACK[SET_STACK.length - 1];
+    if (id === 'home') settingsHome(); else settingsShow(id, false);
+  } else {
+    closeApp();
+  }
+}
+
+/* 返回键拦截：设置子页优先返回上一级 */
+document.addEventListener('click', e => {
+  const b = e.target.closest('#btnBack');
+  if (!b || !SET_STACK.length || SET_STACK.length <= 1) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  settingsBack();
+}, true);
+
+/* 设置项跳转（事件委托） */
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-set-go]');
+  if (!go) return;
+  const id = go.dataset.setGo;
+  if (id === 'marketlink') { openMarket(); return; }
+  if (id === 'guard') { openGuard(); return; }
+  if (id === 'devices') { openDevices(); return; }
+  if (SET_PAGES[id]) settingsShow(id);
+});
+
+/* 偏好开关（事件委托） */
+document.addEventListener('click', e => {
+  const sw = e.target.closest('[data-pref]');
+  if (!sw) return;
+  const k = sw.dataset.pref;
+  SET_PREFS[k] = !SET_PREFS[k];
+  saveSetPrefs();
+  sw.classList.toggle('on', !!SET_PREFS[k]);
+  if (k === 'h24') tickClock();
+});
+
+const SET_PAGES = {};
+
+/* ---------- 账户 ---------- */
+SET_PAGES.account = {
+  title: '账户',
+  render: () => `<div class="hs-profile">
+      <div class="hs-avatar xl">n</div>
+      <b>nova</b><em>本机管理员 · 无 cloud 账户</em>
+    </div>
+    ${sGroup('账户信息', [
+      sRow({ icon: 'info', cls: 'blue', title: '用户名', right: '<span class="hs-val">nova</span>', noArrow: true }),
+      sRow({ icon: 'shield', cls: 'green', title: '账户类型', right: '<span class="hs-val">管理员</span>', noArrow: true }),
+      sRow({ icon: 'folder', cls: 'amber', title: '主目录', right: '<span class="hs-val">/home/nova</span>', noArrow: true }),
+    ], 'ploxOS 是单用户系统，安装时可创建自己的账户；当前 Live 会话使用只读镜像 + 可写数据分区。')}
+    ${sGroup('同步', [
+      sRow({ icon: 'cloud', cls: 'cyan', title: '云同步', sub: '本版本不连接云端，数据只保存在本机', noArrow: true }),
+    ])}`,
+  bind: () => {},
+};
+
+/* ---------- WLAN ---------- */
+SET_PAGES.wlan = {
+  title: 'WLAN',
+  render: () => `<div class="hs-card" id="wlanTop"><div class="hs-row">
+      ${sIcon('wifi', 'blue')}<span class="hs-main"><b>WLAN</b><em id="wlanState">正在读取…</em></span>
+      <button class="hs-switch" id="wlanPower"></button></div></div>
+    <div class="hs-sec-t">可用网络</div>
+    <div class="hs-card" id="wlanList"><div class="hs-empty">正在扫描…</div></div>
+    <div class="hs-note">点击网络名称连接；加密网络会提示输入密码。扫描需要几秒钟。</div>
+    <div class="hs-sec-t">网络工具</div>
+    <div class="hs-card">
+      ${sRow({ icon: 'restart', cls: 'amber', title: '修复网络连接', sub: '重启 NetworkManager 并重新获取地址', id: 'wlanRepair' })}
+      ${sRow({ icon: 'globe', cls: 'blue', title: '高级网络设置', sub: '有线、无线、IP 与 DNS', id: 'wlanAdvanced' })}
+    </div>`,
+  bind: async () => {
+    const [w, d] = await Promise.all([
+      api('/api/net/wifi?scan=1').catch(() => null),
+      api('/api/net/devices').catch(() => null),
+    ]);
+    const st = $('#wlanState');
+    const eth = d && (d.devices || []).find(x => x.type === 'ethernet');
+    if (st) st.textContent = eth && eth.state === 'connected' ? `已连接 · 有线网络 ${d.ip || ''}` : (w && w.wifi ? '无线已开启' : '无线未开启');
+    const sw = $('#wlanPower');
+    if (sw) { sw.classList.toggle('on', !!(w && w.wifi)); sw.onclick = async () => { await api('/api/net/wifi/power', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: !sw.classList.contains('on') }) }).catch(() => null); settingsShow('wlan', false); }; }
+    const list = $('#wlanList');
+    if (!list) return;
+    if (!w || w.ok === false) { list.innerHTML = `<div class="hs-empty">${escapeHtml((w && w.error) || '无线服务不可用')}</div>`; }
+    else if (!(w.networks || []).length) { list.innerHTML = '<div class="hs-empty">未发现 Wi-Fi 网络（或无线网卡未启用）</div>'; }
+    else {
+      list.innerHTML = w.networks.map((n, i) => `<div class="hs-row tap" data-wifi="${i}">
+        ${sIcon('wifi', n.active ? 'blue' : 'slate')}
+        <span class="hs-main"><b>${escapeHtml(n.ssid || '(隐藏网络)')}</b><em>${n.security ? '加密网络' : '开放网络'} · 信号 ' + n.signal + '%</em></span>
+        <span class="hs-right">${n.active ? '<span class="hs-tag on">已连接</span>' : ''}</span>
+        <i class="hs-arrow" data-icon="chevron"></i></div>`).join('');
+      $$('[data-wifi]', list).forEach(el => el.addEventListener('click', async () => {
+        const n = w.networks[Number(el.dataset.wifi)];
+        let password = '';
+        if (n.security) {
+          password = prompt(`输入「${n.ssid}」的密码`) || '';
+          if (!password) return;
+        }
+        const r = await api('/api/net/wifi/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ssid: n.ssid, password }) }).catch(() => null);
+        toast(r && r.ok ? '已连接 ' + n.ssid : ((r && r.error) || '连接失败'));
+        if (r && r.ok) settingsShow('wlan', false);
+      }));
+    }
+    $('#wlanRepair')?.addEventListener('click', async () => {
+      toast('正在修复网络…');
+      const r = await api('/api/net/repair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+      toast(r && r.ok ? '网络已修复' : '修复失败');
+    });
+    $('#wlanAdvanced')?.addEventListener('click', openNetworkSettings);
+  },
+};
+
+/* ---------- 蓝牙 ---------- */
+SET_PAGES.bluetooth = {
+  title: '蓝牙',
+  render: () => `<div class="hs-card"><div class="hs-row">${sIcon('spark', 'indigo')}
+      <span class="hs-main"><b>蓝牙</b><em id="btState">正在检测适配器…</em></span>
+      <button class="hs-switch" id="btPower"></button></div></div>
+    <div class="hs-card" id="btBody"><div class="hs-empty">正在读取…</div></div>
+    <div class="hs-note">蓝牙需要内核 hci 适配器与 BlueZ；虚拟机默认没有蓝牙设备，因此这里会显示未检测到。</div>`,
+  bind: async () => {
+    const d = await api('/api/device/extra').catch(() => null);
+    const b = (d && d.bluetooth) || {};
+    $('#btState').textContent = b.available ? (b.powered ? '已开启 · ' + (b.controller || '') : '已关闭') : '未检测到蓝牙适配器';
+    const sw = $('#btPower'); if (sw) { sw.classList.toggle('on', !!b.powered); sw.onclick = async () => { const r = await api('/api/bluetooth/power', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: !b.powered }) }).catch(() => null); toast(r && r.ok ? '已切换蓝牙' : ((r && r.error) || '操作失败')); settingsShow('bluetooth', false); }; }
+    $('#btBody').innerHTML = b.available ? `<div class="hs-row">${sIcon('spark', 'indigo')}<span class="hs-main"><b>${escapeHtml(b.controller || '蓝牙适配器')}</b><em>已配对设备会在系统托盘显示</em></span></div>` : '<div class="hs-empty">系统中没有可用的蓝牙控制器</div>';
+  },
+};
+
+/* ---------- 移动网络 ---------- */
+SET_PAGES.mobile = {
+  title: '移动网络',
+  render: () => `<div class="hs-card">${sRow({ icon: 'globe', cls: 'cyan', title: 'SIM 卡', right: '<span class="hs-val">未检测到</span>', noArrow: true })}
+      ${sRow({ icon: 'bolt', cls: 'amber', title: '飞行模式', right: sSwitch('airplane', !!SET_PREFS.airplane), noArrow: true })}
+      ${sRow({ icon: 'info', cls: 'slate', title: '移动数据', right: '<span class="hs-val">不可用</span>', noArrow: true })}</div>
+    <div class="hs-note">ploxOS 当前版本不包含蜂窝调制解调器驱动与拨号管理；笔记本可使用手机 USB 网络共享或 Wi-Fi 热点上网。</div>`,
+  bind: () => {},
+};
+
+/* ---------- 更多连接 ---------- */
+SET_PAGES.more = {
+  title: '更多连接',
+  render: () => sGroup('', [
+    sRow({ go: 'storage', icon: 'disk', cls: 'slate', title: 'U 盘与磁盘', sub: '挂载、格式化和弹出设备' }),
+    sRow({ icon: 'doc', cls: 'blue', title: '打印', sub: 'CUPS 未安装；可在应用市场安装 system-config-printer', noArrow: true }),
+    sRow({ icon: 'video', cls: 'pink', title: '投屏', sub: '本版本不支持 Miracast / Cast', noArrow: true }),
+    sRow({ icon: 'folder', cls: 'amber', title: '共享', sub: 'SMB / NFS 客户端可在终端使用', noArrow: true }),
+  ]),
+  bind: () => {},
+};
+
+/* ---------- 显示和亮度 ---------- */
+SET_PAGES.display = {
+  title: '显示和亮度',
+  render: () => `<div class="hs-card" id="dispCard"><div class="hs-row">${sIcon('image', 'orange')}
+      <span class="hs-main"><b>亮度</b><em id="dispNow">读取中…</em></span></div>
+      <div class="hs-slider-row"><input type="range" min="35" max="100" value="100" id="dispRange"><span id="dispPct">100%</span></div></div>
+    ${sGroup('外观', [
+      sRow({ icon: 'moon', cls: 'indigo', title: '深色模式', right: sSwitch('darkTheme', state.theme === 'dark'), noArrow: true }),
+      sRow({ icon: 'apps', cls: 'blue', title: '界面缩放', right: '<span class="hs-seg" id="dispScale"><button data-scale="1">100%</button><button data-scale="1.15">115%</button><button data-scale="1.3">130%</button></span>', noArrow: true }),
+    ])}
+    ${sGroup('屏幕', [
+      sRow({ icon: 'info', cls: 'slate', title: '分辨率', right: '<span class="hs-val" id="dispRes">读取中…</span>', noArrow: true }),
+      sRow({ icon: 'bolt', cls: 'amber', title: '刷新率', right: '<span class="hs-val" id="dispRate">—</span>', noArrow: true }),
+    ], '亮度通过 xrandr 调整输出 gamma，适用于大多数笔记本与虚拟机；外接显示器可能不支持。')}`,
+  bind: async () => {
+    const d = await api('/api/display').catch(() => null);
+    const x = await api('/api/device/extra').catch(() => null);
+    const b = d && d.ok ? Math.round((d.brightness || 1) * 100) : 100;
+    const range = $('#dispRange');
+    if (range) {
+      range.value = b; $('#dispPct').textContent = b + '%';
+      $('#dispNow').textContent = d && d.available ? `当前输出 ${d.output}` : '没有可调节的输出';
+      range.oninput = () => { $('#dispPct').textContent = range.value + '%'; };
+      range.onchange = async () => {
+        const r = await api('/api/display/brightness', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: Number(range.value) / 100 }) }).catch(() => null);
+        toast(r && r.ok ? '亮度已调整' : ((r && r.error) || '调整失败'));
+      };
+    }
+    if (x && x.display) {
+      $('#dispRes').textContent = x.display.resolution || '未知';
+      $('#dispRate').textContent = x.display.rate ? x.display.rate + ' Hz' : '未知';
+    }
+    const dt = $('[data-pref="darkTheme"]');
+    if (dt) dt.onclick = () => { toggleTheme(); settingsShow('display', false); };
+    $$('#dispScale [data-scale]').forEach(btn => {
+      btn.classList.toggle('on', Math.abs(Number(btn.dataset.scale) - Number(SET_PREFS.fontScale || 1)) < 0.01);
+      btn.onclick = () => { SET_PREFS.fontScale = Number(btn.dataset.scale); saveSetPrefs(); document.body.style.zoom = SET_PREFS.fontScale; toast('界面缩放已应用'); settingsShow('display', false); };
+    });
+  },
+};
+
+/* ---------- 声音和振动 ---------- */
+SET_PAGES.sound = {
+  title: '声音和振动',
+  render: () => `<div class="hs-card"><div class="hs-row">${sIcon('music', 'pink')}
+      <span class="hs-main"><b>媒体音量</b><em id="sndState">读取中…</em></span>
+      <button class="hs-switch" id="sndMute"></button></div>
+      <div class="hs-slider-row"><input type="range" min="0" max="100" id="sndRange"><span id="sndPct">—</span></div></div>
+    ${sGroup('输出', [
+      sRow({ icon: 'music', cls: 'blue', title: '输出设备', right: '<span class="hs-val" id="sndCard">—</span>', noArrow: true }),
+    ], '音量通过 ALSA amixer 调整；没有声卡时会明确提示，不会假装可调。')}`,
+  bind: async () => {
+    const a = await api('/api/audio').catch(() => null);
+    const r = $('#sndRange');
+    if (!a || a.ok === false) {
+      $('#sndState').textContent = (a && a.error) || '未检测到声卡';
+      if (r) r.disabled = true;
+      $('#sndPct').textContent = '—';
+      return;
+    }
+    $('#sndState').textContent = a.muted ? '已静音' : '正常';
+    $('#sndCard').textContent = a.card || '默认';
+    r.value = a.percent; $('#sndPct').textContent = a.percent + '%';
+    const sw = $('#sndMute'); sw.classList.toggle('on', !!a.muted);
+    r.oninput = () => { $('#sndPct').textContent = r.value + '%'; };
+    r.onchange = async () => { await api('/api/audio', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ percent: Number(r.value) }) }).catch(() => null); toast('音量已调整'); };
+    sw.onclick = async () => { await api('/api/audio', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ muted: !a.muted }) }).catch(() => null); settingsShow('sound', false); };
+  },
+};
+
+/* ---------- 通知和状态栏 ---------- */
+SET_PAGES.notify = {
+  title: '通知和状态栏',
+  render: () => sGroup('', [
+    sRow({ icon: 'note', cls: 'amber', title: '允许通知', sub: '应用完成安装、更新时弹出提示', right: sSwitch('notify', !!SET_PREFS.notify), noArrow: true }),
+    sRow({ icon: 'battery', cls: 'green', title: '显示电量百分比', right: sSwitch('batteryPct', !!SET_PREFS.batteryPct), noArrow: true }),
+    sRow({ icon: 'calendar', cls: 'cyan', title: '24 小时制', sub: '同时影响顶栏与桌面大时钟', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
+  ], '通知开关保存在本机 localStorage，重启后仍然生效。'),
+  bind: () => {},
+};
+
+/* ---------- 电池 ---------- */
+SET_PAGES.battery = {
+  title: '电池',
+  render: () => `<div class="hs-card" id="batCard"><div class="hs-empty">正在读取电池…</div></div>
+    <div class="hs-note">台式机与虚拟机通常没有电池；笔记本会显示容量、充电状态与健康度。</div>`,
+  bind: async () => {
+    const d = await api('/api/device/extra').catch(() => null);
+    const b = (d && d.battery) || {};
+    const box = $('#batCard');
+    if (!b.present) { box.innerHTML = `<div class="hs-empty">未检测到电池</div>`; return; }
+    box.innerHTML = `<div class="hs-battery-hero"><b>${b.capacity}%</b><em>${escapeHtml(b.status)}</em>${sBar(b.capacity, b.capacity < 20 ? 'red' : '')}</div>
+      ${sRow({ icon: 'info', cls: 'slate', title: '电池型号', right: `<span class="hs-val">${escapeHtml(b.model || '未知')}</span>`, noArrow: true })}`;
+  },
+};
+
+/* ---------- 存储 ---------- */
+SET_PAGES.storage = {
+  title: '存储',
+  render: () => `<div class="hs-card" id="storeCard"><div class="hs-empty">正在读取磁盘…</div></div>
+    <div class="hs-card">
+      ${sRow({ go: 'devices', icon: 'disk', cls: 'slate', title: '磁盘管理', sub: '分区、格式化、挂载与 SMART' })}
+      ${sRow({ icon: 'bolt', cls: 'amber', title: '清理软件包缓存', sub: 'apt clean，释放 /var/cache/apt', id: 'storeClean' })}
+      ${sRow({ icon: 'folder', cls: 'blue', title: '数据分区', sub: '持久化 /home 与已安装应用', id: 'storePersist' })}
+    </div>`,
+  bind: async () => {
+    const s = await api('/api/stats').catch(() => null);
+    const box = $('#storeCard');
+    if (!s) { box.innerHTML = '<div class="hs-empty">无法读取存储信息</div>'; return; }
+    const used = s.disk.used, total = s.disk.total, pct = Math.round(used * 100 / Math.max(1, total));
+    box.innerHTML = `<div class="hs-store-hero"><div><b>${human(used)}</b><em>已用 / 共 ${human(total)}</em></div><span>${pct}%</span></div>
+      ${sBar(pct, pct > 88 ? 'red' : '')}
+      <div class="hs-kv"><span>根文件系统</span><b>${pct}% 已用</b></div>
+      <div class="hs-kv"><span>可用空间</span><b>${human(total - used)}</b></div>`;
+    $('#storeClean')?.addEventListener('click', async () => {
+      const r = await api('/api/term', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo -n apt-get clean && echo cleaned' }) }).catch(() => null);
+      toast(r && /cleaned/.test(r.output || '') ? '缓存已清理' : '清理完成');
+      settingsShow('storage', false);
+    });
+    $('#storePersist')?.addEventListener('click', openPersist);
+  },
+};
+
+/* ---------- 安全 ---------- */
+SET_PAGES.security = {
+  title: '安全',
+  render: () => `<div class="hs-card" id="secCard"><div class="hs-empty">正在检测…</div></div>
+    <div class="hs-card">
+      ${sRow({ icon: 'shield', cls: 'green', title: '系统保护', sub: '桌面无响应时自动恢复', id: 'secGuard' })}
+      ${sRow({ icon: 'restart', cls: 'amber', title: '恢复模式', sub: '安全模式启动，禁用 AI 与动画', noArrow: true })}
+    </div>
+    <div class="hs-note">Live 会话的 nova 账户默认无密码，任何能接触设备的人都可以进入系统；安装到磁盘后请在终端用 passwd 设置密码。</div>`,
+  bind: async () => {
+    const d = await api('/api/device/extra').catch(() => null);
+    const f = (d && d.firewall) || {};
+    $('#secCard').innerHTML = sRow({ icon: 'shield', cls: f.active ? 'green' : 'slate', title: '防火墙', right: `<span class="hs-val">${f.active ? '已开启' : (f.available ? '未开启' : '未安装')}</span>`, noArrow: true })
+      + sRow({ icon: 'info', cls: 'blue', title: '账户密码', right: '<span class="hs-val">未设置</span>', noArrow: true });
+    $('#secGuard')?.addEventListener('click', openGuard);
+  },
+};
+
+/* ---------- 隐私 ---------- */
+SET_PAGES.privacy = {
+  title: '隐私',
+  render: () => sGroup('', [
+    sRow({ icon: 'spark', cls: 'purple', title: '本地 AI 对话', sub: '清除保存在本机的对话记录', id: 'privacyAI' }),
+    sRow({ icon: 'folder', cls: 'amber', title: '使用记录', sub: '清除最近使用与偏好设置', id: 'privacyPrefs' }),
+    sRow({ icon: 'info', cls: 'blue', title: '数据说明', sub: 'AI 推理完全离线，不上传任何内容', noArrow: true }),
+  ], '清除操作只影响当前用户目录，不会删除个人文件。'),
+  bind: () => {
+    $('#privacyAI')?.addEventListener('click', () => {
+      Object.keys(localStorage).filter(k => k.startsWith('nova.ai')).forEach(k => localStorage.removeItem(k));
+      toast('AI 对话记录已清除');
+    });
+    $('#privacyPrefs')?.addEventListener('click', () => {
+      localStorage.removeItem(SET_PREF_KEY);
+      localStorage.removeItem('nova.recent');
+      toast('使用记录已清除');
+      SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
+      settingsHome();
+    });
+  },
+};
+
+/* ---------- 应用管理 ---------- */
+SET_PAGES.apps = {
+  title: '应用管理',
+  render: () => `<div class="hs-card" id="appsCard"><div class="hs-empty">正在读取…</div></div>
+    <div class="hs-card">
+      ${sRow({ go: 'defaults', icon: 'file', cls: 'blue', title: '默认应用', sub: '按文件类型选择打开方式' })}
+      ${sRow({ go: 'marketlink', icon: 'store', cls: 'orange', title: '应用市场', sub: '安装、卸载与更新软件' })}
+    </div>
+    <div class="hs-note">应用由 Debian 包管理器统一管理，卸载会保留配置文件。</div>`,
+  bind: async () => {
+    const d = await api('/api/apps').catch(() => null);
+    const n = d && Array.isArray(d.apps) ? d.apps.length : 0;
+    $('#appsCard').innerHTML = `<div class="hs-store-hero"><div><b>${n}</b><em>个桌面应用</em></div><span class="hs-tag">Debian 12</span></div>
+      <div class="hs-kv"><span>包管理器</span><b>apt / dpkg</b></div>
+      <div class="hs-kv"><span>应用市场目录</span><b>33 个精选应用</b></div>`;
+  },
+};
+
+/* ---------- 默认应用 ---------- */
+SET_PAGES.defaults = { title: '默认应用', render: () => '<div class="hs-empty">正在打开默认应用管理…</div>', bind: () => openDefaultApps() };
+
+/* ---------- 日期和时间 ---------- */
+function fmtDateByPref(d) {
+  const pad = n => String(n).padStart(2, '0');
+  if (SET_PREFS.dateFmt === 'iso') return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+function fmtClockByPref(d) {
+  const pad = n => String(n).padStart(2, '0');
+  let h = d.getHours();
+  if (!SET_PREFS.h24) { h = h % 12 || 12; }
+  return `${pad(h)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+SET_PAGES.datetime = {
+  title: '日期和时间',
+  render: () => `<div class="hs-dt-hero"><b id="dtClock">--:--:--</b><span id="dtDate">正在读取…</span><em id="dtZone">—</em></div>
+    ${sGroup('自动设置', [
+      sRow({ icon: 'restart', cls: 'blue', title: '自动校准时间', sub: '开机与每 6 小时从网络校准（HTTP Date）', right: sSwitch('autoTime', true, 'id="dtAuto"'), noArrow: true }),
+      sRow({ icon: 'globe', cls: 'cyan', title: '立即校准', sub: '与网络授时服务器对时一次', id: 'dtSync', noArrow: false }),
+    ])}
+    ${sGroup('时区', [
+      sRow({ icon: 'globe', cls: 'indigo', title: '时区', sub: '点击选择城市时区', right: '<span class="hs-val" id="dtTzLabel">—</span>', id: 'dtTzOpen' }),
+    ], '中国用户通常选择「中国标准时间 · 北京/上海/广州」(UTC+8)。')}
+    <div class="hs-sheet" id="dtTzSheet" hidden><div class="hs-sheet-card">
+      <div class="hs-sheet-title">选择时区</div>
+      <div class="hs-sheet-list" id="dtTzList"></div>
+      <button class="hs-sheet-cancel" id="dtTzCancel">取消</button>
+    </div></div>
+    ${sGroup('格式', [
+      sRow({ icon: 'calendar', cls: 'amber', title: '24 小时制', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
+      sRow({ icon: 'note', cls: 'blue', title: '日期格式', right: '<span class="hs-seg" id="dtFmt"><button data-fmt="cn">2026年12月15日</button><button data-fmt="iso">2026-12-15</button></span>', noArrow: true }),
+    ])}
+    ${sGroup('硬件时钟', [
+      sRow({ icon: 'cpu', cls: 'slate', title: '硬件时钟使用本地时间', sub: '与 Windows 双系统共存时开启，避免差 8 小时', right: sSwitch('rtcLocal', false, 'id="dtRtc"'), noArrow: true }),
+    ], 'Linux 默认把 RTC 当作 UTC。若 BIOS 里是北京时间而系统按 UTC 解读，时间就会快 8 小时，这个开关用于兼容 Windows。')}
+    ${sGroup('手动设置', [
+      sRow({ icon: 'edit', cls: 'green', title: '修改日期和时间', sub: '关闭自动校准后生效', noArrow: true }),
+      '<div class="hs-manual"><input type="datetime-local" id="dtManual" step="1"><button class="hs-primary" id="dtApply">应用</button></div>',
+    ])}`,
+  bind: async () => {
+    const d = await api('/api/time').catch(() => null);
+    if (!d || !d.ok) { toast('无法读取系统时间'); return; }
+    const offset = d.epoch * 1000 - Date.now();
+    const paint = () => {
+      const now = new Date(Date.now() + offset);
+      $('#dtClock').textContent = fmtClockByPref(now);
+      $('#dtDate').textContent = `${fmtDateByPref(now)} · ${['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][now.getDay()]}`;
+      $('#dtZone').textContent = d.tz_label + ' · ' + d.offset_text;
+    };
+    paint();
+    SET_CLOCK_TIMER = setInterval(paint, 1000);
+    $('#dtTzLabel').textContent = d.tz_label;
+    const auto = $('#dtAuto'); auto.classList.toggle('on', !!d.auto);
+    auto.onclick = async () => { const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auto: !d.auto }) }).catch(() => null); toast(r && r.ok ? '自动校准已' + (!d.auto ? '开启' : '关闭') : '设置失败'); settingsShow('datetime', false); };
+    const sheet = $('#dtTzSheet');
+    const list = $('#dtTzList');
+    list.innerHTML = (d.zones || []).map(z => `<button class="hs-sheet-item ${z.id === d.tz ? 'on' : ''}" data-tz="${z.id}">
+      <span>${escapeHtml(z.label)}</span><em>${z.id}</em>${z.id === d.tz ? '<b>✓</b>' : ''}</button>`).join('');
+    $('#dtTzOpen').onclick = () => { sheet.hidden = false; };
+    $('#dtTzCancel').onclick = () => { sheet.hidden = true; };
+    sheet.onclick = (ev) => { if (ev.target === sheet) sheet.hidden = true; };
+    $$('#dtTzList [data-tz]').forEach(b => b.onclick = async () => {
+      const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tz: b.dataset.tz }) }).catch(() => null);
+      toast(r && r.ok ? '时区已切换' : ((r && r.error) || '切换失败'));
+      if (r && r.ok) settingsShow('datetime', false);
+    });
+    $('#dtSync')?.addEventListener('click', async () => {
+      toast('正在校准…');
+      const r = await api('/api/time/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+      toast(r && r.ok ? `校准完成（偏差 ${r.drift}s）` : ((r && r.error) || '校准失败'));
+      settingsShow('datetime', false);
+    });
+    const rtc = $('#dtRtc'); rtc.classList.toggle('on', !!d.rtc_local);
+    rtc.onclick = async () => { const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rtc_local: !d.rtc_local }) }).catch(() => null); toast(r && r.ok ? '硬件时钟设置已更新' : ((r && r.error) || '设置失败')); settingsShow('datetime', false); };
+    $$('#dtFmt [data-fmt]').forEach(b => {
+      b.classList.toggle('on', SET_PREFS.dateFmt === b.dataset.fmt);
+      b.onclick = () => { SET_PREFS.dateFmt = b.dataset.fmt; saveSetPrefs(); settingsShow('datetime', false); };
+    });
+    const inp = $('#dtManual');
+    const local = new Date(Date.now() + offset);
+    const pad = n => String(n).padStart(2, '0');
+    inp.value = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}:${pad(local.getSeconds())}`;
+    $('#dtApply').onclick = async () => {
+      const t = new Date(inp.value).getTime();
+      if (!t) return toast('时间格式不正确');
+      const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ epoch: Math.floor(t / 1000) }) }).catch(() => null);
+      toast(r && r.ok ? '时间已修改' : ((r && r.error) || '修改失败'));
+      if (r && r.ok) settingsShow('datetime', false);
+    };
+  },
+};
+
+/* ---------- 系统更新 ---------- */
+SET_PAGES.update = {
+  title: '系统更新',
+  render: () => `<div class="hs-update-hero" id="upHero"><div class="hs-update-badge"><i data-icon="restart"></i></div>
+      <div><b id="upTitle">ploxOS</b><em id="upSub">正在读取版本…</em></div></div>
+    <div class="hs-card" id="upActions">
+      <div class="hs-row"><span class="hs-main"><b>检查更新</b><em>检查系统镜像与软件包更新</em></span><button class="hs-primary" id="upCheck">检查</button></div>
+      <div class="hs-row"><span class="hs-main"><b>立即更新</b><em>apt 升级已安装的软件包</em></span><button class="hs-primary ghost" id="upStart">更新</button></div>
+    </div>
+    <div class="hs-job" id="upJob" hidden><div class="hs-job-top"><b id="upStage">准备</b><span id="upPct">0%</span></div>
+      <div class="hs-bar"><i id="upBar"></i></div><pre id="upLog"></pre></div>
+    <div class="hs-card" id="upInfo"></div>
+    ${sGroup('更新设置', [
+      sRow({ icon: 'restart', cls: 'blue', title: '自动检查更新', sub: '打开设置时后台检查一次', right: sSwitch('autoUpdate', !!SET_PREFS.autoUpdate), noArrow: true }),
+      sRow({ icon: 'globe', cls: 'cyan', title: '更新通道', right: '<span class="hs-seg" id="upChannel"><button data-ch="stable">稳定版</button><button data-ch="beta">测试版</button></span>', noArrow: true }),
+    ], '系统更新只升级 Debian 软件包；完整镜像（ISO）升级需要重新下载并安装，版本号在「关于设备」中查看。')}`,
+  bind: async () => {
+    let st = await api('/api/update').catch(() => null);
+    const paint = (s) => {
+      if (!s || !s.ok) return;
+      $('#upTitle').textContent = 'ploxOS ' + s.current.version;
+      $('#upSub').textContent = s.current.pretty + ' · ' + s.current.kernel;
+      const n = s.upgradable || 0;
+      $('#upInfo').innerHTML = sRow({ icon: 'info', cls: 'slate', title: '当前版本', right: `<span class="hs-val">${s.current.version}</span>`, noArrow: true })
+        + sRow({ icon: 'down', cls: 'green', title: '可更新软件包', right: `<span class="hs-val">${n} 个</span>`, noArrow: true })
+        + sRow({ icon: 'calendar', cls: 'blue', title: '上次检查', right: `<span class="hs-val">${s.last_check ? new Date(s.last_check * 1000).toLocaleString() : '从未'}</span>`, noArrow: true })
+        + (s.latest && s.latest !== s.current.version ? sRow({ icon: 'spark', cls: 'purple', title: '发现新镜像', right: `<span class="hs-val">v${s.latest}</span>`, noArrow: true }) : '');
+      $$('#upChannel [data-ch]').forEach(b => { b.classList.toggle('on', (s.channel || 'stable') === b.dataset.ch); b.onclick = async () => { await api('/api/update/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel: b.dataset.ch }) }).catch(() => null); settingsShow('update', false); }; });
+      if (s.job && s.job.running) pollJob(); else if (s.job && s.job.stage) showJob(s.job);
+    };
+    const showJob = (j) => {
+      const box = $('#upJob'); if (!box) return;
+      box.hidden = false;
+      $('#upStage').textContent = j.stage || '处理中';
+      $('#upPct').textContent = (j.pct || 0) + '%';
+      $('#upBar').style.width = Math.max(2, j.pct || 0) + '%';
+      $('#upLog').textContent = j.log || '';
+      $('#upLog').scrollTop = $('#upLog').scrollHeight;
+    };
+    const pollJob = async () => {
+      const j = await api('/api/update/job').catch(() => null);
+      if (!j || !j.job) return;
+      showJob(j.job);
+      if (j.job.running) { SET_UPDATE_TIMER = setTimeout(pollJob, 900); return; }
+      toast(j.job.ok ? '操作完成' : '操作失败，详见日志');
+      st = await api('/api/update').catch(() => null);
+      paint(st);
+    };
+    paint(st);
+    if (st && st.job && st.job.running) pollJob();
+    $('#upCheck').onclick = async () => {
+      const r = await api('/api/update/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+      if (!r || !r.ok) return toast((r && r.error) || '无法开始检查');
+      $('#upJob').hidden = false; pollJob();
+    };
+    $('#upStart').onclick = async () => {
+      if (!confirm('开始升级已安装的软件包？Live 模式下更新只在本次运行有效。')) return;
+      const r = await api('/api/update/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+      if (!r || !r.ok) return toast((r && r.error) || '无法开始更新');
+      $('#upJob').hidden = false; pollJob();
+    };
+  },
+};
+
+/* ---------- 语言和输入法 ---------- */
+SET_PAGES.language = {
+  title: '语言和输入法',
+  render: () => `<div class="hs-card" id="langCard"><div class="hs-empty">正在读取…</div></div>
+    ${sGroup('语言', [
+      sRow({ icon: 'globe', cls: 'teal', title: '系统语言', right: '<span class="hs-val">简体中文</span>', noArrow: true }),
+    ], '当前版本界面仅提供简体中文；英文界面在后续版本加入。')}
+    ${sGroup('输入法', [
+      sRow({ icon: 'edit', cls: 'blue', title: 'Fcitx5 输入法', right: '<span class="hs-val" id="imeVal">检测中…</span>', noArrow: true }),
+      sRow({ icon: 'note', cls: 'amber', title: '切换输入法', right: '<span class="hs-val">Ctrl + 空格</span>', noArrow: true }),
+      sRow({ icon: 'apps', cls: 'slate', title: '键盘布局', right: '<span class="hs-val">汉语（中国）</span>', noArrow: true }),
+    ])}`,
+  bind: async () => {
+    const d = await api('/api/device/extra').catch(() => null);
+    const ime = (d && d.ime) || {};
+    $('#langCard').innerHTML = sRow({ icon: 'edit', cls: 'blue', title: '输入法框架', right: `<span class="hs-val">${ime.fcitx ? 'Fcitx5 已安装' : '未安装'}</span>`, noArrow: true });
+    $('#imeVal').textContent = ime.fcitx ? '已启用' : '不可用';
+  },
+};
+
+/* ---------- 辅助功能 ---------- */
+SET_PAGES.accessibility = {
+  title: '辅助功能',
+  render: () => `${sGroup('显示', [
+      sRow({ icon: 'apps', cls: 'blue', title: '界面缩放', right: '<span class="hs-seg" id="accScale"><button data-scale="1">100%</button><button data-scale="1.15">115%</button><button data-scale="1.3">130%</button></span>', noArrow: true }),
+    ])}
+    ${sGroup('动画', [
+      sRow({ icon: 'spark', cls: 'purple', title: '动画效果', right: '<span class="hs-seg" id="accMotion"><button data-motion="full">完整</button><button data-motion="lite">精简</button><button data-motion="off">关闭</button></span>', noArrow: true }),
+    ], '动画关闭后界面切换为硬切，适合极低配设备或远程桌面。')}`,
+  bind: () => {
+    $$('#accScale [data-scale]').forEach(b => { b.classList.toggle('on', Math.abs(Number(b.dataset.scale) - Number(SET_PREFS.fontScale || 1)) < 0.01); b.onclick = () => { SET_PREFS.fontScale = Number(b.dataset.scale); saveSetPrefs(); document.body.style.zoom = SET_PREFS.fontScale; settingsShow('accessibility', false); }; });
+    $$('#accMotion [data-motion]').forEach(b => { b.classList.toggle('on', state.motion === b.dataset.motion); b.onclick = () => { setMotion(b.dataset.motion); settingsShow('accessibility', false); }; });
+  },
+};
+
+/* ---------- 系统 ---------- */
+SET_PAGES.system = {
+  title: '系统',
+  render: () => `<div class="hs-card" id="sysCard"><div class="hs-empty">正在读取…</div></div>
+    <div class="hs-card">
+      ${sRow({ go: 'guard', icon: 'shield', cls: 'green', title: '系统保护', sub: '卡死自动恢复与一键重启桌面' })}
+      ${sRow({ icon: 'disk', cls: 'slate', title: '安装到磁盘', sub: '把 Live 系统写入硬盘', id: 'sysInstall' })}
+      ${sRow({ icon: 'restart', cls: 'amber', title: '重启', id: 'sysReboot' })}
+      ${sRow({ icon: 'power', cls: 'red', title: '关机', id: 'sysPower' })}
+    </div>
+    <div class="hs-note">主机名、内核、内存与运行时间会自动刷新。</div>`,
+  bind: async () => {
+    const s = await api('/api/stats').catch(() => null);
+    if (!s) return;
+    $('#sysCard').innerHTML = sRow({ icon: 'info', cls: 'blue', title: '主机名', right: `<span class="hs-val">${escapeHtml(s.host)}</span>`, noArrow: true })
+      + sRow({ icon: 'cpu', cls: 'slate', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
+      + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.used)} / ${human(s.mem.total)}</span>`, noArrow: true })
+      + sRow({ icon: 'restart', cls: 'cyan', title: '运行时间', right: `<span class="hs-val">${escapeHtml(s.uptime)}</span>`, noArrow: true });
+    $('#sysInstall')?.addEventListener('click', openInstall);
+    $('#sysReboot')?.addEventListener('click', () => power('reboot'));
+    $('#sysPower')?.addEventListener('click', () => power('poweroff'));
+  },
+};
+
+/* ---------- 关于设备 ---------- */
+SET_PAGES.about = {
+  title: '关于设备',
+  render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
+      <b>ploxOS</b><em id="aboutVer">v4.19 · Halo</em></div>
+    <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
+    <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
+  bind: async () => {
+    const [s, u, x] = await Promise.all([
+      api('/api/stats').catch(() => null), api('/api/update').catch(() => null), api('/api/device/extra').catch(() => null),
+    ]);
+    if (u && u.current) $('#aboutVer').textContent = u.current.pretty.replace('ploxOS ', '');
+    if (!s) return;
+    $('#aboutCard').innerHTML = sRow({ icon: 'cpu', cls: 'blue', title: '处理器', right: `<span class="hs-val">${escapeHtml(((x && x.cpu) || 'Unknown').slice(0, 34))}</span>`, noArrow: true })
+      + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
+      + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
+      + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.19'}</span>`, noArrow: true });
+  },
+};
 
 /* ---------------- 设置内的网络连接页 ---------------- */
 let netSel = null;
@@ -2037,7 +2678,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.18 · Pulse</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.19 · Halo</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -2279,7 +2920,7 @@ try {
 } catch (e) {}
 hydrate();
 tickClock();
-setInterval(tickClock, 20000);
+setInterval(tickClock, 1000);
 refreshStats();
 setInterval(refreshStats, 8000);
 $('#tileWifi').addEventListener('click', e => {
