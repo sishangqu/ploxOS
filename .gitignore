@@ -19,3 +19,8 @@ __pycache__/
 *.py[cod]
 .firefox/
 firefox-profile/
+
+# Local AI runtime/model (downloaded or built; ISO carries them)
+desktop-v2/ai/llama-server
+desktop-v2/ai/lib*.so*
+desktop-v2/ai/*.gguf
