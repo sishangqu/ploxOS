@@ -1,0 +1,2 @@
+8c88a20cd199f4f322c076ee76a33caf9c04f5dff00317cd6e375e8f2a6a38cb  ploxOS-v4.16-amd64.iso
+8baccc4e01d880de800e2cecc7d3a50c995c6d46906a790bd90d09aea69b4b77  filesystem-v4.16.squashfs
