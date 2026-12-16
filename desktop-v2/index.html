@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ploxOS</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="stage">
+<div id="wall">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+  <span class="blob b4"></span>
+</div>
+
+<header class="topbar">
+  <div class="tb-left">
+    <div class="brand"><span class="dot"></span>ploxOS</div>
+    <span class="tb-sep"></span>
+    <span class="tb-page" id="tbPage">桌面</span>
+  </div>
+  <div class="tb-right">
+    <span class="tb-chip" id="tbNet" style="cursor:pointer" title="网络设置"><i data-icon="wifi"></i><em>连接中</em></span>
+    <span class="tb-chip"><i data-icon="battery"></i><em id="tbBatt">--</em></span>
+    <span class="tb-time" id="tbClock">--:--</span>
+    <button class="tb-btn" id="btnAssistant" title="AI 助手"><i data-icon="spark"></i></button>
+    <button class="tb-btn" id="btnLock" title="锁定屏幕（Ctrl+Alt+L）"><i data-icon="lock"></i></button>
+    <button class="tb-btn panic" id="btnPanic" title="重启所有应用（卡死时使用，Ctrl+Alt+R）"><i data-icon="restart"></i></button>
+    <button class="tb-btn" id="btnControl" title="控制中心"><i data-icon="tune"></i></button>
+  </div>
+</header>
+
+<button class="panic-float" id="panicFloat" title="重启所有应用（卡死时始终可用，Ctrl+Alt+R）">↻</button>
+
+<div id="dynamicIsland" class="island collapsed" aria-live="polite">
+  <button class="island-main" id="islandMain" title="灵动岛">
+    <span class="island-orb"><i></i></span>
+    <span class="island-copy"><b id="islandTitle">ploxOS</b><em id="islandSub">桌面</em></span>
+  </button>
+  <div class="island-music">
+    <button class="island-act" id="islandPrev" title="上一首">⏮</button>
+    <button class="island-act island-play" id="islandPlay" title="播放/暂停">▶</button>
+    <button class="island-act" id="islandNext" title="下一首">⏭</button>
+  </div>
+  <div class="island-progress"><i id="islandProgress"></i></div>
+</div>
+
+<main id="home" class="screen active">
+  <section class="greet">
+    <h1 id="greetText">你好，Nova</h1>
+    <p id="greetSub">系统已就绪</p>
+  </section>
+
+  <div class="block-head widgets-head"><h2>小组件</h2><span class="link" id="btnCards">卡片管理 <i data-icon="chevron"></i></span></div>
+  <section class="widgets" id="widgets">
+    <article class="card card-clock" data-card="clock">
+      <div class="clock-main" id="bigClock">--:--</div>
+      <div class="clock-date" id="bigDate">--</div>
+      <div class="clock-foot"><span class="pill" id="pillUptime">已运行 --</span><span class="pill ghost" id="pillKernel">kernel --</span></div>
+    </article>
+
+    <article class="card card-stat" data-card="stat">
+      <div class="card-head"><span>性能</span><i data-icon="cpu"></i></div>
+      <div class="metric"><b id="cpuVal">0%</b><span>处理器</span></div>
+      <div class="bar"><i id="cpuBar" style="width:0%"></i></div>
+      <div class="metric small"><b id="memVal">0%</b><span id="memTxt">内存</span></div>
+      <div class="bar mint"><i id="memBar" style="width:0%"></i></div>
+    </article>
+
+    <article class="card card-store" data-card="store">
+      <div class="card-head"><span>存储</span><i data-icon="disk"></i></div>
+      <div class="ring" id="diskRing" style="--p:0">
+        <div class="ring-in"><b id="diskPct">0%</b><span>已用</span></div>
+      </div>
+      <div class="store-txt" id="diskTxt">--</div>
+    </article>
+
+    <article class="card card-quick" data-card="quick">
+      <div class="card-head"><span>快捷</span><i data-icon="bolt"></i></div>
+      <div class="quick-grid">
+        <button data-open="files"><i data-icon="folder"></i><em>文件</em></button>
+        <button data-open="terminal"><i data-icon="terminal"></i><em>终端</em></button>
+        <button data-open="browser"><i data-icon="globe"></i><em>浏览</em></button>
+        <button data-open="settings"><i data-icon="gear"></i><em>设置</em></button>
+        <button data-act="tile"><i data-icon="grid"></i><em>整理窗口</em></button>
+      </div>
+    </article>
+
+    <article class="card card-weather" data-card="weather">
+      <div class="card-head"><span>天气</span><i data-icon="cloud"></i></div>
+      <div class="w-main"><b id="wTemp">--</b><span id="wCond">加载中</span></div>
+      <div class="w-city" id="wCity">扬州 · 今日</div>
+      <div class="w-foot"><span id="wWind">风 --</span><span id="wHum">湿度 --</span></div>
+      <div class="w-src" id="wSrc"></div>
+    </article>
+
+    <article class="card card-cal" data-card="calendar">
+      <div class="card-head"><span id="calTitle">--</span><i data-icon="calendar"></i></div>
+      <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="cal-grid" id="calGrid"></div>
+    </article>
+
+    <article class="card card-note" data-card="note">
+      <div class="card-head"><span>便签</span><i data-icon="edit"></i></div>
+      <textarea id="notePad" placeholder="随手记点什么…"></textarea>
+    </article>
+  </section>
+
+  <section class="apps-block">
+    <div class="block-head"><h2>最近使用</h2><span class="link" data-open="apps">全部应用 <i data-icon="chevron"></i></span></div>
+    <div class="appgrid" id="homeApps"></div>
+    <p class="apps-note">主屏只保留最近使用的 4 个应用，其余都在「全部应用」里。</p>
+  </section>
+</main>
+
+<main id="desk" class="screen">
+  <div class="desk-head">
+    <div><h2>桌面</h2><p>双击打开 · 右键新建 · 拖动排列图标</p></div>
+    <span class="desk-hint" id="deskPath">~/Desktop</span>
+  </div>
+  <div class="desk-wrap" id="deskIcons"></div>
+</main>
+
+<div class="dctx" id="dctx" aria-hidden="true">
+  <button data-dctx="txt">新建文本文件</button>
+  <button data-dctx="dir">新建文件夹</button>
+  <button data-dctx="refresh">刷新</button>
+  <div class="dctx-sep"></div>
+  <button data-dctx="home">回到主页</button>
+</div>
+
+<section id="panel" class="panel" aria-hidden="true">
+  <header class="panel-head">
+    <button class="pbtn" id="btnBack" title="返回"><i data-icon="back"></i></button>
+    <h3 id="panelTitle">应用</h3>
+    <div class="panel-tools" id="panelTools"></div>
+  </header>
+  <div class="panel-body" id="panelBody"></div>
+</section>
+
+<aside id="control" class="control" aria-hidden="true">
+  <div class="ctl-head"><h3>控制中心</h3><button class="pbtn" id="btnCloseCtl"><i data-icon="close"></i></button></div>
+  <div class="ctl-tiles">
+    <button class="tile on" id="tileWifi"><i data-icon="wifi"></i><span>无线网络</span><em id="wifiState">已连接</em></button>
+    <button class="tile" id="tileTheme"><i data-icon="moon"></i><span>深色模式</span><em id="themeState">关闭</em></button>
+    <button class="tile" data-open="files"><i data-icon="folder"></i><span>文件</span><em>打开</em></button>
+    <button class="tile" data-open="devices"><i data-icon="disk"></i><span>磁盘</span><em id="usbState">管理</em></button>
+  </div>
+  <div class="ctl-slider">
+    <label>亮度</label>
+    <input type="range" min="20" max="100" value="86" id="brightness">
+  </div>
+  <div class="ctl-slider">
+    <div class="slider-head"><label>音量</label>
+      <span class="slider-val"><b id="volPct">--%</b><button class="mini ghost" id="btnMute">静音</button></span>
+    </div>
+    <input type="range" min="0" max="100" value="50" id="volume">
+    <div class="vol-dev" id="volDev">正在检测音频设备…</div>
+  </div>
+  <div class="ctl-net">
+    <div class="net-row"><span>主机</span><b id="netHost">--</b></div>
+    <div class="net-row"><span>地址</span><b id="netIp">--</b></div>
+  </div>
+  <div class="ctl-power">
+    <button id="btnReboot"><i data-icon="restart"></i>重启</button>
+    <button id="btnLockCtl"><i data-icon="lock"></i>锁定</button>
+    <button id="btnPower" class="danger"><i data-icon="power"></i>关机</button>
+  </div>
+</aside>
+
+<div id="authGate" class="auth-gate">
+  <div class="auth-wall"></div>
+  <div class="auth-top">
+    <div class="auth-brand"><span class="dot"></span>ploxOS</div>
+    <div class="auth-clock"><b id="authTime">--:--</b><span id="authDate">正在启动…</span></div>
+  </div>
+  <div class="auth-stage">
+    <div class="auth-card" id="authCard">
+      <div class="auth-loading"><i class="auth-spin"></i><b>正在启动</b><em>检查本地账户…</em></div>
+    </div>
+  </div>
+  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.22</span></div>
+</div>
+
+<div id="screenOff" class="screen-off" hidden></div>
+
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

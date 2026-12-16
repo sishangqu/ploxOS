@@ -9,6 +9,7 @@ import base64
 import email
 from datetime import datetime, timezone
 import glob
+import gzip
 import hashlib
 import hmac
 import importlib.util
@@ -19,6 +20,7 @@ import os
 import secrets
 import tempfile
 import nova_install as nvi
+import plox_transfer
 import resource
 import pwd
 import re
@@ -41,8 +43,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
 SHELL_DIR = os.path.dirname(os.path.abspath(__file__)) + "/shell"
-BIND = ("127.0.0.1", 8765)
-HOME = "/home/nova"
+BIND = ("127.0.0.1", int(os.environ.get("PLOXOS_SHELL_PORT", "8765")))
+HOME = os.environ.get("PLOXOS_HOME") or "/home/nova"
 if not os.path.isdir(HOME):
     for _c in (os.path.expanduser("~"), "/root", "/"):
         if os.path.isdir(_c):
@@ -50,6 +52,14 @@ if not os.path.isdir(HOME):
             break
 
 _last_cpu = {"idle": 0, "total": 0}
+_CPU_LOCK = threading.Lock()
+_NET_LOCK = threading.Lock()
+_NET_CACHE = {"ip": ("", 0.0), "label": ("", 0.0)}
+_STATS_CACHE = {"at": 0.0, "data": None}
+_STATS_LOCK = threading.Lock()
+_GZIP_CACHE = {}
+_GZIP_LOCK = threading.Lock()
+_WEATHER_LOCK = threading.Lock()
 
 
 def cpu_percent():
@@ -59,9 +69,10 @@ def cpu_percent():
         vals = [float(x) for x in parts]
         idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
         total = sum(vals)
-        d_idle = idle - _last_cpu["idle"]
-        d_total = total - _last_cpu["total"]
-        _last_cpu["idle"], _last_cpu["total"] = idle, total
+        with _CPU_LOCK:
+            d_idle = idle - _last_cpu["idle"]
+            d_total = total - _last_cpu["total"]
+            _last_cpu["idle"], _last_cpu["total"] = idle, total
         if d_total <= 0:
             return 0
         pct = round((1 - d_idle / d_total) * 100)
@@ -133,28 +144,66 @@ def kernel_version():
 
 
 def primary_ip():
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.settimeout(0.4)
-        s.connect(("1.1.1.1", 80))
-        ip = s.getsockname()[0]
-        s.close()
+    """本机首选 IPv4（缓存 15 秒，避免每次统计都创建 UDP 连接）。"""
+    now = time.time()
+    with _NET_LOCK:
+        cached, ts = _NET_CACHE["ip"]
+        if now - ts < 15.0:
+            return cached
+        ip = ""
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(0.4)
+            s.connect(("1.1.1.1", 80))
+            ip = s.getsockname()[0]
+            s.close()
+        except Exception:
+            ip = ""
+        _NET_CACHE["ip"] = (ip, now)
         return ip
-    except Exception:
-        return ""
 
 
 def net_label():
+    """当前网络名称（缓存 15 秒；nmcli 子进程不再被高频接口反复拉起）。"""
+    now = time.time()
+    with _NET_LOCK:
+        cached, ts = _NET_CACHE["label"]
+        if now - ts < 15.0:
+            return cached
+    label = ""
     try:
         out = subprocess.run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active"],
                              capture_output=True, text=True, timeout=4).stdout
         for line in out.splitlines():
             name, _, kind = line.partition(":")
             if kind in ("802-11-wireless", "802-3-ethernet"):
-                return name
+                label = name
+                break
     except Exception:
         pass
-    return "有線" if primary_ip() else ""
+    if not label:
+        label = "有線" if primary_ip() else ""
+    with _NET_LOCK:
+        _NET_CACHE["label"] = (label, now)
+    return label
+
+
+def stats_payload():
+    """带 1 秒缓存的系统统计；高并发轮询时只计算一次。"""
+    now = time.time()
+    with _STATS_LOCK:
+        if _STATS_CACHE["data"] is not None and now - _STATS_CACHE["at"] < 1.0:
+            return _STATS_CACHE["data"]
+        m = mem_info()
+        data = {
+            "cpu": cpu_percent(), "mem": m, "swap": swap_info(), "disk": disk_info(),
+            "uptime": uptime_text(), "kernel": kernel_version(), "host": socket.gethostname(),
+            "ip": primary_ip(), "net": net_label(), "cores": os.cpu_count() or 1,
+            "live": is_live_medium(),
+        }
+        _STATS_CACHE["at"] = now
+        _STATS_CACHE["data"] = data
+        return data
 
 
 def human_ok(path):
@@ -1555,7 +1604,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.21", "pretty": "ploxOS v4.21 (Bastion)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.22", "pretty": "ploxOS v4.22 (Relay)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -1779,11 +1828,16 @@ def _auth_load():
 
 def _auth_save(db):
     os.makedirs(AUTH_DIR, mode=0o700, exist_ok=True)
-    tmp = AUTH_USERS + ".tmp"
+    tmp = AUTH_USERS + ".%d.tmp" % os.getpid()
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(db, f, ensure_ascii=False, indent=2)
     os.chmod(tmp, 0o600)
     os.replace(tmp, AUTH_USERS)
+    try:
+        with _AUTH_USERS_LOCK:
+            _AUTH_USERS_CACHE["key"] = None
+    except Exception:
+        pass
 
 
 def _auth_public(u):
@@ -1805,8 +1859,26 @@ def _auth_find(db, uid):
     return None
 
 
+_AUTH_USERS_LOCK = threading.Lock()
+_AUTH_USERS_CACHE = {"key": None, "at": 0.0, "users": []}
+
+
 def _auth_users():
-    return _auth_load().get("users") or []
+    """读取账户列表；按文件 mtime/size 缓存 2 秒，避免每个 API 请求都读盘解析 JSON。"""
+    try:
+        st = os.stat(AUTH_USERS)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    now = time.time()
+    with _AUTH_USERS_LOCK:
+        c = _AUTH_USERS_CACHE
+        if c["key"] == key and (key is None or now - c["at"] < 2.0):
+            return list(c["users"])
+    users = _auth_load().get("users") or []
+    with _AUTH_USERS_LOCK:
+        _AUTH_USERS_CACHE.update(key=key, at=now, users=list(users))
+    return list(users)
 
 
 def _auth_hash(password, salt=None, iterations=200000):
@@ -2955,6 +3027,7 @@ def _vault_api_raw(vid):
 class Handler(BaseHTTPRequestHandler):
     server_version = "NovaShell/2.0"
     protocol_version = "HTTP/1.1"
+    timeout = 30
 
     def log_message(self, fmt, *args):
         pass
@@ -2963,27 +3036,40 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False):
         if isinstance(body, str):
             body = body.encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store" if not cache else "max-age=3600")
-        for k, v in getattr(self, "_extra_headers", []):
-            self.send_header(k, v)
-        self.end_headers()
         try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store" if not cache else "max-age=3600")
+            for k, v in getattr(self, "_extra_headers", []):
+                self.send_header(k, v)
+            self.end_headers()
             self.wfile.write(body)
-        except BrokenPipeError:
-            pass
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
 
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
     def _body(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if not length:
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
             return {}
         try:
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            self.close_connection = True
+            return {}
+        if length <= 0:
+            return {}
+        if length > 16 * 1024 * 1024:
+            # 防止畸形/超大请求把内存吃满；不读取正文，直接断开
+            self.close_connection = True
+            return {}
+        try:
+            raw = self.rfile.read(length)
+            obj = json.loads(raw.decode("utf-8"))
+            return obj if isinstance(obj, dict) else {}
         except Exception:
             return {}
 
@@ -3094,13 +3180,73 @@ class Handler(BaseHTTPRequestHandler):
         except VaultError as e:
             return self._json({"ok": False, "error": e.message, "status": _vault_status()}, e.code)
 
+    # ---------- 文件互传路由（v4.22） ----------
+    def _transfer_get(self, path, parsed):
+        try:
+            if path == "/api/transfer/status":
+                return self._json(plox_transfer.status())
+            if path == "/api/transfer/peers":
+                return self._json({"ok": True, "peers": plox_transfer.peers()})
+            if path == "/api/transfer/jobs":
+                return self._json({"ok": True, "jobs": plox_transfer.jobs()})
+            if path == "/api/transfer/received":
+                return self._json({"ok": True, "items": plox_transfer.received(),
+                                   "inbox": plox_transfer.INBOX})
+            if path == "/api/transfer/refresh":
+                return self._json(plox_transfer.refresh())
+        except plox_transfer.TransferError as e:
+            return self._json({"ok": False, "error": e.message}, e.code)
+        except Exception as e:
+            return self._json({"ok": False, "error": "互传服务异常：" + str(e)[:100]}, 500)
+        return self._json({"ok": False, "error": "not found"}, 404)
+
+    def _transfer_post(self, path, data):
+        try:
+            if path == "/api/transfer/send":
+                peer = data.get("peer") or data.get("peer_id") or ""
+                r = plox_transfer.send_file(peer, data.get("path"), data.get("code"), data.get("addr"))
+            elif path == "/api/transfer/peer/add":
+                r = plox_transfer.add_peer(data.get("addr") or data.get("address"))
+            elif path == "/api/transfer/peer/remove":
+                r = plox_transfer.remove_peer(data.get("id") or data.get("key"))
+            elif path == "/api/transfer/code/reset":
+                r = plox_transfer.reset_code()
+            elif path == "/api/transfer/name":
+                r = plox_transfer.set_name(data.get("name"))
+            elif path == "/api/transfer/refresh":
+                r = plox_transfer.refresh()
+            elif path == "/api/transfer/received/delete":
+                r = plox_transfer.delete_received(data.get("name"))
+            else:
+                return self._json({"ok": False, "error": "not found"}, 404)
+            return self._json(r)
+        except plox_transfer.TransferError as e:
+            return self._json({"ok": False, "error": e.message}, e.code)
+        except Exception as e:
+            return self._json({"ok": False, "error": "互传服务异常：" + str(e)[:100]}, 500)
+
     def do_GET(self):
+        try:
+            return self._handle_GET()
+        except (BrokenPipeError, ConnectionResetError, socket.timeout):
+            self.close_connection = True
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            try:
+                self._json({"ok": False, "error": "服务端内部错误"}, 500)
+            except Exception:
+                self.close_connection = True
+
+    def _handle_GET(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         blocked = self._auth_gate("GET", path)
         if blocked:
             return self._json(blocked[1], blocked[0])
 
+        if path.startswith("/api/transfer/"):
+            return self._transfer_get(path, parsed)
         if path.startswith("/api/vault/"):
             return self._vault_get(path, parsed)
         if path in ("/", "/index.html"):
@@ -3118,6 +3264,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("index.html")
         if path.startswith("/static/"):
             return self._static(path[len("/static/"):])
+        if path == "/favicon.ico":
+            return self._send(204, b"", "image/x-icon")
         if path == "/api/auth/status":
             return self._json(_auth_status(self.headers.get("Cookie")))
         if path == "/api/auth/caps":
@@ -3132,20 +3280,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/guard/status":
             return self._json(guard_status())
         if path == "/api/stats":
-            m = mem_info()
-            return self._json({
-                "cpu": cpu_percent(),
-                "mem": m,
-                "swap": swap_info(),
-                "disk": disk_info(),
-                "uptime": uptime_text(),
-                "kernel": kernel_version(),
-                "host": socket.gethostname(),
-                "ip": primary_ip(),
-                "net": net_label(),
-                "cores": os.cpu_count() or 1,
-                "live": is_live_medium(),
-            })
+            return self._json(stats_payload())
         if path == "/api/fs/list":
             q = parse_qs(parsed.query)
             target = q.get("path", [HOME])[0]
@@ -3227,6 +3362,19 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, json.dumps({"error": "not found"}), "application/json")
 
     def do_POST(self):
+        try:
+            return self._handle_POST()
+        except (BrokenPipeError, ConnectionResetError, socket.timeout):
+            self.close_connection = True
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            try:
+                self._json({"ok": False, "error": "服务端内部错误"}, 500)
+            except Exception:
+                self.close_connection = True
+
+    def _handle_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
         blocked = self._auth_gate("POST", path)
@@ -3234,6 +3382,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(blocked[1], blocked[0])
         data = self._body()
 
+        if path.startswith("/api/transfer/"):
+            return self._transfer_post(path, data)
         if path.startswith("/api/vault/"):
             return self._vault_post(path, data)
 
@@ -3349,20 +3499,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/fs/rename":
             return self._json(rename_path(data.get("path", ""), data.get("name", "")))
         if path == "/api/fs/touch":
-            p = os.path.normpath(data.get("path", ""))
-            if not human_ok(p) or not p:
+            raw_p = data.get("path")
+            if not isinstance(raw_p, str) or not human_ok(raw_p) or "\x00" in raw_p:
                 return self._json({"ok": False, "error": "bad path"}, 400)
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "a").close()
-            return self._json({"ok": True, "path": p})
+            p = os.path.normpath(raw_p)
+            try:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "a").close()
+                return self._json({"ok": True, "path": p})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:120]}, 400)
         if path == "/api/fs/write":
             return self._json(write_file(data.get("path", ""), data.get("content", "")))
         if path == "/api/fs/mkdir":
+            raw_p = data.get("path")
+            if not isinstance(raw_p, str) or not raw_p.startswith("/") or "\x00" in raw_p:
+                return self._json({"ok": False, "error": "bad path"}, 400)
             try:
-                os.makedirs(data.get("path", ""), exist_ok=True)
+                os.makedirs(raw_p, exist_ok=True)
                 return self._json({"ok": True})
             except Exception as e:
-                return self._json({"ok": False, "error": str(e)}, 400)
+                return self._json({"ok": False, "error": str(e)[:120]}, 400)
         if path == "/api/calc":
             return self._json(calc(str(data.get("expr", ""))))
         if path == "/api/ai/chat":
@@ -3565,29 +3722,57 @@ class Handler(BaseHTTPRequestHandler):
             st = os.stat(full)
             etag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
         except OSError:
-            etag = ""
-        if etag and self.headers.get("If-None-Match") == etag:
-            self.send_response(304)
-            self.send_header("ETag", etag)
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            return
+            return self._send(404, "not found", "text/plain; charset=utf-8")
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        with open(full, "rb") as f:
-            body = f.read()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
-        if etag:
-            self.send_header("ETag", etag)
-        self.end_headers()
+        accept = (self.headers.get("Accept-Encoding") or "").lower()
+        gz_ok = "gzip" in accept and st.st_size > 2048 and (
+            ctype.startswith("text/") or "javascript" in ctype or "json" in ctype or
+            "svg" in ctype)
+        tag = etag + ("-gz" if gz_ok else "")
+        if tag and self.headers.get("If-None-Match") == tag:
+            try:
+                self.send_response(304)
+                self.send_header("ETag", tag)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Accept-Encoding")
+                self.end_headers()
+            except OSError:
+                self.close_connection = True
+            return
         try:
+            body = None
+            encoding = None
+            if gz_ok:
+                key = (full, st.st_mtime_ns, st.st_size)
+                with _GZIP_LOCK:
+                    body = _GZIP_CACHE.get(key)
+                if body is None:
+                    with open(full, "rb") as f:
+                        raw = f.read()
+                    body = gzip.compress(raw, compresslevel=6)
+                    with _GZIP_LOCK:
+                        if len(_GZIP_CACHE) > 24:
+                            _GZIP_CACHE.clear()
+                        _GZIP_CACHE[key] = body
+                encoding = "gzip"
+            else:
+                with open(full, "rb") as f:
+                    body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Vary", "Accept-Encoding")
+            if tag:
+                self.send_header("ETag", tag)
+            if encoding:
+                self.send_header("Content-Encoding", encoding)
+            self.end_headers()
             self.wfile.write(body)
-        except BrokenPipeError:
-            pass
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
 
 
 def list_dir(path):
@@ -3625,7 +3810,7 @@ def read_file(path):
 
 
 def write_file(path, content):
-    if not human_ok(path):
+    if not human_ok(path) or not isinstance(content, str):
         return {"ok": False, "error": "bad path"}
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -3707,7 +3892,9 @@ def open_with_app(path):
 
 
 def delete_path(path):
-    path = os.path.normpath(path or "")
+    if not isinstance(path, str):
+        return {"ok": False, "error": "参数不合法"}
+    path = os.path.normpath(path)
     if not human_ok(path) or path in ("/", HOME) or not os.path.exists(path):
         return {"ok": False, "error": "不能删除这个路径"}
     try:
@@ -3721,8 +3908,10 @@ def delete_path(path):
 
 
 def rename_path(path, name):
-    path = os.path.normpath(path or "")
-    name = (name or "").strip().replace("/", "_")
+    if not isinstance(path, str) or not isinstance(name, str):
+        return {"ok": False, "error": "参数不合法"}
+    path = os.path.normpath(path)
+    name = name.strip().replace("/", "_")
     if not human_ok(path) or not name or not os.path.exists(path):
         return {"ok": False, "error": "参数不合法"}
     try:
@@ -3804,27 +3993,28 @@ CITY_COORDS = {"扬州": (32.394, 119.413), "南京": (32.06, 118.80), "上海":
 
 def weather(city="扬州"):
     now = time.time()
-    if WEATHER_CACHE["data"] and now - WEATHER_CACHE["at"] < 600:
-        return WEATHER_CACHE["data"]
-    lat, lon = CITY_COORDS.get(city, CITY_COORDS["扬州"])
-    fallback = {"ok": True, "source": "sample", "city": city, "temp": 12, "cond": "多云",
-                "wind": 8, "hum": 62, "updated": "示例数据"}
-    try:
-        import urllib.request
-        url = ("https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
-               "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-               "&timezone=Asia%%2FShanghai" % (lat, lon))
-        with urllib.request.urlopen(url, timeout=6) as r:
-            payload = json.loads(r.read().decode())
-        cur = payload["current"]
-        data = {"ok": True, "source": "live", "city": city,
-                "temp": cur["temperature_2m"], "cond": WEATHER_CODES.get(cur["weather_code"], "多云"),
-                "wind": cur["wind_speed_10m"], "hum": cur["relative_humidity_2m"],
-                "updated": time.strftime("%H:%M 更新")}
-    except Exception:
-        data = fallback
-    WEATHER_CACHE.update({"at": now, "data": data})
-    return data
+    # 单飞锁：缓存过期时只让一个请求去拉取，其余请求排队后直接拿结果，避免外部接口慢时线程堆积
+    with _WEATHER_LOCK:
+        if WEATHER_CACHE["data"] and now - WEATHER_CACHE["at"] < 600:
+            return WEATHER_CACHE["data"]
+        lat, lon = CITY_COORDS.get(city, CITY_COORDS["扬州"])
+        fallback = {"ok": True, "source": "sample", "city": city, "temp": 12, "cond": "多云",
+                    "wind": 8, "hum": 62, "updated": "示例数据"}
+        try:
+            url = ("https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
+                   "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
+                   "&timezone=Asia%%2FShanghai" % (lat, lon))
+            with urllib.request.urlopen(url, timeout=6) as r:
+                payload = json.loads(r.read().decode())
+            cur = payload["current"]
+            data = {"ok": True, "source": "live", "city": city,
+                    "temp": cur["temperature_2m"], "cond": WEATHER_CODES.get(cur["weather_code"], "多云"),
+                    "wind": cur["wind_speed_10m"], "hum": cur["relative_humidity_2m"],
+                    "updated": time.strftime("%H:%M 更新")}
+        except Exception:
+            data = fallback
+        WEATHER_CACHE.update({"at": now, "data": data})
+        return data
 
 APP_ROOT = "/opt/nova-apps"
 if not os.path.isdir("/opt"):
@@ -4536,13 +4726,23 @@ def persist_create(device):
     return {"ok": code == 0, "log": out[-1500:]}
 
 
+class PloxHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 128
+
+
 def main():
     ensure_desktop_dir()
     _auth_gate_flag(bool(_auth_users()))
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
     mimetypes.add_type("image/svg+xml", ".svg")
-    httpd = ThreadingHTTPServer(BIND, Handler)
+    try:
+        plox_transfer.start(home=HOME)
+    except Exception as e:
+        print("plox transfer init failed:", e, flush=True)
+    httpd = PloxHTTPServer(BIND, Handler)
     httpd.daemon_threads = True
     print(f"nova shell server on http://{BIND[0]}:{BIND[1]}", flush=True)
     httpd.serve_forever()
