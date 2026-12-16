@@ -1555,7 +1555,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.20", "pretty": "ploxOS v4.20 (Aegis)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.21", "pretty": "ploxOS v4.21 (Bastion)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -2248,6 +2248,710 @@ def _auth_delete(uid, password, session_uid, is_admin):
     return {"ok": True}
 
 
+# ---------------- 保密箱：文件加密与隔离（v4.21） ----------------
+VAULT_DIR = os.path.join(AUTH_DIR, "vault")
+VAULT_META = os.path.join(VAULT_DIR, "vault.json")
+VAULT_WRAPPED = os.path.join(VAULT_DIR, "master.enc")
+VAULT_INDEX = os.path.join(VAULT_DIR, "index.enc")
+VAULT_BLOBS = os.path.join(VAULT_DIR, "blobs")
+VAULT_KDF_ITER = 200000      # 用户口令 → 主密钥包裹
+VAULT_FAST_ITER = 20000      # 256 位随机主密钥派生子密钥
+VAULT_DEFAULT_AUTOLOCK = 600  # 10 分钟无操作自动锁定
+VAULT_OPENSSL = shutil.which("openssl") or "/usr/bin/openssl"
+VAULT_LOCK = threading.RLock()
+VAULT_STATE = {"key": None, "index": None, "last": 0.0}
+VAULT_FAILS = {"count": 0, "until": 0.0}
+VAULT_TEXT_EXT = {".txt", ".md", ".markdown", ".json", ".csv", ".log", ".py", ".js", ".ts",
+                  ".sh", ".css", ".html", ".htm", ".xml", ".yml", ".yaml", ".ini", ".conf",
+                  ".cfg", ".c", ".h", ".cpp", ".java", ".toml", ".env", ".sql"}
+VAULT_IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}
+VAULT_ARCHIVE_EXT = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
+VAULT_DOC_EXT = {".pdf", ".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp"}
+
+
+class VaultError(Exception):
+    def __init__(self, message, code=400):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def _vault_pipe_pw(password):
+    r, w = os.pipe()
+    try:
+        os.write(w, str(password).encode("utf-8")[:1024] + b"\n")
+    finally:
+        os.close(w)
+    return r
+
+
+def _vault_enc_bytes(plain, password, iterations):
+    r = _vault_pipe_pw(password)
+    try:
+        p = subprocess.run([VAULT_OPENSSL, "enc", "-aes-256-cbc", "-pbkdf2",
+                            "-iter", str(int(iterations)), "-salt", "-pass", f"fd:{r}"],
+                           input=plain, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           pass_fds=(r,), timeout=120)
+    except Exception as e:
+        raise VaultError("加密失败：" + str(e), 500)
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+    if p.returncode != 0:
+        raise VaultError("加密失败", 500)
+    return p.stdout
+
+
+def _vault_dec_bytes(cipher, password, iterations):
+    r = _vault_pipe_pw(password)
+    try:
+        p = subprocess.run([VAULT_OPENSSL, "enc", "-d", "-aes-256-cbc", "-pbkdf2",
+                            "-iter", str(int(iterations)), "-pass", f"fd:{r}"],
+                           input=cipher, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           pass_fds=(r,), timeout=120)
+    except Exception:
+        return None
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+    if p.returncode != 0:
+        return None
+    return p.stdout
+
+
+def _vault_blob_encrypt(src, dst, key, iterations):
+    r = _vault_pipe_pw(key)
+    try:
+        with open(src, "rb") as fin, open(dst, "wb") as fout:
+            p = subprocess.Popen([VAULT_OPENSSL, "enc", "-aes-256-cbc", "-pbkdf2",
+                                  "-iter", str(int(iterations)), "-salt", "-pass", f"fd:{r}"],
+                                 stdin=fin, stdout=fout, stderr=subprocess.PIPE, pass_fds=(r,))
+            try:
+                _, err = p.communicate(timeout=1800)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
+                raise VaultError("加密超时", 500)
+    except VaultError:
+        raise
+    except Exception as e:
+        raise VaultError("加密失败：" + str(e), 500)
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+    if p.returncode != 0:
+        raise VaultError("加密失败：" + (err or b"").decode("utf-8", "replace")[:120], 500)
+
+
+def _vault_blob_decrypt_file(blob, dst, key, iterations):
+    r = _vault_pipe_pw(key)
+    try:
+        with open(blob, "rb") as fin, open(dst, "wb") as fout:
+            p = subprocess.Popen([VAULT_OPENSSL, "enc", "-d", "-aes-256-cbc", "-pbkdf2",
+                                  "-iter", str(int(iterations)), "-pass", f"fd:{r}"],
+                                 stdin=fin, stdout=fout, stderr=subprocess.PIPE, pass_fds=(r,))
+            try:
+                _, err = p.communicate(timeout=1800)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
+                raise VaultError("解密超时", 500)
+    except VaultError:
+        raise
+    except Exception as e:
+        raise VaultError("解密失败：" + str(e), 500)
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+    if p.returncode != 0:
+        raise VaultError("解密失败：密文可能已损坏", 500)
+
+
+def _vault_blob_decrypt_bytes(blob_path, key, iterations):
+    r = _vault_pipe_pw(key)
+    try:
+        with open(blob_path, "rb") as fin:
+            p = subprocess.run([VAULT_OPENSSL, "enc", "-d", "-aes-256-cbc", "-pbkdf2",
+                                "-iter", str(int(iterations)), "-pass", f"fd:{r}"],
+                               stdin=fin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               pass_fds=(r,), timeout=600)
+    except Exception as e:
+        raise VaultError("解密失败：" + str(e), 500)
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+    if p.returncode != 0:
+        return None
+    return p.stdout
+
+
+def _vault_hmac_file(path, mac_key):
+    h = hmac.new(mac_key, digestmod=hashlib.sha256)
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _vault_key(mk, tag):
+    return hmac.new(mk, ("ploxos-" + tag).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _vault_mac_key(mk):
+    return hmac.new(mk, b"ploxos-blob-mac-v1", hashlib.sha256).digest()
+
+
+def _vault_ensure_dirs():
+    os.makedirs(VAULT_BLOBS, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(VAULT_DIR, 0o700)
+        os.chmod(VAULT_BLOBS, 0o700)
+    except OSError:
+        pass
+
+
+def _vault_write_atomic(path, data):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _vault_meta_load():
+    try:
+        with open(VAULT_META, "r", encoding="utf-8") as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) else None
+    except Exception:
+        return None
+
+
+def _vault_meta_save(meta):
+    _vault_ensure_dirs()
+    _vault_write_atomic(VAULT_META, json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8"))
+
+
+def _vault_initialized():
+    return bool(os.path.isfile(VAULT_META) and os.path.isfile(VAULT_WRAPPED)
+                and os.path.isfile(VAULT_OPENSSL))
+
+
+def _vault_index_save(idx, mk):
+    raw = json.dumps(idx, ensure_ascii=False).encode("utf-8")
+    blob = _vault_enc_bytes(raw, _vault_key(mk, "index-key-v1"), VAULT_FAST_ITER)
+    _vault_write_atomic(VAULT_INDEX, blob)
+
+
+def _vault_update_counts(idx):
+    meta = _vault_meta_load()
+    if not meta:
+        return
+    meta["count"] = len(idx.get("items", []))
+    meta["bytes"] = sum(int(x.get("size") or 0) for x in idx.get("items", []))
+    _vault_meta_save(meta)
+
+
+def _vault_open(password):
+    """校验口令并返回 (master_key, index)；失败抛 VaultError。"""
+    meta = _vault_meta_load()
+    if not meta:
+        raise VaultError("保密箱尚未创建")
+    try:
+        with open(VAULT_WRAPPED, "rb") as f:
+            wrapped = f.read()
+        with open(VAULT_INDEX, "rb") as f:
+            index_cipher = f.read()
+    except OSError:
+        raise VaultError("保密箱数据不完整", 500)
+    mk = _vault_dec_bytes(wrapped, password, int(meta.get("kdf_iter", VAULT_KDF_ITER)))
+    bad = VaultError("口令不正确")
+    if not mk or len(mk) != 32:
+        raise bad
+    check = hmac.new(mk, b"ploxos-vault-check-v1", hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(check, str(meta.get("check", ""))):
+        raise bad
+    idx_raw = _vault_dec_bytes(index_cipher, _vault_key(mk, "index-key-v1"), VAULT_FAST_ITER)
+    if idx_raw is None:
+        raise VaultError("索引解密失败，数据可能已损坏", 500)
+    try:
+        idx = json.loads(idx_raw.decode("utf-8"))
+    except Exception:
+        raise VaultError("索引格式损坏", 500)
+    if not isinstance(idx, dict) or not isinstance(idx.get("items"), list):
+        idx = {"items": []}
+    return mk, idx
+
+
+def _vault_lock():
+    with VAULT_LOCK:
+        VAULT_STATE["key"] = None
+        VAULT_STATE["index"] = None
+        VAULT_STATE["last"] = 0.0
+
+
+def _vault_autolock_seconds():
+    meta = _vault_meta_load() or {}
+    try:
+        return max(0, int(meta.get("autolock", VAULT_DEFAULT_AUTOLOCK)))
+    except Exception:
+        return VAULT_DEFAULT_AUTOLOCK
+
+
+def _vault_touch():
+    VAULT_STATE["last"] = time.time()
+
+
+def _vault_is_unlocked():
+    with VAULT_LOCK:
+        if VAULT_STATE["key"] is None or VAULT_STATE["index"] is None:
+            return False
+        auto = _vault_autolock_seconds()
+        if auto > 0 and time.time() - VAULT_STATE["last"] > auto:
+            _vault_lock()
+            return False
+        return True
+
+
+def _vault_require_unlocked():
+    if not _vault_initialized():
+        raise VaultError("保密箱尚未创建", 409)
+    if VAULT_STATE["key"] is None or VAULT_STATE["index"] is None:
+        raise VaultError("保密箱已锁定，请先解锁", 423)
+    auto = _vault_autolock_seconds()
+    if auto > 0 and time.time() - VAULT_STATE["last"] > auto:
+        _vault_lock()
+        raise VaultError("保密箱因长时间未使用已自动锁定", 423)
+    return VAULT_STATE["index"], VAULT_STATE["key"]
+
+
+def _vault_kind(name):
+    ext = os.path.splitext(str(name or ""))[1].lower()
+    if ext in VAULT_IMAGE_EXT:
+        return "image"
+    if ext in VAULT_TEXT_EXT:
+        return "text"
+    if ext == ".pdf":
+        return "pdf"
+    if ext in VAULT_DOC_EXT:
+        return "doc"
+    if ext in VAULT_ARCHIVE_EXT:
+        return "archive"
+    if ext in (".mp3", ".m4a", ".aac", ".ogg", ".wav", ".flac"):
+        return "music"
+    if ext in (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"):
+        return "video"
+    return "file"
+
+
+def _vault_status():
+    meta = _vault_meta_load()
+    init = _vault_initialized()
+    unlocked = _vault_is_unlocked() if init else False
+    return {"ok": True, "initialized": init, "unlocked": unlocked,
+            "count": int((meta or {}).get("count", 0)),
+            "bytes": int((meta or {}).get("bytes", 0)),
+            "autolock": _vault_autolock_seconds() if init else VAULT_DEFAULT_AUTOLOCK,
+            "dir": VAULT_DIR,
+            "cipher": "AES-256-CBC + PBKDF2 + HMAC-SHA256"}
+
+
+def _vault_public_items(idx):
+    items = []
+    for it in idx.get("items", []):
+        items.append({"id": it.get("id"), "name": it.get("name"), "size": int(it.get("size") or 0),
+                      "kind": it.get("kind") or _vault_kind(it.get("name")), "added": int(it.get("added") or 0)})
+    items.sort(key=lambda x: (-x["added"], x["name"]))
+    return items
+
+
+def _vault_find_item(idx, vid):
+    vid = str(vid or "")
+    for it in idx.get("items", []):
+        if it.get("id") == vid:
+            return it
+    raise VaultError("保密箱中找不到该项目", 404)
+
+
+def _vault_blob_path(vid):
+    return os.path.join(VAULT_BLOBS, str(vid) + ".plxv")
+
+
+def _vault_shred_unlink(path):
+    try:
+        st = os.stat(path)
+        if os.path.isfile(path) and 0 < st.st_size <= 16 * 1024 * 1024:
+            with open(path, "r+b") as f:
+                f.write(b"\0" * st.st_size)
+                f.flush()
+                os.fsync(f.fileno())
+    except Exception:
+        pass
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _vault_add_file(path, name, move):
+    if os.path.islink(path):
+        raise VaultError("不支持符号链接：" + name)
+    if not os.path.isfile(path):
+        raise VaultError("不是文件：" + name)
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        raise VaultError("无法读取文件：" + name)
+    idx = VAULT_STATE["index"]
+    mk = VAULT_STATE["key"]
+    vid = secrets.token_hex(8)
+    while any(it.get("id") == vid for it in idx.get("items", [])):
+        vid = secrets.token_hex(8)
+    tmp = os.path.join(VAULT_BLOBS, "." + vid + ".part")
+    dst = _vault_blob_path(vid)
+    mac_key = _vault_mac_key(mk)
+    try:
+        mac = _vault_hmac_file(path, mac_key)
+    except OSError:
+        raise VaultError("无法读取文件：" + name)
+    try:
+        _vault_blob_encrypt(path, tmp, _vault_key(mk, "blob-key-v1"), VAULT_FAST_ITER)
+        os.replace(tmp, dst)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    item = {"id": vid, "name": name, "size": size, "kind": _vault_kind(name),
+            "added": int(time.time()), "mac": mac}
+    idx["items"].append(item)
+    try:
+        _vault_index_save(idx, mk)
+    except Exception:
+        idx["items"].pop()
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise VaultError("索引写入失败", 500)
+    _vault_update_counts(idx)
+    if move:
+        _vault_shred_unlink(path)
+    return item
+
+
+def _vault_add_path(path, move=True):
+    path = os.path.normpath(str(path or ""))
+    if not human_ok(path) or not os.path.exists(path):
+        raise VaultError("文件不存在：" + path)
+    real = os.path.realpath(path)
+    vreal = os.path.realpath(VAULT_DIR)
+    if real == vreal or real.startswith(vreal + os.sep):
+        raise VaultError("不能把保密箱自身的文件再次移入")
+    if os.path.isdir(path):
+        files = []
+        for root, dirs, names in os.walk(path):
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+            for n in names:
+                files.append(os.path.join(root, n))
+        if not files:
+            raise VaultError("文件夹为空：" + os.path.basename(path))
+        if len(files) > 500:
+            raise VaultError("文件夹内文件超过 500 个，请分批移入")
+        base = os.path.dirname(path.rstrip("/")) or "/"
+        added = []
+        for f in files:
+            rel = os.path.relpath(f, base).replace(os.sep, "/")
+            added.append(_vault_add_file(f, rel, move))
+        if move:
+            shutil.rmtree(path, ignore_errors=True)
+        return added
+    return [_vault_add_file(path, os.path.basename(path), move)]
+
+
+def _vault_api_setup(password):
+    password = str(password or "")
+    if _vault_initialized():
+        raise VaultError("保密箱已创建，请直接解锁")
+    if len(password) < 4:
+        raise VaultError("口令至少需要 4 位")
+    if len(password) > 128:
+        raise VaultError("口令过长")
+    if "\n" in password or "\r" in password:
+        raise VaultError("口令不能包含换行")
+    with VAULT_LOCK:
+        _vault_ensure_dirs()
+        mk = secrets.token_bytes(32)
+        wrapped = _vault_enc_bytes(mk, password, VAULT_KDF_ITER)
+        check = hmac.new(mk, b"ploxos-vault-check-v1", hashlib.sha256).hexdigest()
+        meta = {"version": 1, "created": int(time.time()), "kdf_iter": VAULT_KDF_ITER,
+                "check": check, "autolock": VAULT_DEFAULT_AUTOLOCK, "count": 0, "bytes": 0}
+        _vault_write_atomic(VAULT_WRAPPED, wrapped)
+        _vault_meta_save(meta)
+        idx = {"items": [], "created": int(time.time())}
+        _vault_index_save(idx, mk)
+        VAULT_STATE["key"] = mk
+        VAULT_STATE["index"] = idx
+        _vault_touch()
+        return {"ok": True, "initialized": True, "unlocked": True, "items": []}
+
+
+def _vault_api_unlock(password):
+    password = str(password or "")
+    if not _vault_initialized():
+        raise VaultError("保密箱尚未创建", 409)
+    now = time.time()
+    if VAULT_FAILS["until"] > now:
+        raise VaultError("尝试次数过多，请 %d 秒后再试" % int(VAULT_FAILS["until"] - now + 0.9), 429)
+    try:
+        mk, idx = _vault_open(password)
+    except VaultError as e:
+        VAULT_FAILS["count"] += 1
+        if VAULT_FAILS["count"] >= 5:
+            VAULT_FAILS["count"] = 0
+            VAULT_FAILS["until"] = now + 30
+            raise VaultError("口令连续错误 5 次，已锁定 30 秒", 429)
+        raise e
+    with VAULT_LOCK:
+        VAULT_FAILS["count"] = 0
+        VAULT_STATE["key"] = mk
+        VAULT_STATE["index"] = idx
+        _vault_touch()
+        return {"ok": True, "unlocked": True, "items": _vault_public_items(idx),
+                "autolock": _vault_autolock_seconds()}
+
+
+def _vault_api_list():
+    with VAULT_LOCK:
+        idx, _mk = _vault_require_unlocked()
+        _vault_touch()
+        return {"ok": True, "items": _vault_public_items(idx), "autolock": _vault_autolock_seconds(),
+                "dir": VAULT_DIR}
+
+
+def _vault_api_password(old, new):
+    old = str(old or "")
+    new = str(new or "")
+    if len(new) < 4:
+        raise VaultError("新口令至少需要 4 位")
+    if len(new) > 128 or "\n" in new or "\r" in new:
+        raise VaultError("新口令格式无效")
+    with VAULT_LOCK:
+        _idx, mk = _vault_require_unlocked()
+        if not _vault_verify_password(old):
+            raise VaultError("原口令不正确")
+        meta = _vault_meta_load() or {}
+        meta["kdf_iter"] = VAULT_KDF_ITER
+        wrapped = _vault_enc_bytes(mk, new, VAULT_KDF_ITER)
+        _vault_write_atomic(VAULT_WRAPPED, wrapped)
+        meta["changed"] = int(time.time())
+        _vault_meta_save(meta)
+        _vault_touch()
+        return {"ok": True}
+
+
+def _vault_verify_password(password):
+    meta = _vault_meta_load()
+    if not meta:
+        return False
+    try:
+        with open(VAULT_WRAPPED, "rb") as f:
+            wrapped = f.read()
+    except OSError:
+        return False
+    mk = _vault_dec_bytes(wrapped, password, int(meta.get("kdf_iter", VAULT_KDF_ITER)))
+    if not mk or len(mk) != 32:
+        return False
+    check = hmac.new(mk, b"ploxos-vault-check-v1", hashlib.sha256).hexdigest()
+    return hmac.compare_digest(check, str(meta.get("check", "")))
+
+
+def _vault_api_autolock(minutes):
+    try:
+        minutes = int(minutes)
+    except Exception:
+        raise VaultError("参数无效")
+    if minutes < 0 or minutes > 24 * 60:
+        raise VaultError("自动锁定时间范围为 0–1440 分钟")
+    with VAULT_LOCK:
+        meta = _vault_meta_load()
+        if not meta:
+            raise VaultError("保密箱尚未创建", 409)
+        meta["autolock"] = minutes * 60
+        _vault_meta_save(meta)
+        if VAULT_STATE["key"] is not None:
+            _vault_touch()
+        return {"ok": True, "autolock": minutes * 60}
+
+
+def _vault_api_add(paths, move=True):
+    if not paths:
+        raise VaultError("没有选择要移入的文件")
+    with VAULT_LOCK:
+        idx, _mk = _vault_require_unlocked()
+        added, errors = [], []
+        for p in paths[:500]:
+            try:
+                added.extend(_vault_add_path(p, move))
+            except VaultError as e:
+                errors.append(e.message)
+            except Exception as e:
+                errors.append("移入失败：" + str(e))
+        _vault_touch()
+        if not added:
+            raise VaultError(errors[0] if errors else "没有可移入的文件")
+        return {"ok": True, "added": added, "count": len(added), "errors": errors,
+                "items": _vault_public_items(idx)}
+
+
+def _vault_safe_parts(name):
+    parts = [p for p in str(name or "").replace("\\", "/").split("/") if p not in ("", ".", "..")]
+    parts = [p.replace("\x00", "") for p in parts]
+    return parts or ["unnamed"]
+
+
+def _vault_api_extract(vid, dest):
+    with VAULT_LOCK:
+        idx, mk = _vault_require_unlocked()
+        item = _vault_find_item(idx, vid)
+        dest = os.path.normpath(str(dest or os.path.join(HOME, "Downloads")))
+        if not human_ok(dest):
+            raise VaultError("提取目录无效")
+        real_dest = os.path.realpath(dest)
+        vreal = os.path.realpath(VAULT_DIR)
+        if real_dest == vreal or real_dest.startswith(vreal + os.sep):
+            raise VaultError("不能提取到保密箱目录内")
+        if os.path.exists(dest) and not os.path.isdir(dest):
+            raise VaultError("提取目标不是文件夹")
+        try:
+            os.makedirs(dest, exist_ok=True)
+        except OSError as e:
+            raise VaultError("无法创建目录：" + str(e))
+        target = os.path.join(dest, *_vault_safe_parts(item.get("name")))
+        try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+        except OSError as e:
+            raise VaultError("无法创建目录：" + str(e))
+        if os.path.exists(target):
+            base, ext = os.path.splitext(target)
+            n = 1
+            while os.path.exists("%s (%d)%s" % (base, n, ext)):
+                n += 1
+            target = "%s (%d)%s" % (base, n, ext)
+        blob = _vault_blob_path(item.get("id"))
+        if not os.path.isfile(blob):
+            raise VaultError("密文文件缺失，无法提取", 500)
+        tmp = os.path.join(os.path.dirname(target), "." + os.path.basename(target) + ".plxtmp")
+        try:
+            _vault_blob_decrypt_file(blob, tmp, _vault_key(mk, "blob-key-v1"), VAULT_FAST_ITER)
+            if not hmac.compare_digest(_vault_hmac_file(tmp, _vault_mac_key(mk)), str(item.get("mac", ""))):
+                raise VaultError("文件校验失败：密文可能已被篡改或损坏", 500)
+            os.replace(tmp, target)
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        _vault_touch()
+        return {"ok": True, "path": target, "name": item.get("name"), "size": int(item.get("size") or 0)}
+
+
+def _vault_api_delete(vid):
+    with VAULT_LOCK:
+        idx, mk = _vault_require_unlocked()
+        item = _vault_find_item(idx, vid)
+        idx["items"] = [x for x in idx.get("items", []) if x.get("id") != vid]
+        _vault_index_save(idx, mk)
+        _vault_update_counts(idx)
+        _vault_shred_unlink(_vault_blob_path(vid))
+        _vault_touch()
+        return {"ok": True, "deleted": item.get("name"), "items": _vault_public_items(idx)}
+
+
+def _vault_api_rename(vid, name):
+    name = str(name or "").strip().replace("\x00", "")
+    if not name or len(name) > 200 or name in (".", ".."):
+        raise VaultError("名称无效")
+    name = name.replace("/", "_").replace("\\", "_")
+    with VAULT_LOCK:
+        idx, mk = _vault_require_unlocked()
+        item = _vault_find_item(idx, vid)
+        item["name"] = name
+        item["kind"] = _vault_kind(name)
+        _vault_index_save(idx, mk)
+        _vault_touch()
+        return {"ok": True, "items": _vault_public_items(idx)}
+
+
+def _vault_read_blob(item, limit=128 * 1024 * 1024):
+    mk = VAULT_STATE["key"]
+    blob = _vault_blob_path(item.get("id"))
+    if not os.path.isfile(blob):
+        raise VaultError("密文文件缺失：" + str(item.get("name") or ""), 500)
+    if int(item.get("size") or 0) > limit:
+        raise VaultError("文件超过 %d MB，无法在线预览，请提取后打开" % (limit // (1024 * 1024)), 413)
+    data = _vault_blob_decrypt_bytes(blob, _vault_key(mk, "blob-key-v1"), VAULT_FAST_ITER)
+    if data is None:
+        raise VaultError("解密失败：密文可能已损坏", 500)
+    if not hmac.compare_digest(hmac.new(_vault_mac_key(mk), data, hashlib.sha256).hexdigest(),
+                               str(item.get("mac", ""))):
+        raise VaultError("文件校验失败：密文可能已被篡改或损坏", 500)
+    return data
+
+
+def _vault_api_preview(vid):
+    with VAULT_LOCK:
+        idx, _mk = _vault_require_unlocked()
+        item = _vault_find_item(idx, vid)
+        _vault_touch()
+        ext = os.path.splitext(str(item.get("name") or ""))[1].lower()
+        if ext in VAULT_TEXT_EXT:
+            if int(item.get("size") or 0) > 512 * 1024:
+                return {"ok": True, "mode": "none", "name": item.get("name"),
+                        "note": "文本超过 512 KB，请提取后使用文本编辑器打开"}
+            data = _vault_read_blob(item)
+            return {"ok": True, "mode": "text", "name": item.get("name"), "id": item.get("id"),
+                    "content": data.decode("utf-8", "replace")}
+        if ext in VAULT_IMAGE_EXT or ext in (".mp4", ".webm", ".m4v"):
+            return {"ok": True, "mode": "media", "name": item.get("name"), "id": item.get("id"),
+                    "url": "/api/vault/raw?id=" + str(item.get("id"))}
+        return {"ok": True, "mode": "none", "name": item.get("name"), "id": item.get("id"),
+                "note": "该文件类型不支持在线预览，请提取后使用对应应用打开"}
+
+
+def _vault_api_raw(vid):
+    with VAULT_LOCK:
+        idx, _mk = _vault_require_unlocked()
+        item = _vault_find_item(idx, vid)
+        data = _vault_read_blob(item)
+        _vault_touch()
+        ctype = mimetypes.guess_type(str(item.get("name") or ""))[0] or "application/octet-stream"
+        if ctype.startswith("text/"):
+            ctype += "; charset=utf-8"
+        return data, ctype
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NovaShell/2.0"
     protocol_version = "HTTP/1.1"
@@ -2315,6 +3019,81 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     # ---------- routes ----------
+    # ---------- 保密箱路由（v4.21） ----------
+    def _vault_get(self, path, parsed):
+        try:
+            if path == "/api/vault/status":
+                return self._json(_vault_status())
+            if path == "/api/vault/list":
+                return self._json(_vault_api_list())
+            if path == "/api/vault/preview":
+                q = parse_qs(parsed.query)
+                return self._json(_vault_api_preview(q.get("id", [""])[0]))
+            if path == "/api/vault/raw":
+                q = parse_qs(parsed.query)
+                data, ctype = _vault_api_raw(q.get("id", [""])[0])
+                rng = self.headers.get("Range") or ""
+                m = re.match(r"bytes=(\d*)-(\d*)", rng)
+                if m and (m.group(1) or m.group(2)):
+                    size = len(data)
+                    if m.group(1):
+                        start = int(m.group(1))
+                        end = int(m.group(2)) if m.group(2) else size - 1
+                    else:
+                        start = max(0, size - int(m.group(2)))
+                        end = size - 1
+                    end = min(end, size - 1)
+                    if start > end or start >= size:
+                        return self._send(416, "", "text/plain")
+                    self.send_response(206)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+                    self.send_header("Content-Length", str(end - start + 1))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    try:
+                        self.wfile.write(data[start:end + 1])
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    return
+                self._extra_headers = [("Accept-Ranges", "bytes")]
+                return self._send(200, data, ctype)
+        except VaultError as e:
+            return self._json({"ok": False, "error": e.message, "status": _vault_status()}, e.code)
+        return self._send(404, json.dumps({"error": "not found"}), "application/json")
+
+    def _vault_post(self, path, data):
+        try:
+            if path == "/api/vault/setup":
+                r = _vault_api_setup(data.get("password"))
+            elif path == "/api/vault/unlock":
+                r = _vault_api_unlock(data.get("password"))
+            elif path == "/api/vault/lock":
+                _vault_lock()
+                r = {"ok": True, "locked": True}
+            elif path == "/api/vault/password":
+                r = _vault_api_password(data.get("old"), data.get("new"))
+            elif path == "/api/vault/autolock":
+                r = _vault_api_autolock(data.get("minutes"))
+            elif path == "/api/vault/add":
+                paths = data.get("paths")
+                if not isinstance(paths, list):
+                    paths = [data.get("path")] if data.get("path") else []
+                r = _vault_api_add([str(p) for p in paths if p], bool(data.get("move", True)))
+            elif path == "/api/vault/extract":
+                r = _vault_api_extract(data.get("id"), data.get("dest"))
+            elif path == "/api/vault/delete":
+                r = _vault_api_delete(data.get("id"))
+            elif path == "/api/vault/rename":
+                r = _vault_api_rename(data.get("id"), data.get("name"))
+            else:
+                return self._send(404, json.dumps({"error": "not found"}), "application/json")
+            r.setdefault("status", _vault_status())
+            return self._json(r)
+        except VaultError as e:
+            return self._json({"ok": False, "error": e.message, "status": _vault_status()}, e.code)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
@@ -2322,6 +3101,8 @@ class Handler(BaseHTTPRequestHandler):
         if blocked:
             return self._json(blocked[1], blocked[0])
 
+        if path.startswith("/api/vault/"):
+            return self._vault_get(path, parsed)
         if path in ("/", "/index.html"):
             d = (parse_qs(parsed.query).get("d", ["0"])[0] or "0")
             if d not in ("0", ""):
@@ -2453,6 +3234,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(blocked[1], blocked[0])
         data = self._body()
 
+        if path.startswith("/api/vault/"):
+            return self._vault_post(path, data)
+
         # ---------- 登录、锁屏与用户管理 ----------
         if path == "/api/auth/login":
             method = str(data.get("method") or "password")
@@ -2477,11 +3261,13 @@ class Handler(BaseHTTPRequestHandler):
                     if v.get("uid") == sess.get("uid"):
                         v["locked"] = True
             _auth_gate_flag(True)
+            _vault_lock()
             return self._json({"ok": True, "locked": True})
         if path == "/api/auth/logout":
             token = _auth_token_from_cookie(self.headers.get("Cookie"))
             _auth_drop_sessions(token=token)
             _auth_gate_flag(True)
+            _vault_lock()
             self._auth_clear_cookie()
             return self._json({"ok": True})
         if path == "/api/auth/users/create":
