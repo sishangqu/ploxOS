@@ -7,7 +7,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.21 · Bastion**
+- 桌面版本：**v4.22 · Relay**
 - 架构：x86_64
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
@@ -42,13 +42,17 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 开关机：同步返回结果并提示失败原因，控制中心电源栏固定可见。
 - 邮件：内置 IMAP 客户端已移除，改为 Claws Mail 4.0.0 轻量客户端。
 - 保密箱（v4.21）：文件用 AES-256-CBC + PBKDF2（20 万次）+ HMAC-SHA256 加密后从原目录移入隔离存储；支持单选/多选及整个文件夹移入、独立口令解锁、文本/图片/视频在线预览、提取到磁盘与彻底删除；锁屏或退出登录时自动锁定，可设置无操作自动锁定与修改口令。
+- 文件互传（v4.22）：同一局域网内的 ploxOS 设备通过 UDP 广播自动发现（也可手动添加 IP:端口），12 位设备 ID + 6 位动态接收码；使用独立端口 8799 提供手机/电脑可直接打开的浏览器上传页（拖拽/多选、进度条、同名自动编号），点对点发送以流式 HTTP 直传至对方「下载 / 互传」，不经过云端。
+- 系统优化（v4.22）：`/api/stats` 1 秒缓存、`nmcli`/本机 IP 15 秒缓存、天气接口单飞防线程堆积、账户列表按 mtime 缓存；静态 JS/CSS/HTML 启用 gzip（app.js 约 238 KB → 63 KB）与 ETag 304；HTTP 服务监听队列扩到 128、连接读写超时与请求体大小保护，所有接口最外层异常统一返回 JSON；文件接口严格类型校验。
+- 文件互传安全：接收端校验 6 位接收码（常量时间比较），同一 IP 连续错 5 次锁 30 秒；文件名只保留 basename 并过滤控制字符，先写 `.part` 临时文件再原子落盘，同名自动编号不覆盖；发送前预检、中断自动清理残留。
 
 ## 目录
 
 ```text
 desktop-v2/       当前桌面层（WebKitGTK 外壳、后端、HTML/CSS/JS、启动脚本）
   shell/          桌面前端
-  server.py       桌面后端（文件、媒体、AI、安装 API）
+  server.py       桌面后端（文件、媒体、AI、安装、互传 API）
+  plox_transfer.py 文件互传（局域网发现、浏览器上传页、点对点发送）
   ai/             本地模型说明与下载脚本（模型/运行时二进制不进入 Git）
   nova-shell.py   桌面窗口与会话
   nova_install.py 安装器后端
@@ -58,7 +62,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.21 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.22 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -66,13 +70,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.21-amd64.iso -boot d
+  -cdrom ploxOS-v4.22-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.21-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.22-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
