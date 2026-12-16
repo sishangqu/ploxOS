@@ -1604,7 +1604,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.22", "pretty": "ploxOS v4.22 (Relay)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.23", "pretty": "ploxOS v4.23 (Iris)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:

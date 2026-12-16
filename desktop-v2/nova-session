@@ -88,7 +88,7 @@ fcitx5 -d >/tmp/fcitx5.log 2>&1 &
 sleep 0.4
 
 
-python3 /usr/lib/novaos/server.py >/tmp/nova-shell-server.log 2>&1 &
+( while true; do python3 /usr/lib/novaos/server.py >>/tmp/nova-shell-server.log 2>&1; sleep 1; done ) &
 sleep 2
 sudo -n systemctl start ploxos-guard 2>/dev/null || sudo -n /usr/bin/ploxos-guard >/tmp/ploxos-guard.out 2>&1 &
 sleep 1
@@ -102,7 +102,7 @@ if [ -n "$ST" ]; then
     sudo -n sh -c "echo ok > /opt/nova-apps/.selftest-1; date >> /opt/nova-apps/.selftest-1"
   elif [ "$ST" = "6" ]; then
     sudo -n sh -c "echo 'SELFTEST6: run windows program via wine' > /dev/ttyS0"
-    sudo -n sh -c "{ export DISPLAY=:0; export WINEPREFIX=/opt/nova-apps/wine-prefix; echo '--- 安装内容 ---'; ls /opt/nova-apps/wine/usr/lib/wine | head -8; cat /opt/nova-apps/wine/usr/bin/wine; echo '--- 初始化前缀 ---'; /usr/bin/nova-compat run wineboot -u 2>&1 | tail -6; echo '--- 运行 cmd ---'; /usr/bin/nova-compat run wine cmd /c ver 2>&1 | tail -5; echo '--- 输出文件测试 ---'; /usr/bin/nova-compat run wine cmd /c 'echo NOVA_WINE_OK > C:\\nova.txt' 2>&1 | tail -3; ls -l /opt/nova-apps/wine-prefix/drive_c/nova.txt 2>&1; echo '--- 空间 ---'; du -sh /opt/nova-apps/wine /opt/nova-apps/wine-prefix; } > /dev/ttyS0 2>&1"
+    sudo -n sh -c "{ export DISPLAY=:0; export WINEPREFIX=/opt/nova-apps/wine-prefix; echo '--- 安装内容 ---'; ls /opt/nova-apps/wine/usr/lib/x86_64-linux-gnu/wine | head -8; cat /opt/nova-apps/wine/usr/bin/wine; echo '--- 初始化前缀 ---'; /usr/bin/nova-compat run wineboot -u 2>&1 | tail -6; echo '--- 运行 cmd ---'; /usr/bin/nova-compat run wine cmd /c ver 2>&1 | tail -5; echo '--- 输出文件测试 ---'; /usr/bin/nova-compat run wine cmd /c 'echo NOVA_WINE_OK > C:\\nova.txt' 2>&1 | tail -3; ls -l /opt/nova-apps/wine-prefix/drive_c/nova.txt 2>&1; echo '--- 空间 ---'; du -sh /opt/nova-apps/wine /opt/nova-apps/wine-prefix; } > /dev/ttyS0 2>&1"
   elif [ "$ST" = "8" ]; then
     ( sleep 90; sh /usr/lib/novaos/selftest_windows.sh ) &
     sudo -n sh -c "echo 'SELFTEST8: window placement test scheduled' > /dev/ttyS0"
@@ -146,7 +146,7 @@ printf '[Settings]\ngtk-enable-animations=0\ngtk-menu-images=0\n' > "$HOME/.conf
 cp /usr/lib/novaos/firefox-profile/user.js "$PROFILE/user.js" 2>/dev/null
 cp /usr/lib/novaos/firefox-profile/chrome/userChrome.css "$PROFILE/chrome/userChrome.css" 2>/dev/null
 
-GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1 &
+( while true; do GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1; sleep 1; done ) &
 FF=$!
 sleep 3
 GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 2>&1 &

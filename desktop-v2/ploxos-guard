@@ -217,16 +217,29 @@ def free_memory(reason, restart_ai=True):
 
 
 def panic_restart(reason="panic button"):
-    """Hard recovery path: restart the whole graphical session.
+    """v4.23: soft-restart apps while keeping X/Openbox/taskbar alive.
 
-    This is deliberately independent of server.py and GTK.  The guard owns
-    it, so the button still works when the web shell or taskbar is frozen.
+    /usr/bin/ploxos-panic restarts server.py and nova-shell.py in place;
+    nova-session supervises both loops and the native taskbar is never
+    touched.  If the desktop does not come back, the script itself falls
+    back to restarting LightDM.
     """
     global _last_recovery, _heartbeat_fail
     _last_recovery = -RECOVERY_COOLDOWN - 1
-    _heartbeat_fail = HEARTBEAT_LIMIT
-    log("PANIC: %s" % reason)
-    restart_desktop(reason)
+    _heartbeat_fail = 0
+    log("PANIC: %s -> ploxos-panic" % reason)
+    ok = False
+    try:
+        subprocess.Popen(["/usr/bin/ploxos-panic"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ok = True
+    except Exception as e:
+        log("ploxos-panic invoke failed: %s" % e)
+    if not ok:
+        restart_desktop(reason)
+        return
+    record_recovery("panic-apps", reason, True)
+    time.sleep(4)
 
 
 class PanicHandler(BaseHTTPRequestHandler):

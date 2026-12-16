@@ -1,43 +1,69 @@
 #!/bin/sh
-# ploxOS v4.14 panic: restart the graphical session even if server.py/GTK is dead.
-# Kept intentionally small and dependency-free.  Safe to call repeatedly.
+# ploxOS v4.23 panic: restart all desktop apps while KEEPING the taskbar alive.
+# Soft path: nova-session supervises server.py + nova-shell.py; kill them and
+# they respawn within ~1s, closing every open app, without touching X/Openbox
+# or nova-taskbar.py.  Hard fallback restarts LightDM only if the stack does
+# not come back within ~12 seconds.
 LOG=/tmp/ploxos-panic.log
 {
-  echo "=== $(date '+%F %T') panic requested (uid=$(id -u)) ==="
+  echo "=== $(date '+%F %T') restart-all requested (uid=$(id -u)) ==="
 } >>"$LOG" 2>&1
 
-# 1) Stop local AI first so it cannot eat CPU during recovery.
+# 1) Stop local AI first so it cannot eat CPU during restart.
 pkill -TERM -f 'llama-server.*qwen' 2>/dev/null || true
 pkill -TERM -f '/ai/runtime/.*/llama-server' 2>/dev/null || true
 
-# 2) Ask normal apps to close; hung windows are killed below.
+# 2) Close normal third-party apps; hung ones get SIGKILL where needed.
 for app in firefox firefox-esr abiword gnumeric libreoffice soffice evince \
-           mpv vlc totem eog gimp thunderbird; do
+           mpv vlc totem eog gimp thunderbird claws-mail onboard; do
   pkill -TERM -x "$app" 2>/dev/null || true
 done
 
-# 3) Stop the GTK desktop shell, taskbar, snap/gesture helpers and backend.
-for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
+# 3) Soft restart: only the web shell + backend (supervised by nova-session).
+#    The native GTK taskbar window is deliberately left running, and X/Openbox
+#    are not restarted, so the taskbar can never disappear.
+for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/server.py'; do
+  pkill -TERM -f "$pat" 2>/dev/null || true
+done
+sleep 0.7
+for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/server.py'; do
+  pkill -KILL -f "$pat" 2>/dev/null || true
+done
+
+# 4) Wait for supervisors to bring back the backend and web shell.
+i=0
+while [ "$i" -lt 24 ]; do
+  if pgrep -f '/usr/lib/novaos/nova-shell.py' >/dev/null 2>&1 && \
+     pgrep -f '/usr/lib/novaos/server.py' >/dev/null 2>&1 && \
+     curl -s --max-time 1 http://127.0.0.1:8765/api/health >/dev/null 2>&1; then
+    echo "soft restart ok after $i checks; taskbar kept alive" >>"$LOG" 2>&1
+    exit 0
+  fi
+  i=$((i + 1))
+  sleep 0.5
+done
+echo "soft restart timeout -> hard session fallback" >>"$LOG" 2>&1
+
+# 5) Hard fallback: stop stale session/taskbar helpers and restart LightDM.
+for pat in '/usr/bin/nova-session' '/usr/local/bin/nova-session' \
+           '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
            '/usr/lib/novaos/nova-snap.py' '/usr/lib/novaos/nova-gesture.py' \
            '/usr/lib/novaos/server.py'; do
   pkill -TERM -f "$pat" 2>/dev/null || true
 done
 sleep 0.8
-for pat in '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
+for pat in '/usr/bin/nova-session' '/usr/local/bin/nova-session' \
+           '/usr/lib/novaos/nova-shell.py' '/usr/lib/novaos/nova-taskbar.py' \
            '/usr/lib/novaos/nova-snap.py' '/usr/lib/novaos/nova-gesture.py' \
            '/usr/lib/novaos/server.py'; do
   pkill -KILL -f "$pat" 2>/dev/null || true
 done
-
-# 4) Restart the whole X session.  LightDM owns nova-session and will bring
-#    back Openbox, taskbar and web shell with a clean process tree.
+rm -f /tmp/ploxos-gate 2>/dev/null || true
 sync
 if command -v systemctl >/dev/null 2>&1; then
   sudo -n systemctl --no-block restart lightdm >>"$LOG" 2>&1 || \
     systemctl --no-block restart lightdm >>"$LOG" 2>&1 || true
 fi
-
-# 5) Fallback when LightDM/systemd is unavailable.
 if ! pgrep -x lightdm >/dev/null 2>&1; then
   pkill -TERM -x openbox 2>/dev/null || true
   sleep 0.5
