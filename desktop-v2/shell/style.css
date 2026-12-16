@@ -1454,3 +1454,22 @@ html[data-theme="dark"] .auth-divider{background:rgba(255,255,255,.08)}
 .tr-ritem .fbtn{opacity:1}
 .tr-empty.sm{padding:14px 12px;font-size:12px;border-radius:13px;background:var(--card2);color:var(--ink2);line-height:1.6;text-align:center}
 .frow.pick{cursor:pointer}
+
+
+/* v4.23 灵动岛：模型已就绪不显示加载条；使用 AI 时圆点变一双小眼睛 */
+.island.ai.using .island-progress{display:none}
+.island.ai.loading .island-progress{display:block}
+.island.ai.using .island-orb{animation:none;width:18px;height:11px;border-radius:0;background:transparent;box-shadow:none;
+  display:flex;align-items:center;justify-content:center;gap:4px;padding:0;overflow:visible}
+.island.ai.using .island-orb i{display:none}
+.island.ai.using .island-orb::before,.island.ai.using .island-orb::after{content:"";display:block;width:5px;height:6px;border-radius:50%;
+  background:linear-gradient(180deg,#f7f9ff,#b9ccff);box-shadow:0 0 7px rgba(140,175,255,.95);
+  animation:islandBlink 3.6s ease-in-out infinite;transform-origin:center}
+.island.ai.using .island-orb::after{animation-delay:.14s}
+@keyframes islandBlink{0%,41%,47%,100%{transform:scaleY(1)}43%,45%{transform:scaleY(.14)}}
+.island.ai.appmode.expanded{width:min(270px,calc(100vw - 36px));height:38px;border-radius:999px}
+html[data-motion="lite"] .island.ai.using .island-orb,
+html[data-motion="full"] .island.ai.using .island-orb,
+html[data-motion="off"] .island.ai.using .island-orb{animation:none}
+html[data-motion="off"] .island.ai.using .island-orb::before,
+html[data-motion="off"] .island.ai.using .island-orb::after{animation:none}

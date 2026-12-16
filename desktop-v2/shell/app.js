@@ -697,6 +697,8 @@ let aiHistory = [];
 let aiBusy = false;
 let aiLoadWatch = null;
 const AI_LOAD = { active: false, progress: 0, stage: '' };
+let aiModelReady = false;
+let aiUsing = false;
 try {
   const saved = JSON.parse(localStorage.getItem(AI_KEY) || '[]');
   if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20);
@@ -750,6 +752,7 @@ function stopAiLoadWatch() {
 }
 
 function startAiLoadWatch() {
+  if (aiModelReady) { AI_LOAD.active = false; updateIsland(); return; }
   if (aiLoadWatch) return;
   AI_LOAD.active = true;
   AI_LOAD.progress = Math.max(8, AI_LOAD.progress || 0);
@@ -761,22 +764,26 @@ function startAiLoadWatch() {
     if (aiLoadWatch !== token) return;
     const st = await api('/api/ai/status').catch(() => null);
     if (aiLoadWatch !== token) return;
-    if (st && st.loading) {
+    if (st && st.loading && !st.ready) {
       AI_LOAD.active = true;
-      AI_LOAD.progress = Math.max(AI_LOAD.progress, Number(st.load_progress) || 0);
+      AI_LOAD.progress = Math.min(99, Math.max(AI_LOAD.progress, Number(st.load_progress) || 0));
       AI_LOAD.stage = st.load_stage || '加载模型';
       const badge = document.getElementById('aiState');
       if (badge) { badge.textContent = AI_LOAD.progress + '% · ' + AI_LOAD.stage; badge.className = 'ai-badge busy'; }
       updateIsland();
       token.timer = setTimeout(tick, 650);
     } else if (st && st.ready) {
-      AI_LOAD.active = true;
+      // 模型已 100% 就绪：隐藏加载进度条，直接切到「使用中」双眼状态
+      aiModelReady = true;
+      AI_LOAD.active = false;
       AI_LOAD.progress = 100;
       AI_LOAD.stage = '本地模型已就绪';
+      const badge = document.getElementById('aiState');
+      if (badge && aiBusy) { badge.textContent = '思考中'; badge.className = 'ai-badge busy'; }
       updateIsland();
       token.timer = setTimeout(() => {
         if (aiLoadWatch === token) stopAiLoadWatch();
-      }, 1100);
+      }, 250);
     } else {
       AI_LOAD.stage = (st && st.error) || '模型未就绪';
       AI_LOAD.progress = 0;
@@ -798,8 +805,14 @@ async function aiSend(text) {
   const input = document.getElementById('aiInput');
   if (input) input.value = '';
   aiBusy = true;
+  aiUsing = true;
   aiRender();
-  startAiLoadWatch();
+  if (aiModelReady) {
+    AI_LOAD.active = false;
+    updateIsland();
+  } else {
+    startAiLoadWatch();
+  }
   const send = document.getElementById('aiSend');
   if (send) send.disabled = true;
   aiSetState('思考中', 'busy');
@@ -824,6 +837,8 @@ async function aiSend(text) {
   aiHistory = aiHistory.slice(-20);
   aiSave();
   aiRender();
+  aiUsing = false;
+  updateIsland();
   if (send) send.disabled = false;
   if (input) input.focus();
 }
@@ -883,15 +898,21 @@ async function openAssistant() {
     clearTimeout(timer);
     const model = document.getElementById('aiModel');
     if (model && st.model) model.textContent = st.model + (st.runtime ? ' · ' + String(st.runtime).toUpperCase() : '') + ' · 本机推理';
-    if (!st.installed) aiSetState('模型未安装', 'off');
-    else if (st.ready) aiSetState('本地就绪', 'on');
+    if (!st.installed) { aiModelReady = false; aiSetState('模型未安装', 'off'); }
+    else if (st.ready) {
+      aiModelReady = true;
+      AI_LOAD.active = false;
+      if (aiLoadWatch) stopAiLoadWatch(); else updateIsland();
+      aiSetState('本地就绪', 'on');
+    }
     else if (st.loading) {
+      aiModelReady = false;
       AI_LOAD.progress = Number(st.load_progress) || 8;
       AI_LOAD.stage = st.load_stage || '加载模型';
       startAiLoadWatch();
       aiSetState(AI_LOAD.progress + '% · ' + AI_LOAD.stage, 'busy');
     }
-    else aiSetState('待加载', 'idle');
+    else { aiModelReady = false; aiSetState('待加载', 'idle'); }
   } catch (e) {
     aiSetState('状态未知', 'off');
   }
@@ -1876,7 +1897,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.22 · Relay</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.23 · Iris</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1889,7 +1910,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.22'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.23'}</span>`, noArrow: true });
   },
 };
 
@@ -2476,11 +2497,19 @@ function updateIsland() {
   const title = document.getElementById('islandTitle');
   const sub = document.getElementById('islandSub');
   const bar = document.getElementById('islandProgress');
-  if (AI_LOAD.active) {
-    el.className = 'island ai expanded';
+  const aiPanelOpen = panelOpen && ((($('#panelTitle') && $('#panelTitle').textContent) || '').trim() === 'AI 助手');
+  const aiLoading = AI_LOAD.active && !aiModelReady;
+  const aiEyes = !aiLoading && aiModelReady && (aiUsing || aiPanelOpen);
+  if (aiLoading) {
+    el.className = 'island ai expanded loading';
     if (title) title.textContent = 'AI 助手';
     if (sub) sub.textContent = AI_LOAD.stage + ' · ' + Math.round(AI_LOAD.progress) + '%';
     if (bar) bar.style.width = Math.max(2, Math.min(100, AI_LOAD.progress)) + '%';
+  } else if (aiEyes) {
+    el.className = 'island ai expanded using eyes' + (aiUsing ? '' : ' appmode');
+    if (title) title.textContent = 'AI 助手';
+    if (sub) sub.textContent = aiUsing ? '思考中…' : '正在使用';
+    if (bar) bar.style.width = '0%';
   } else if (MUSIC.current && MUSIC.active) {
     el.className = 'island music expanded';
     if (title) title.textContent = MUSIC.current.name;
@@ -2710,7 +2739,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.22 · Relay</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.23 · Iris</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
