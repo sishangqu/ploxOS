@@ -7,7 +7,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.20 · Aegis**
+- 桌面版本：**v4.21 · Bastion**
 - 架构：x86_64
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
@@ -41,6 +41,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 声音：ALSA 音量/静音，控制中心滑条 + 设置页状态；无声卡时明确提示而不是假装可调。
 - 开关机：同步返回结果并提示失败原因，控制中心电源栏固定可见。
 - 邮件：内置 IMAP 客户端已移除，改为 Claws Mail 4.0.0 轻量客户端。
+- 保密箱（v4.21）：文件用 AES-256-CBC + PBKDF2（20 万次）+ HMAC-SHA256 加密后从原目录移入隔离存储；支持单选/多选及整个文件夹移入、独立口令解锁、文本/图片/视频在线预览、提取到磁盘与彻底删除；锁屏或退出登录时自动锁定，可设置无操作自动锁定与修改口令。
 
 ## 目录
 
@@ -57,7 +58,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.20 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.21 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -65,13 +66,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.20-amd64.iso -boot d
+  -cdrom ploxOS-v4.21-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.20-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.21-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
