@@ -51,6 +51,7 @@ const ICONS = {
 const APPS = [
   { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'本地 Qwen 0.5B' },
   { id:'files',    name:'文件',    icon:'folder',   cls:'g-files',    desc:'浏览本地文件' },
+  { id:'vault',    name:'保密箱',  icon:'lock',     cls:'g-vault',    desc:'文件加密隔离' },
   { id:'apps',     name:'应用中心', icon:'apps',    cls:'g-apps',     desc:'全部应用' },
   { id:'market',   name:'应用市场', icon:'store',   cls:'g-market',   desc:'浏览、安装与卸载软件' },
   { id:'terminal', name:'终端',    icon:'terminal', cls:'g-term',     desc:'真实 Bash 会话' },
@@ -665,6 +666,7 @@ function openApp(id) {
   if (id === 'market') return openMarket();
   if (id === 'assistant') return openAssistant();
   if (id === 'files') return openFiles(state.cwd);
+  if (id === 'vault') return openVault();
   if (id === 'terminal') return openTerminal();
   if (id === 'settings') return openSettings();
   if (id === 'devices') return openDevices();
@@ -1016,6 +1018,7 @@ function openDefaultApps() {
 /* ---------------- files ---------------- */
 async function openFiles(path) {
   openPanel('文件', `<button class="pbtn" id="btnMkdir" title="新建文件夹">${icon('plus')}</button>
+                     <button class="pbtn" id="btnVault" title="保密箱">${icon('lock')}</button>
                      <button class="pbtn" id="btnDefaults" title="默认应用">${icon('gear')}</button>
                      <button class="pbtn" id="btnRefresh" title="刷新">${icon('restart')}</button>
                      <button class="pbtn" id="btnDevices" title="磁盘管理">${icon('disk')}</button>`);
@@ -1031,16 +1034,22 @@ async function openFiles(path) {
   $('#panelBody').innerHTML = `
     <div class="crumbs">${crumbHtml}</div>
     <div class="filelist">${data.entries.map(e => `
-      <div class="frow ${e.type}" data-path="${e.path}" data-type="${e.type}">
+      <div class="frow ${e.type}" data-path="${escapeHtml(e.path)}" data-type="${e.type}">
         ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file'))}
-        <span class="fname">${e.name}</span>
+        <span class="fname">${escapeHtml(e.name)}</span>
         <span class="fmeta">${e.type === 'dir' ? '文件夹' : human(e.size)}</span>
+        <button class="fbtn" data-vault-path="${escapeHtml(e.path)}" title="移入保密箱">${icon('lock')}</button>
       </div>`).join('') || '<div class="frow"><span class="fname" style="opacity:.5">空目录</span></div>'}
     </div>`;
 
   $$('.crumb').forEach(c => c.addEventListener('click', () => openFiles(c.dataset.path)));
   $$('.frow[data-type="dir"]').forEach(row => row.addEventListener('dblclick', () => openFiles(row.dataset.path)));
   $$('.frow[data-type="file"]').forEach(row => row.addEventListener('dblclick', () => openPath(row.dataset.path).catch(() => toast('打开失败'))));
+  $$('.fbtn[data-vault-path]').forEach(b => {
+    b.addEventListener('click', ev => { ev.stopPropagation(); vaultMovePaths([b.dataset.vaultPath], () => openFiles(state.cwd)); });
+    b.addEventListener('dblclick', ev => ev.stopPropagation());
+  });
+  $('#btnVault').addEventListener('click', () => openVault());
   $('#btnRefresh').addEventListener('click', () => openFiles(state.cwd));
   $('#btnDevices').addEventListener('click', openDevices);
   $('#btnDefaults').addEventListener('click', openDefaultApps);
@@ -1209,6 +1218,7 @@ const SET_HOME_GROUPS = [
   { title: '系统', rows: [
     { id: 'battery', icon: 'bolt', cls: 'green', title: '电池', sub: '电量、充电状态与省电' },
     { id: 'storage', icon: 'disk', cls: 'slate', title: '存储', sub: '磁盘占用、数据分区与清理' },
+    { id: 'vaultlink', icon: 'lock', cls: 'indigo', title: '保密箱', sub: '文件加密隔离、提取与自动锁定' },
     { id: 'security', icon: 'shield', cls: 'red', title: '安全', sub: '防火墙、锁屏与系统保护' },
     { id: 'privacy', icon: 'info', cls: 'purple', title: '隐私', sub: '本地数据、AI 对话与使用记录' },
   ]},
@@ -1318,6 +1328,7 @@ document.addEventListener('click', e => {
   if (!go) return;
   const id = go.dataset.setGo;
   if (id === 'marketlink') { openMarket(); return; }
+  if (id === 'vaultlink') { openApp('vault'); return; }
   if (id === 'guard') { openGuard(); return; }
   if (id === 'devices') { openDevices(); return; }
   if (SET_PAGES[id]) settingsShow(id);
@@ -1852,7 +1863,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.20 · Aegis</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.21 · Bastion</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1865,7 +1876,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.20'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.21'}</span>`, noArrow: true });
   },
 };
 
@@ -2686,7 +2697,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.20 · Aegis</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.21 · Bastion</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -3997,3 +4008,401 @@ document.addEventListener('pointerdown', e => {
 authTick();
 setInterval(authTick, 1000);
 authInit();
+
+/* ---------------- 保密箱：文件加密与隔离（v4.21） ---------------- */
+const VAULT_LOCK_OPTS = [
+  { v: 0, t: '不自动锁定' }, { v: 1, t: '1 分钟' }, { v: 5, t: '5 分钟' },
+  { v: 10, t: '10 分钟' }, { v: 30, t: '30 分钟' }, { v: 60, t: '1 小时' },
+];
+const VAULT_UI = { status: null, items: [], view: 'main', preview: null, pickCwd: '/home/nova', pickSel: new Set() };
+
+async function vaultApi(path, body) {
+  try {
+    const opts = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    const r = await fetch(path, opts);
+    let j = {};
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { j.ok = false; j.error = j.error || ('请求失败 (' + r.status + ')'); }
+    j.http = r.status;
+    return j;
+  } catch (e) {
+    return { ok: false, error: '无法连接系统后端', http: 0 };
+  }
+}
+
+function vaultErr(msg) {
+  const el = document.getElementById('vaultErr');
+  if (el) el.textContent = msg || '';
+  else if (msg) toast(msg);
+}
+
+function vaultKindIcon(kind) {
+  return ({ image: 'image', text: 'doc', pdf: 'pdf', doc: 'doc', archive: 'file', music: 'music', video: 'video' })[kind] || 'file';
+}
+
+function vaultTime(ts) {
+  try {
+    const d = new Date(ts * 1000);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  } catch (e) { return ''; }
+}
+
+async function openVault() {
+  VAULT_UI.view = 'main';
+  VAULT_UI.preview = null;
+  VAULT_UI.pickSel = new Set();
+  openPanel('保密箱', `<button class="pbtn" id="btnVaultHelp" title="使用说明">${icon('info')}</button>`);
+  const help = document.getElementById('btnVaultHelp');
+  if (help) help.addEventListener('click', () => {
+    alert('保密箱使用说明\n\n1. 首次使用：设置保密箱口令（至少 4 位），系统生成 256 位随机主密钥。\n2. 添加文件：点击「添加文件」选择，或在文件管理器点击文件右侧的锁图标。文件会加密后从原目录移除（文件夹会连同子文件一起移入）。\n3. 查看与提取：解锁后可在线预览文本、图片与视频；「提取」会把文件解密到指定目录。\n4. 锁定：可手动锁定；锁屏或退出登录时自动锁定；无操作超过设定时间自动锁定。\n5. 注意：口令无法找回，忘记口令将无法解密文件。');
+  });
+  await vaultRender();
+}
+
+async function vaultRender() {
+  const body = document.getElementById('panelBody');
+  if (!body) return;
+  const st = await vaultApi('/api/vault/status');
+  VAULT_UI.status = st;
+  if (!st || !st.ok) {
+    body.innerHTML = `<div class="vault-wrap"><div class="vault-empty">${icon('lock')}<b>无法读取保密箱状态</b><span>${escapeHtml((st && st.error) || '')}</span></div></div>`;
+    return;
+  }
+  if (!st.initialized) return vaultRenderSetup(st);
+  if (!st.unlocked) return vaultRenderLocked(st);
+  const data = await vaultApi('/api/vault/list');
+  if (!data.ok) {
+    // 可能刚好被自动锁定
+    const st2 = await vaultApi('/api/vault/status');
+    if (st2 && st2.ok) VAULT_UI.status = st2;
+    return (st2 && st2.unlocked) ? vaultRender() : vaultRenderLocked(st2 || st);
+  }
+  VAULT_UI.items = data.items || [];
+  if (VAULT_UI.view === 'picker') return vaultRenderPicker(st);
+  if (VAULT_UI.view === 'preview') return vaultRenderPreview(VAULT_UI.preview);
+  return vaultRenderUnlocked(st, data);
+}
+
+function vaultRenderSetup() {
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap">
+      <div class="vault-hero">
+        <div class="vault-badge">${icon('lock')}</div>
+        <h3>创建保密箱</h3>
+        <p>保密箱用 AES-256 加密文件后移入隔离存储，并从原目录中移除。只有输入保密箱口令才能查看或提取。</p>
+      </div>
+      <div class="vault-card">
+        <label class="vault-label">设置保密箱口令（至少 4 位）</label>
+        <input class="vault-input" id="vaultSetupPw" type="password" autocomplete="new-password" placeholder="输入口令">
+        <input class="vault-input" id="vaultSetupPw2" type="password" autocomplete="new-password" placeholder="再次输入口令">
+        <button class="vault-btn primary" id="vaultSetupGo">创建并解锁</button>
+        <div class="vault-err" id="vaultErr"></div>
+      </div>
+      <div class="vault-tips">
+        <div class="vault-tip">${icon('shield')}<span>主密钥由口令经 PBKDF2（20 万次）派生密钥包裹，文件内容与文件名索引都加密保存在磁盘。</span></div>
+        <div class="vault-tip">${icon('lock')}<span>忘记口令无法找回文件；锁屏或退出登录时保密箱会自动重新锁定。</span></div>
+      </div>
+    </div>`;
+  const btn = document.getElementById('vaultSetupGo');
+  const go = async () => {
+    const a = document.getElementById('vaultSetupPw').value;
+    const b = document.getElementById('vaultSetupPw2').value;
+    if (a.length < 4) return vaultErr('口令至少需要 4 位');
+    if (a !== b) return vaultErr('两次输入的口令不一致');
+    vaultErr('');
+    btn.disabled = true; btn.textContent = '正在生成密钥并加密…';
+    const r = await vaultApi('/api/vault/setup', { password: a });
+    if (!r.ok) { btn.disabled = false; btn.textContent = '创建并解锁'; return vaultErr(r.error || '创建失败'); }
+    toast('保密箱已创建');
+    VAULT_UI.view = 'main';
+    vaultRender();
+  };
+  btn.addEventListener('click', go);
+  ['vaultSetupPw', 'vaultSetupPw2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  });
+}
+
+function vaultRenderLocked(st) {
+  const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  const cnt = st.count ? `已加密保存 ${st.count} 个文件 · ${human(st.bytes)}` : '保密箱中暂无文件';
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap">
+      <div class="vault-hero locked">
+        <div class="vault-badge">${icon('lock')}</div>
+        <h3>保密箱已锁定</h3>
+        <p>${cnt}。输入保密箱口令后查看与提取。</p>
+      </div>
+      <div class="vault-card">
+        <input class="vault-input" id="vaultPw" type="password" autocomplete="current-password" placeholder="输入保密箱口令">
+        <button class="vault-btn primary" id="vaultUnlockGo">解锁</button>
+        <div class="vault-err" id="vaultErr"></div>
+      </div>
+      <div class="vault-tips">
+        <div class="vault-tip">${icon('shield')}<span>加密文件保存在隔离目录，未解锁时连文件名也无法读取。</span></div>
+      </div>
+    </div>`;
+  const btn = document.getElementById('vaultUnlockGo');
+  const pw = document.getElementById('vaultPw');
+  const go = async () => {
+    const val = pw.value;
+    if (!val) return vaultErr('请输入保密箱口令');
+    vaultErr('');
+    btn.disabled = true; btn.textContent = '正在校验…';
+    const r = await vaultApi('/api/vault/unlock', { password: val });
+    if (!r.ok) { btn.disabled = false; btn.textContent = '解锁'; pw.value = ''; return vaultErr(r.error || '解锁失败'); }
+    VAULT_UI.view = 'main';
+    toast('保密箱已解锁');
+    vaultRender();
+  };
+  btn.addEventListener('click', go);
+  pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  setTimeout(() => { try { pw.focus(); } catch (e) {} }, 60);
+}
+
+function vaultRenderUnlocked(st, data) {
+  const items = data.items || [];
+  const total = items.reduce((a, b) => a + (b.size || 0), 0);
+  const autoSec = Number(st.autolock || 0);
+  const opts = VAULT_LOCK_OPTS.slice();
+  if (!opts.some(o => o.v * 60 === autoSec)) opts.push({ v: Math.round(autoSec / 60), t: (autoSec / 60) + ' 分钟' });
+  const rows = items.length ? items.map(it => `
+    <div class="vrow" data-id="${escapeHtml(String(it.id))}">
+      <span class="vico ${escapeHtml(String(it.kind))}">${icon(vaultKindIcon(it.kind))}</span>
+      <span class="vmain"><b>${escapeHtml(String(it.name))}</b><em>${human(it.size)} · ${vaultTime(it.added)}</em></span>
+      <button class="vbtn" data-vact="preview" data-vid="${escapeHtml(String(it.id))}" title="预览">${icon('search')}</button>
+      <button class="vbtn" data-vact="extract" data-vid="${escapeHtml(String(it.id))}" title="提取到磁盘">${icon('down')}</button>
+      <button class="vbtn danger" data-vact="delete" data-vid="${escapeHtml(String(it.id))}" title="彻底删除">${icon('trash')}</button>
+    </div>`).join('') : `
+    <div class="vault-empty">${icon('shield')}<b>保密箱是空的</b><span>点击「添加文件」，或在文件管理器里点击文件右侧的锁图标移入。</span></div>`;
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap">
+      <div class="vault-summary">
+        <div class="vault-sum-stat">${icon('lock')}<b>${items.length}</b><span>个文件 · ${human(total)}</span></div>
+        <div class="vault-sum-actions">
+          <button class="vault-btn primary sm" id="vaultAdd">${icon('plus')}添加文件</button>
+          <button class="vault-btn sm" id="vaultLock">${icon('lock')}锁定</button>
+        </div>
+      </div>
+      <div class="vault-toolbar">
+        <label class="vault-label" for="vaultAuto">自动锁定</label>
+        <select class="vault-select" id="vaultAuto">${opts.map(o => `<option value="${o.v}" ${(autoSec === o.v * 60) ? 'selected' : ''}>${escapeHtml(o.t)}</option>`).join('')}</select>
+        <span class="vault-note">${icon('shield')}文件已从原目录移除并加密存放</span>
+      </div>
+      ${items.length ? `<div class="vault-list">${rows}</div>` : rows}
+      <div class="vault-foot">
+        <button class="vault-link" id="vaultPwBtn">修改口令</button>
+        <span>加密算法 AES-256-CBC + PBKDF2 + HMAC-SHA256</span>
+      </div>
+    </div>`;
+  document.getElementById('vaultAdd').addEventListener('click', () => {
+    VAULT_UI.view = 'picker';
+    VAULT_UI.pickCwd = '/home/nova';
+    VAULT_UI.pickSel = new Set();
+    vaultRender();
+  });
+  document.getElementById('vaultLock').addEventListener('click', async () => {
+    await vaultApi('/api/vault/lock', {});
+    toast('保密箱已锁定');
+    VAULT_UI.view = 'main';
+    vaultRender();
+  });
+  document.getElementById('vaultAuto').addEventListener('change', async e => {
+    const m = parseInt(e.target.value, 10) || 0;
+    const r = await vaultApi('/api/vault/autolock', { minutes: m });
+    if (!r.ok) { toast(r.error || '设置失败'); vaultRender(); return; }
+    toast(m ? `已设置 ${m} 分钟无操作自动锁定` : '已关闭自动锁定');
+  });
+  document.getElementById('vaultPwBtn').addEventListener('click', vaultChangePw);
+  $$('.vbtn[data-vact]', document.getElementById('panelBody')).forEach(b => {
+    b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const id = b.dataset.vid, act = b.dataset.vact;
+      if (act === 'preview') vaultPreview(id);
+      else if (act === 'extract') vaultExtract(id);
+      else if (act === 'delete') {
+        const it = VAULT_UI.items.find(x => x.id === id);
+        vaultDelete(it || { id, name: id });
+      }
+    });
+  });
+  $$('.vrow', document.getElementById('panelBody')).forEach(row => {
+    row.addEventListener('dblclick', () => vaultPreview(row.dataset.id));
+  });
+}
+
+async function vaultChangePw() {
+  const old = prompt('输入原保密箱口令');
+  if (old === null) return;
+  const n1 = prompt('输入新口令（至少 4 位）');
+  if (!n1) return;
+  const n2 = prompt('再次输入新口令');
+  if (n1 !== n2) { toast('两次输入不一致'); return; }
+  const r = await vaultApi('/api/vault/password', { old, new: n1 });
+  toast(r.ok ? '口令已修改' : (r.error || '修改失败'));
+}
+
+async function vaultPreview(id) {
+  const r = await vaultApi('/api/vault/preview?id=' + encodeURIComponent(id));
+  if (!r.ok) {
+    toast(r.error || '预览失败');
+    if (r.status && r.status.unlocked === false) { VAULT_UI.view = 'main'; vaultRender(); }
+    return;
+  }
+  VAULT_UI.view = 'preview';
+  VAULT_UI.preview = r;
+  vaultRender();
+}
+
+function vaultRenderPreview(prev) {
+  if (!prev) { VAULT_UI.view = 'main'; return vaultRender(); }
+  let inner = '';
+  if (prev.mode === 'text') {
+    inner = `<pre class="vault-pre">${escapeHtml(String(prev.content || ''))}</pre>`;
+  } else if (prev.mode === 'media') {
+    if (/\.(mp4|webm|m4v)$/i.test(prev.name || '')) {
+      inner = `<div class="vault-imgbox"><video class="vault-video" src="${prev.url}" controls playsinline></video></div>`;
+    } else {
+      inner = `<div class="vault-imgbox"><img src="${prev.url}" alt="${escapeHtml(String(prev.name || ''))}"></div>`;
+    }
+  } else {
+    inner = `<div class="vault-empty">${icon('file')}<b>${escapeHtml(String(prev.name || ''))}</b><span>${escapeHtml(String(prev.note || '该文件不支持在线预览'))}</span></div>`;
+  }
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap">
+      <div class="vault-prevhead">
+        <button class="vault-btn sm" id="vaultPrevBack">${icon('back')}返回列表</button>
+        <b class="vault-prevname">${escapeHtml(String(prev.name || ''))}</b>
+        <button class="vault-btn sm" id="vaultPrevExtract">${icon('down')}提取</button>
+      </div>
+      <div class="vault-prevbody">${inner}</div>
+    </div>`;
+  document.getElementById('vaultPrevBack').addEventListener('click', () => {
+    VAULT_UI.view = 'main'; VAULT_UI.preview = null; vaultRender();
+  });
+  const ex = document.getElementById('vaultPrevExtract');
+  if (ex) ex.addEventListener('click', () => vaultExtract(prev.id));
+}
+
+async function vaultExtract(id) {
+  const dest = prompt('提取到哪个文件夹？（输入目录路径）', '/home/nova/Downloads');
+  if (dest === null) return;
+  const r = await vaultApi('/api/vault/extract', { id, dest: (dest || '').trim() || '/home/nova/Downloads' });
+  if (!r.ok) {
+    toast(r.error || '提取失败');
+    if (r.status && r.status.unlocked === false) { VAULT_UI.view = 'main'; vaultRender(); }
+    return;
+  }
+  toast('已提取到 ' + r.path);
+}
+
+async function vaultDelete(it) {
+  if (!confirm(`彻底删除「${it.name}」？此操作不可恢复。`)) return;
+  const r = await vaultApi('/api/vault/delete', { id: it.id });
+  if (!r.ok) { toast(r.error || '删除失败'); vaultRender(); return; }
+  toast('已删除');
+  if (VAULT_UI.view === 'preview') { VAULT_UI.view = 'main'; VAULT_UI.preview = null; }
+  vaultRender();
+}
+
+async function vaultMovePaths(paths, onDone) {
+  const st = await vaultApi('/api/vault/status');
+  if (!st.ok) { toast('保密箱不可用'); return; }
+  if (!st.initialized) { toast('请先在保密箱中创建口令'); openApp('vault'); return; }
+  if (!st.unlocked) { toast('请先解锁保密箱'); openApp('vault'); return; }
+  toast('正在加密并移入…');
+  const r = await vaultApi('/api/vault/add', { paths, move: true });
+  if (!r.ok) {
+    toast(r.error || '移入失败');
+    if (r.status && r.status.unlocked === false) openApp('vault');
+    return;
+  }
+  toast(`已移入保密箱：${r.count} 个文件`);
+  if (r.errors && r.errors.length) setTimeout(() => toast(r.errors[0]), 1200);
+  if (typeof onDone === 'function') onDone();
+}
+
+async function vaultRenderPicker(st) {
+  const cwd = VAULT_UI.pickCwd || '/home/nova';
+  let data = await vaultApi('/api/fs/list?path=' + encodeURIComponent(cwd));
+  if (!data || !data.entries) data = { path: '/home/nova', entries: [] };
+  VAULT_UI.pickCwd = data.path;
+  const crumbs = data.path.split('/').filter(Boolean);
+  let acc = '';
+  const crumbHtml = ['<span class="crumb" data-vpath="/">根</span>'].concat(crumbs.map(c => {
+    acc += '/' + c;
+    return `<span class="crumb" data-vpath="${escapeHtml(acc)}">${escapeHtml(c)}</span>`;
+  })).join('<span style="opacity:.35">/</span>');
+  const entries = data.entries.map(e => {
+    const sel = VAULT_UI.pickSel.has(e.path);
+    return `<div class="frow pick ${e.type} ${sel ? 'sel' : ''}" data-vpick="${escapeHtml(e.path)}" data-vtype="${e.type}">
+      <span class="vcheck">${sel ? icon('shield') : ''}</span>
+      ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file'))}
+      <span class="fname">${escapeHtml(e.name)}</span>
+      <span class="fmeta">${e.type === 'dir' ? '文件夹（整个移入）' : human(e.size)}</span>
+    </div>`;
+  }).join('') || '<div class="frow"><span class="fname" style="opacity:.5">空目录</span></div>';
+  const n = VAULT_UI.pickSel.size;
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap">
+      <div class="vault-prevhead">
+        <button class="vault-btn sm" id="vaultPickCancel">${icon('back')}返回</button>
+        <b class="vault-prevname">选择要移入保密箱的文件</b>
+        <button class="vault-btn sm primary" id="vaultPickGo" ${n ? '' : 'disabled'}>${icon('lock')}移入 (${n})</button>
+      </div>
+      <div class="crumbs">${crumbHtml}</div>
+      <div class="vault-note2">${icon('info')}点击文件或文件夹选中；文件夹会连同子文件一起移入，原文件加密后从磁盘删除。</div>
+      <div class="filelist">${entries}</div>
+    </div>`;
+  document.getElementById('vaultPickCancel').addEventListener('click', () => {
+    VAULT_UI.view = 'main'; VAULT_UI.pickSel = new Set(); vaultRender();
+  });
+  $$('.crumb', document.getElementById('panelBody')).forEach(c => c.addEventListener('click', () => {
+    VAULT_UI.pickCwd = c.dataset.vpath; VAULT_UI.pickSel = new Set(); vaultRender();
+  }));
+  $$('.frow[data-vpick]', document.getElementById('panelBody')).forEach(row => {
+    row.addEventListener('click', () => {
+      const p = row.dataset.vpick;
+      if (VAULT_UI.pickSel.has(p)) VAULT_UI.pickSel.delete(p);
+      else VAULT_UI.pickSel.add(p);
+      const on = VAULT_UI.pickSel.has(p);
+      row.classList.toggle('sel', on);
+      const chk = row.querySelector('.vcheck');
+      if (chk) chk.innerHTML = on ? icon('shield') : '';
+      const nn = VAULT_UI.pickSel.size;
+      const g = document.getElementById('vaultPickGo');
+      if (g) { g.disabled = !nn; g.innerHTML = `${icon('lock')}移入 (${nn})`; }
+    });
+    row.addEventListener('dblclick', () => {
+      if (row.dataset.vtype === 'dir') {
+        VAULT_UI.pickCwd = row.dataset.vpick;
+        VAULT_UI.pickSel = new Set();
+        vaultRender();
+      } else {
+        VAULT_UI.pickSel = new Set([row.dataset.vpick]);
+        const g = document.getElementById('vaultPickGo');
+        if (g) g.click();
+      }
+    });
+  });
+  document.getElementById('vaultPickGo').addEventListener('click', async () => {
+    const paths = [...VAULT_UI.pickSel];
+    if (!paths.length) return;
+    const g = document.getElementById('vaultPickGo');
+    g.disabled = true; g.innerHTML = `${icon('lock')}正在加密…`;
+    const r = await vaultApi('/api/vault/add', { paths, move: true });
+    if (!r.ok) {
+      toast(r.error || '移入失败');
+      g.disabled = false;
+      if (r.status && r.status.unlocked === false) { VAULT_UI.view = 'main'; vaultRender(); }
+      return;
+    }
+    toast(`已移入保密箱：${r.count} 个文件`);
+    if (r.errors && r.errors.length) toast(r.errors[0]);
+    VAULT_UI.view = 'main';
+    VAULT_UI.pickSel = new Set();
+    vaultRender();
+  });
+}
