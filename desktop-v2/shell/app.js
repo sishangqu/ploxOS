@@ -41,6 +41,7 @@ const ICONS = {
   spark: '<path d="M12 2.4l2 6.1 6.1 2-6.1 2-2 6.1-2-6.1-6.1-2 6.1-2z"/><path d="M19 15.2l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z"/>',
   shield: '<path d="M12 3.2 20 6v6.2c0 4.2-3.2 7.1-8 8.6-4.8-1.5-8-4.4-8-8.6V6z"/><path d="m9 12 2 2 4-4"/>',
   lock: '<rect x="4.6" y="10" width="14.8" height="10.4" rx="3.2"/><path d="M8.2 10V7.5a3.8 3.8 0 0 1 7.6 0V10"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/>',
+  transfer: '<path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/>',
   fingerprint: '<path d="M12 3.4c-3.2 0-5.8 2.6-5.8 5.8v3.6M17.8 9.2c0-3.2-2.6-5.8-5.8-5.8"/><path d="M9.2 9.4c0-1.6 1.2-2.8 2.8-2.8s2.8 1.2 2.8 2.8v3.4c0 3.8-1.6 6.2-3.4 8"/><path d="M6.2 13.2v3.2c0 1.8-.6 3.2-1.4 4.2M17.8 12.8c0 4.4-1.4 7.2-3.2 9M12 9.8v4.2c0 2.4-.6 4.4-1.6 6"/><path d="M14 20.8c1-1.6 1.8-4 1.8-6.8"/>',
   camera: '<rect x="3" y="6.4" width="12.4" height="11.2" rx="3"/><path d="M15.4 10.2 21 7.2v9.6l-5.6-3z"/><circle cx="8.4" cy="12" r="2.4"/>',
   store: '<path d="M4.4 9.6 5.9 4.4h12.2l1.5 5.2"/><path d="M4.4 9.6a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0"/><path d="M5.6 12v6.2a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4V12"/><path d="M10 19.6v-4.4h4v4.4"/>',
@@ -52,6 +53,7 @@ const APPS = [
   { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'本地 Qwen 0.5B' },
   { id:'files',    name:'文件',    icon:'folder',   cls:'g-files',    desc:'浏览本地文件' },
   { id:'vault',    name:'保密箱',  icon:'lock',     cls:'g-vault',    desc:'文件加密隔离' },
+  { id:'transfer', name:'文件互传', icon:'transfer', cls:'g-transfer', desc:'局域网设备与浏览器互传文件' },
   { id:'apps',     name:'应用中心', icon:'apps',    cls:'g-apps',     desc:'全部应用' },
   { id:'market',   name:'应用市场', icon:'store',   cls:'g-market',   desc:'浏览、安装与卸载软件' },
   { id:'terminal', name:'终端',    icon:'terminal', cls:'g-term',     desc:'真实 Bash 会话' },
@@ -618,6 +620,7 @@ function closePanel() {
   try { if (typeof SET_STACK !== 'undefined') { SET_STACK = []; settingsStopTimers(); } } catch (e) {}
   setVideoFullscreen(false);
   MUSIC.panelOpen = false;
+  try { if (typeof TRANSFER_UI !== 'undefined' && TRANSFER_UI.timer) transferStopPoll(); } catch (e) {}
   try { if (MKT && MKT.poll) { clearTimeout(MKT.poll); MKT.poll = null; } } catch (e) {}
   $('#panel').classList.remove('open');
   $('#panel').setAttribute('aria-hidden', 'true');
@@ -667,6 +670,7 @@ function openApp(id) {
   if (id === 'assistant') return openAssistant();
   if (id === 'files') return openFiles(state.cwd);
   if (id === 'vault') return openVault();
+  if (id === 'transfer') return openTransfer();
   if (id === 'terminal') return openTerminal();
   if (id === 'settings') return openSettings();
   if (id === 'devices') return openDevices();
@@ -1018,6 +1022,7 @@ function openDefaultApps() {
 /* ---------------- files ---------------- */
 async function openFiles(path) {
   openPanel('文件', `<button class="pbtn" id="btnMkdir" title="新建文件夹">${icon('plus')}</button>
+                     <button class="pbtn" id="btnTransfer" title="文件互传">${icon('transfer')}</button>
                      <button class="pbtn" id="btnVault" title="保密箱">${icon('lock')}</button>
                      <button class="pbtn" id="btnDefaults" title="默认应用">${icon('gear')}</button>
                      <button class="pbtn" id="btnRefresh" title="刷新">${icon('restart')}</button>
@@ -1038,6 +1043,7 @@ async function openFiles(path) {
         ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file'))}
         <span class="fname">${escapeHtml(e.name)}</span>
         <span class="fmeta">${e.type === 'dir' ? '文件夹' : human(e.size)}</span>
+        ${e.type === 'file' ? `<button class="fbtn" data-send-path="${escapeHtml(e.path)}" title="文件互传：发送给其他设备">${icon('transfer')}</button>` : ''}
         <button class="fbtn" data-vault-path="${escapeHtml(e.path)}" title="移入保密箱">${icon('lock')}</button>
       </div>`).join('') || '<div class="frow"><span class="fname" style="opacity:.5">空目录</span></div>'}
     </div>`;
@@ -1049,6 +1055,11 @@ async function openFiles(path) {
     b.addEventListener('click', ev => { ev.stopPropagation(); vaultMovePaths([b.dataset.vaultPath], () => openFiles(state.cwd)); });
     b.addEventListener('dblclick', ev => ev.stopPropagation());
   });
+  $$('.fbtn[data-send-path]').forEach(b => {
+    b.addEventListener('click', ev => { ev.stopPropagation(); openTransfer(b.dataset.sendPath); });
+    b.addEventListener('dblclick', ev => ev.stopPropagation());
+  });
+  $('#btnTransfer').addEventListener('click', () => openTransfer());
   $('#btnVault').addEventListener('click', () => openVault());
   $('#btnRefresh').addEventListener('click', () => openFiles(state.cwd));
   $('#btnDevices').addEventListener('click', openDevices);
@@ -1219,6 +1230,7 @@ const SET_HOME_GROUPS = [
     { id: 'battery', icon: 'bolt', cls: 'green', title: '电池', sub: '电量、充电状态与省电' },
     { id: 'storage', icon: 'disk', cls: 'slate', title: '存储', sub: '磁盘占用、数据分区与清理' },
     { id: 'vaultlink', icon: 'lock', cls: 'indigo', title: '保密箱', sub: '文件加密隔离、提取与自动锁定' },
+    { id: 'transferlink', icon: 'transfer', cls: 'teal', title: '文件互传', sub: '局域网设备互传与浏览器上传' },
     { id: 'security', icon: 'shield', cls: 'red', title: '安全', sub: '防火墙、锁屏与系统保护' },
     { id: 'privacy', icon: 'info', cls: 'purple', title: '隐私', sub: '本地数据、AI 对话与使用记录' },
   ]},
@@ -1329,6 +1341,7 @@ document.addEventListener('click', e => {
   const id = go.dataset.setGo;
   if (id === 'marketlink') { openMarket(); return; }
   if (id === 'vaultlink') { openApp('vault'); return; }
+  if (id === 'transferlink') { openApp('transfer'); return; }
   if (id === 'guard') { openGuard(); return; }
   if (id === 'devices') { openDevices(); return; }
   if (SET_PAGES[id]) settingsShow(id);
@@ -1863,7 +1876,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.21 · Bastion</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.22 · Relay</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1876,7 +1889,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.21'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.22'}</span>`, noArrow: true });
   },
 };
 
@@ -2697,7 +2710,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.21 · Bastion</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.22 · Relay</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -4405,4 +4418,383 @@ async function vaultRenderPicker(st) {
     VAULT_UI.pickSel = new Set();
     vaultRender();
   });
+}
+
+
+/* ---------------- 文件互传（v4.22 Relay） ---------------- */
+const TRANSFER_UI = {
+  status: null, peers: [], jobs: [], received: [], inbox: '',
+  peerId: '', filePath: '', code: '',
+  timer: null, jobTimer: null, view: 'main', pickCwd: '/home/nova',
+};
+
+async function transferApi(path, body) {
+  try {
+    const opts = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    const r = await fetch(path, opts);
+    let j = {};
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { j.ok = false; j.error = j.error || ('请求失败 (' + r.status + ')'); }
+    j.http = r.status;
+    return j;
+  } catch (e) {
+    return { ok: false, error: '无法连接系统后端', http: 0 };
+  }
+}
+
+function transferFmtTime(ts) {
+  try {
+    const d = new Date(Number(ts) * 1000);
+    const p = n => String(n).padStart(2, '0');
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  } catch (e) { return ''; }
+}
+
+function transferStopPoll() {
+  if (TRANSFER_UI.timer) { clearInterval(TRANSFER_UI.timer); TRANSFER_UI.timer = null; }
+  if (TRANSFER_UI.jobTimer) { clearTimeout(TRANSFER_UI.jobTimer); TRANSFER_UI.jobTimer = null; }
+}
+
+function transferScheduleJobs() {
+  if (TRANSFER_UI.jobTimer) { clearTimeout(TRANSFER_UI.jobTimer); TRANSFER_UI.jobTimer = null; }
+  if (!(TRANSFER_UI.jobs || []).some(j => j.state === 'sending')) return;
+  TRANSFER_UI.jobTimer = setTimeout(async () => {
+    if (!document.getElementById('trJobs')) return;
+    const r = await transferApi('/api/transfer/jobs');
+    if (!r.ok || !document.getElementById('trJobs')) return;
+    TRANSFER_UI.jobs = r.jobs || [];
+    transferRenderJobs();
+    if (TRANSFER_UI.jobs.some(j => j.state === 'sending')) transferScheduleJobs();
+    else transferPoll();
+  }, 400);
+}
+
+async function trCopy(text) {
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { ok = false; }
+  }
+  toast(ok ? '已复制互传地址' : '自动复制不可用，请长按或手动选择地址');
+}
+
+async function openTransfer(prefillPath) {
+  TRANSFER_UI.view = 'main';
+  TRANSFER_UI.pickCwd = '/home/nova';
+  if (prefillPath) TRANSFER_UI.filePath = prefillPath;
+  TRANSFER_UI.peerId = '';
+  TRANSFER_UI.code = '';
+  openPanel('文件互传', `<button class="pbtn" id="btnTrHelp" title="使用说明">${icon('info')}</button>`);
+  const help = document.getElementById('btnTrHelp');
+  if (help) help.addEventListener('click', () => {
+    alert('文件互传使用说明\n\n1. 两台设备都打开「文件互传」并连接同一 Wi-Fi / 局域网，会自动互相发现（也可用「IP:端口」手动添加）。\n2. 发送：在本机选择文件 → 选接收设备 → 输入对方界面上显示的 6 位接收码 → 发送。\n3. 手机 / 其他电脑：连接同一网络后，用浏览器打开本机显示的「浏览器互传地址」，输入接收码后直接选文件上传。\n4. 收到的文件保存在「下载 / 互传」，同名文件自动编号，不会覆盖。\n5. 传输直接在本机与对方设备之间进行，不经过任何云端服务器。');
+  });
+  await transferRender();
+}
+
+async function transferRender() {
+  const body = document.getElementById('panelBody');
+  if (!body) return;
+  if (TRANSFER_UI.view === 'picker') return transferRenderPicker();
+  transferStopPoll();
+  body.innerHTML = `
+    <div class="vault-wrap tr-wrap" id="trRoot">
+      <div class="vault-hero">
+        <div class="vault-badge tr-badge">${icon('transfer')}</div>
+        <h3>文件互传</h3>
+        <p>同一局域网内，ploxOS 设备之间点对点直传；手机或电脑用浏览器打开下方地址也能直接发文件。</p>
+      </div>
+      <div class="vault-card tr-local">
+        <div class="tr-local-head">
+          <div><div class="vault-label">本机设备</div><b id="trDevName">…</b></div>
+          <button class="vault-btn sm" id="trRename">改名</button>
+        </div>
+        <div class="tr-code-row">
+          <div><div class="vault-label">接收码（对方发送时输入）</div><div class="tr-code" id="trCode">••••••</div></div>
+          <button class="vault-btn sm" id="trResetCode">${icon('restart')}重新生成</button>
+        </div>
+        <div class="tr-urlbox">
+          <div class="vault-label">浏览器互传地址（手机 / 其他电脑连接同一网络后打开）</div>
+          <div id="trUrls"></div>
+        </div>
+      </div>
+      <div class="vault-card">
+        <div class="tr-sec-title">${icon('up2')}<span>发送文件</span></div>
+        <div class="tr-filepick">
+          <button class="vault-btn" id="trPick">${icon('folder')}选择文件</button>
+          <span id="trFilePath" class="tr-filepath">尚未选择文件</span>
+        </div>
+        <div class="vault-label">选择接收设备</div>
+        <div class="tr-peers" id="trPeers"></div>
+        <div class="tr-addrow">
+          <input class="vault-input" id="trAddr" placeholder="手动添加：IP 或 IP:端口（如 192.168.1.20:8799）">
+          <button class="vault-btn sm" id="trAddPeer">添加</button>
+          <button class="vault-btn sm" id="trRefresh" title="立即搜索设备">${icon('restart')}刷新</button>
+        </div>
+        <div class="tr-coderow">
+          <input class="vault-input tr-codeinput" id="trPeerCode" inputmode="numeric" maxlength="6" placeholder="对方 6 位接收码" autocomplete="off">
+          <button class="vault-btn primary" id="trSend">${icon('transfer')}发送</button>
+        </div>
+        <div class="vault-err" id="trErr"></div>
+      </div>
+      <div class="vault-card">
+        <div class="tr-sec-title">${icon('restart')}<span>传输任务</span></div>
+        <div class="tr-jobs" id="trJobs"></div>
+      </div>
+      <div class="vault-card">
+        <div class="tr-sec-title"><span class="tr-sectleft">${icon('down')}收到的文件</span><button class="vault-link" id="trOpenInbox">打开文件夹</button></div>
+        <div class="tr-received" id="trReceived"></div>
+      </div>
+      <div class="vault-foot"><span>点对点直传，不经过云端</span><span>接收目录：下载 / 互传</span></div>
+    </div>`;
+
+  $('#trPeerCode').value = TRANSFER_UI.code || '';
+  const fp = $('#trFilePath');
+  if (TRANSFER_UI.filePath) { fp.textContent = TRANSFER_UI.filePath.split('/').pop(); fp.title = TRANSFER_UI.filePath; }
+
+  $('#trPeerCode').addEventListener('input', e => {
+    TRANSFER_UI.code = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (e.target.value !== TRANSFER_UI.code) e.target.value = TRANSFER_UI.code;
+  });
+  $('#trPick').addEventListener('click', () => {
+    TRANSFER_UI.view = 'picker'; TRANSFER_UI.pickCwd = '/home/nova';
+    transferStopPoll(); transferRenderPicker();
+  });
+  $('#trResetCode').addEventListener('click', async () => {
+    if (!confirm('重新生成接收码后，之前记下的旧接收码将全部失效。继续？')) return;
+    const r = await transferApi('/api/transfer/code/reset', {});
+    if (!r.ok) return toast(r.error || '生成失败');
+    toast('已生成新的接收码');
+    transferPoll();
+  });
+  $('#trRename').addEventListener('click', async () => {
+    const cur = (TRANSFER_UI.status && TRANSFER_UI.status.name) || '';
+    const name = prompt('给这台设备起个名字（同一局域网内显示）', cur);
+    if (name === null) return;
+    const r = await transferApi('/api/transfer/name', { name });
+    if (!r.ok) return toast(r.error || '改名失败');
+    toast('设备名称已更新');
+    transferPoll();
+  });
+  $('#trRefresh').addEventListener('click', async () => {
+    await transferApi('/api/transfer/refresh', {});
+    toast('正在搜索局域网设备…');
+    setTimeout(() => { if (document.getElementById('trRoot')) transferPoll().catch(() => {}); }, 500);
+    setTimeout(() => { if (document.getElementById('trRoot')) transferPoll().catch(() => {}); }, 1500);
+  });
+  $('#trAddPeer').addEventListener('click', async () => {
+    const inp = $('#trAddr');
+    const addr = (inp.value || '').trim();
+    if (!addr) { $('#trErr').textContent = '请输入对方的 IP 或 IP:端口'; return; }
+    const btn = $('#trAddPeer'); btn.disabled = true;
+    const r = await transferApi('/api/transfer/peer/add', { addr });
+    btn.disabled = false;
+    if (!r.ok) { $('#trErr').textContent = r.error || '添加失败'; return; }
+    $('#trErr').textContent = '';
+    inp.value = '';
+    toast('已添加设备：' + ((r.peer && r.peer.name) || addr));
+    transferPoll();
+  });
+  $('#trAddr').addEventListener('keydown', e => { if (e.key === 'Enter') $('#trAddPeer').click(); });
+  $('#trOpenInbox').addEventListener('click', () => {
+    const inbox = TRANSFER_UI.inbox || (TRANSFER_UI.status && TRANSFER_UI.status.inbox) || '';
+    if (inbox) openFiles(inbox);
+  });
+  $('#trUrls').addEventListener('click', e => {
+    const b = e.target.closest('[data-tr-copy]');
+    if (b) trCopy(b.dataset.trCopy || '');
+  });
+  $('#trPeers').addEventListener('click', async e => {
+    const del = e.target.closest('[data-peer-del]');
+    if (del) {
+      e.stopPropagation();
+      const id = del.dataset.peerDel;
+      if (!confirm('从设备列表移除这个手动添加的设备？')) return;
+      const r = await transferApi('/api/transfer/peer/remove', { id });
+      if (!r.ok) toast(r.error || '移除失败');
+      else toast('已移除设备');
+      transferPoll();
+      return;
+    }
+    const el = e.target.closest('[data-peer]');
+    if (!el) return;
+    const p = TRANSFER_UI.peers.find(x => x.id === el.dataset.peer);
+    if (p && !p.online) { toast('该设备当前离线，请确认对方已打开文件互传'); return; }
+    TRANSFER_UI.peerId = el.dataset.peer;
+    transferRenderPeers();
+  });
+  $('#trReceived').addEventListener('click', async e => {
+    const b = e.target.closest('[data-tr-del]');
+    if (!b) return;
+    const name = b.dataset.trDel;
+    if (!confirm(`删除收到的文件「${name}」？`)) return;
+    const r = await transferApi('/api/transfer/received/delete', { name });
+    if (!r.ok) toast(r.error || '删除失败'); else toast('已删除');
+    transferPoll();
+  });
+  $('#trSend').addEventListener('click', async () => {
+    const errEl = $('#trErr');
+    const path = TRANSFER_UI.filePath;
+    const peer = (TRANSFER_UI.peers || []).find(p => p.id === TRANSFER_UI.peerId);
+    const code = ($('#trPeerCode').value || '').trim();
+    if (!path) { errEl.textContent = '请先选择要发送的文件'; return; }
+    if (!peer) { errEl.textContent = '请选择接收设备（也可以手动添加对方 IP）'; return; }
+    if (!peer.online) { errEl.textContent = '该设备当前离线'; return; }
+    if (!/^\d{6}$/.test(code)) { errEl.textContent = '请输入对方设备显示的 6 位数字接收码'; return; }
+    errEl.textContent = '';
+    const btn = $('#trSend'); btn.disabled = true;
+    const r = await transferApi('/api/transfer/send', { peer: peer.id, path, code });
+    btn.disabled = false;
+    if (!r.ok) { errEl.textContent = r.error || '发送失败'; return; }
+    toast('开始发送：' + path.split('/').pop());
+    TRANSFER_UI.filePath = ''; TRANSFER_UI.code = '';
+    const fi = $('#trFilePath'); if (fi) { fi.textContent = '尚未选择文件'; fi.title = ''; }
+    $('#trPeerCode').value = '';
+    transferPoll();
+  });
+
+  await transferPoll();
+  if (!TRANSFER_UI.timer) {
+    TRANSFER_UI.timer = setInterval(() => {
+      if (document.hidden) return;
+      if (!document.getElementById('trRoot')) { transferStopPoll(); return; }
+      transferPoll().catch(() => {});
+    }, 2500);
+  }
+}
+
+function transferRenderLocal() {
+  const st = TRANSFER_UI.status;
+  if (!st || !st.ok) return;
+  const dn = document.getElementById('trDevName'); if (dn) dn.textContent = st.name || 'ploxOS';
+  const cd = document.getElementById('trCode'); if (cd) cd.textContent = st.code || '••••••';
+  const ub = document.getElementById('trUrls');
+  if (ub) {
+    const urls = st.urls || [];
+    ub.innerHTML = urls.length
+      ? urls.map(u => `<div class="tr-urlrow"><code class="tr-url">${escapeHtml(u)}</code><button class="vault-btn sm" data-tr-copy="${escapeHtml(u)}">复制</button></div>`).join('')
+      : `<div class="tr-empty sm">未检测到局域网地址（当前可能离线，或只有回环网卡）</div>`;
+  }
+}
+
+function transferRenderPeers() {
+  const el = document.getElementById('trPeers');
+  if (!el) return;
+  const list = TRANSFER_UI.peers || [];
+  if (!list.length) {
+    el.innerHTML = `<div class="tr-empty sm">还没有发现设备。请确认对方也打开了「文件互传」，或在下方手动添加对方的 IP:端口。</div>`;
+    return;
+  }
+  el.innerHTML = list.map(p => {
+    const sel = p.id === TRANSFER_UI.peerId;
+    return `<div class="tr-peer ${p.online ? '' : 'off'} ${sel ? 'sel' : ''}" data-peer="${escapeHtml(p.id)}">
+      <span class="tr-dot ${p.online ? 'on' : ''}"></span>
+      <div class="tr-pmain"><b>${escapeHtml(p.name || 'ploxOS')}</b><span>${escapeHtml(p.ip || '')}:${Number(p.port) || 0}${p.manual ? ' · 手动' : ''}</span></div>
+      <span class="tr-pstate">${p.online ? '在线' : '离线'}</span>
+      ${p.manual ? `<button class="tr-pdel" data-peer-del="${escapeHtml(p.id)}" title="移除设备">${icon('close')}</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function transferRenderJobs() {
+  const el = document.getElementById('trJobs');
+  if (!el) return;
+  const jobs = TRANSFER_UI.jobs || [];
+  if (!jobs.length) {
+    el.innerHTML = `<div class="tr-empty sm">还没有发送任务。选择文件、设备并输入对方接收码即可开始。</div>`;
+  } else {
+    el.innerHTML = jobs.slice(0, 8).map(j => {
+      const sending = j.state === 'sending';
+      const pct = sending ? Math.max(0, Math.min(99, Number(j.progress) || 0)) : (j.state === 'done' ? 100 : Number(j.progress) || 0);
+      const stateTxt = sending ? `正在发送… ${pct}%` : (j.state === 'done' ? '已发送 ✓' : '失败：' + escapeHtml(j.error || '未知错误'));
+      const extra = j.state === 'done' && j.saved_as && j.saved_as !== j.name
+        ? `对方保存为 ${escapeHtml(j.saved_as)}`
+        : `${human(Number(j.sent) || 0)} / ${human(Number(j.size) || 0)}`;
+      return `<div class="tr-job ${j.state}">
+        <div class="tr-jhead"><b>${escapeHtml(j.name || '文件')}</b><span>${human(Number(j.size) || 0)} · → ${escapeHtml(j.peer_name || j.peer_addr || '')}</span></div>
+        <div class="tr-prog"><i style="width:${pct}%"></i></div>
+        <div class="tr-jfoot ${j.state}"><span>${stateTxt}</span><span>${extra}</span></div>
+      </div>`;
+    }).join('');
+  }
+  transferScheduleJobs();
+}
+
+function transferRenderReceived() {
+  const el = document.getElementById('trReceived');
+  if (!el) return;
+  const items = TRANSFER_UI.received || [];
+  el.innerHTML = items.length ? items.slice(0, 12).map(it => `<div class="tr-ritem">
+      <div class="tr-rmain"><b>${escapeHtml(it.name || it.file || '')}</b><span>${human(Number(it.size) || 0)} · 来自 ${escapeHtml(it.from || '未知设备')} · ${escapeHtml(transferFmtTime(it.ts))}</span></div>
+      <button class="fbtn" data-tr-del="${escapeHtml(it.file || it.name || '')}" title="删除文件">${icon('trash')}</button>
+    </div>`).join('')
+    : `<div class="tr-empty sm">还没有收到文件。对方发送或浏览器上传后会出现在这里，保存在「下载 / 互传」。</div>`;
+}
+
+async function transferPoll() {
+  if (!document.getElementById('trRoot')) return;
+  const [st, pr, jb, rc] = await Promise.all([
+    transferApi('/api/transfer/status'),
+    transferApi('/api/transfer/peers'),
+    transferApi('/api/transfer/jobs'),
+    transferApi('/api/transfer/received'),
+  ]);
+  if (!document.getElementById('trRoot')) return;
+  if (st.ok) { TRANSFER_UI.status = st; transferRenderLocal(); }
+  if (pr.ok) {
+    const list = pr.peers || [];
+    TRANSFER_UI.peers = list;
+    if (TRANSFER_UI.peerId && !list.some(p => p.id === TRANSFER_UI.peerId)) TRANSFER_UI.peerId = '';
+    if (!TRANSFER_UI.peerId) {
+      const on = list.find(p => p.online);
+      if (on) TRANSFER_UI.peerId = on.id;
+    }
+    transferRenderPeers();
+  }
+  if (jb.ok) { TRANSFER_UI.jobs = jb.jobs || []; transferRenderJobs(); }
+  if (rc.ok) { TRANSFER_UI.received = rc.items || []; TRANSFER_UI.inbox = rc.inbox || TRANSFER_UI.inbox; transferRenderReceived(); }
+}
+
+async function transferRenderPicker() {
+  const cwd = TRANSFER_UI.pickCwd || '/home/nova';
+  let data = await transferApi('/api/fs/list?path=' + encodeURIComponent(cwd));
+  if (!data || !data.entries) data = { path: '/home/nova', entries: [] };
+  TRANSFER_UI.pickCwd = data.path;
+  const crumbs = data.path.split('/').filter(Boolean);
+  let acc = '';
+  const crumbHtml = ['<span class="crumb" data-trpath="/">根</span>'].concat(crumbs.map(c => {
+    acc += '/' + c;
+    return `<span class="crumb" data-trpath="${escapeHtml(acc)}">${escapeHtml(c)}</span>`;
+  })).join('<span style="opacity:.35">/</span>');
+  const entries = (data.entries || []).map(e => {
+    const ico = e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file');
+    return `<div class="frow pick ${e.type}" data-trpick="${escapeHtml(e.path)}" data-trtype="${e.type}">
+      ${icon(ico)}<span class="fname">${escapeHtml(e.name)}</span>
+      <span class="fmeta">${e.type === 'dir' ? '文件夹' : human(e.size)}</span>
+    </div>`;
+  }).join('') || '<div class="frow"><span class="fname" style="opacity:.5">空目录</span></div>';
+  document.getElementById('panelBody').innerHTML = `
+    <div class="vault-wrap tr-wrap">
+      <div class="vault-prevhead">
+        <button class="vault-btn sm" id="trPickCancel">${icon('back')}返回</button>
+        <b class="vault-prevname">选择要发送的文件</b>
+      </div>
+      <div class="crumbs">${crumbHtml}</div>
+      <div class="vault-note2">${icon('info')}点击文件夹进入；点击文件选中并返回发送页。</div>
+      <div class="filelist">${entries}</div>
+    </div>`;
+  document.getElementById('trPickCancel').addEventListener('click', () => { TRANSFER_UI.view = 'main'; transferRender(); });
+  $$('.crumb', document.getElementById('panelBody')).forEach(c => c.addEventListener('click', () => { TRANSFER_UI.pickCwd = c.dataset.trpath; transferRenderPicker(); }));
+  $$('.frow[data-trpick]', document.getElementById('panelBody')).forEach(row => row.addEventListener('click', () => {
+    if (row.dataset.trtype === 'dir') { TRANSFER_UI.pickCwd = row.dataset.trpick; transferRenderPicker(); }
+    else { TRANSFER_UI.filePath = row.dataset.trpick; TRANSFER_UI.view = 'main'; transferRender(); }
+  }));
 }
