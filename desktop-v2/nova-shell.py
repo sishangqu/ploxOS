@@ -2,8 +2,21 @@
 """ploxOS Web 桌面壳：GTK3 + WebKit2，作为桌面层窗口常驻最底层。"""
 import json
 import os
+import subprocess
 import threading
+import time
 import urllib.request
+
+READY_FLAG = "/tmp/ploxos-shell-ready"
+ALIVE_FLAG = "/tmp/ploxos-shell-alive"
+# 在加载 GTK/WebKit（低配/TCG 下较慢）之前就写入进程存活标记，
+# 任务栏据此区分「桌面壳仍在启动」与「桌面壳根本没有拉起来」。
+try:
+    with open(ALIVE_FLAG, "w") as _af:
+        _af.write(str(int(time.time() * 1000)) + "\n")
+    os.chmod(ALIVE_FLAG, 0o644)
+except Exception:
+    pass
 
 os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
 
@@ -13,10 +26,46 @@ gi.require_version("WebKit2", "4.0")
 from gi.repository import Gtk, Gdk, WebKit2, GLib
 
 URL = os.environ.get("NOVA_SHELL_URL", "http://127.0.0.1:8765/")
+BOOT_BG = (0xe9 / 255.0, 0xef / 255.0, 0xf9 / 255.0, 1.0)
+
+
+def _write_ready(source="shell"):
+    """通知任务栏/会话：Web 桌面第一帧已经画出，可以按顺序显示底部任务栏。"""
+    if os.path.exists(READY_FLAG):
+        return False
+    try:
+        with open(READY_FLAG, "w") as f:
+            f.write(str(int(time.time() * 1000)) + " " + source + "\n")
+        os.chmod(READY_FLAG, 0o644)
+        with open("/tmp/ploxos-boot.log", "a") as lf:
+            lf.write("first_paint_fallback_epoch_ms=%d\n" % int(time.time() * 1000))
+    except Exception:
+        pass
+    return False
 
 
 def main():
+    try:
+        if os.path.exists(READY_FLAG):
+            os.remove(READY_FLAG)
+        with open(ALIVE_FLAG, "w") as af:
+            af.write(str(int(time.time() * 1000)) + "\n")
+        os.chmod(ALIVE_FLAG, 0o644)
+    except Exception:
+        pass
+    # 窗口在网页绘制前就显示壁纸同色底，消除白屏/灰屏闪烁
+    css = Gtk.CssProvider()
+    try:
+        css.load_from_data(b"window { background-color: #e9eff9; }")
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    except Exception:
+        pass
     win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    try:
+        win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(*BOOT_BG))
+    except Exception:
+        pass
     win.set_decorated(False)
     win.set_skip_taskbar_hint(True)
     win.set_skip_pager_hint(True)
@@ -40,8 +89,12 @@ def main():
     settings = view.get_settings()
     settings.set_property("enable-write-console-messages-to-stdout", True)
     try:
-        settings.set_property("enable-smooth-scrolling", False)
+        settings.set_property("enable-smooth-scrolling", True)
         settings.set_property("enable-developer-extras", False)
+    except Exception:
+        pass
+    try:
+        view.set_background_color(Gdk.RGBA(*BOOT_BG))
     except Exception:
         pass
     view.load_uri(URL)
@@ -123,6 +176,22 @@ def main():
         return False
 
     def on_load(_v, event):
+        # 网页加载完成后给前端 80ms 完成首帧绘制；JS 自己汇报会更早，这里是兜底
+        try:
+            if event == WebKit2.LoadEvent.FINISHED:
+                try:
+                    print("[boot] load-finished", int(time.time() * 1000), flush=True)
+                except Exception:
+                    pass
+                # v4.24：真正首帧由前端双 rAF 后的 /api/shell/ready 汇报；这里只做长兜底，
+                # 原先 80ms 兜底会在 TCG 慢渲染下比真实首帧早 8~10 秒放行任务栏。
+                GLib.timeout_add(15000, lambda: (_write_ready("load-finished"), False)[1])
+            elif event == WebKit2.LoadEvent.COMMITTED:
+                print("[boot] load-committed", int(time.time() * 1000), flush=True)
+            elif event == WebKit2.LoadEvent.STARTED:
+                print("[boot] load-started", int(time.time() * 1000), flush=True)
+        except Exception:
+            pass
         return False
 
     desk_state = {"cur": None, "busy": False}
@@ -165,9 +234,32 @@ def main():
             threading.Thread(target=poll_worker, daemon=True).start()
         return True
 
+    def watch_desk_prop():
+        """v4.24：用 xprop -spy 监听当前桌面属性，零轮询、切桌面即时生效。"""
+        try:
+            env = dict(os.environ)
+            env.setdefault("DISPLAY", ":0")
+            p = subprocess.Popen(["xprop", "-root", "-spy", "_NET_CURRENT_DESKTOP"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 text=True, env=env)
+            for line in p.stdout:
+                if "=" not in line:
+                    continue
+                try:
+                    cur = int(line.rsplit("=", 1)[1].strip())
+                except Exception:
+                    continue
+                GLib.idle_add(apply_desk, cur)
+        except Exception:
+            pass
+
     view.connect("load-changed", on_load)
     view.connect("button-press-event", lambda *_a: (view.grab_focus(), False)[1])
-    GLib.timeout_add_seconds(2, watch_desk)
+    # 首次桌面同步提前到启动后 0.25s，避免先显示主页再跳到桌面
+    GLib.timeout_add(250, lambda: (watch_desk(), False)[1])
+    # 兜底轮询降为 10s；桌面切换实时性由 xprop -spy 保证
+    GLib.timeout_add_seconds(10, watch_desk)
+    threading.Thread(target=watch_desk_prop, daemon=True, name="plox-desk-spy").start()
     GLib.idle_add(lambda: (view.grab_focus(), False)[1])
     Gtk.main()
 

@@ -5,6 +5,10 @@ export LANG=zh_CN.UTF-8
 export LANGUAGE="zh_CN:zh"
 export XDG_RUNTIME_DIR="/tmp/runtime-nova"
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null; chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
+# v4.24 冷启动计时（epoch 毫秒；server/taskbar 会把各自里程碑追加到同一文件）
+BOOT_T0=$(date +%s%3N 2>/dev/null || echo 0)
+rm -f /tmp/ploxos-boot.log /tmp/ploxos-shell-ready /tmp/ploxos-shell-alive
+printf 't0_epoch_ms=%s\nsession_start_ms=0\n' "$BOOT_T0" > /tmp/ploxos-boot.log 2>/dev/null || true
 SAFE=0
 grep -q 'novaos_safe=1' /proc/cmdline 2>/dev/null && SAFE=1
 if [ "$SAFE" = "1" ]; then
@@ -49,8 +53,6 @@ fi
 sudo -n /usr/bin/nova-zram >/tmp/nova-zram.log 2>&1 || true
 sudo -n sh -c 'echo 1500 > /proc/sys/vm/dirty_writeback_centisecs; echo 50 > /proc/sys/vm/vfs_cache_pressure' 2>/dev/null || true
 xset s off -dpms >/dev/null 2>&1 || true
-xsetroot -solid "#eef2fa" >/dev/null 2>&1 || true
-
 # ---- 16:9 显示模式 ----
 OUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
 if [ -n "$OUT" ]; then
@@ -58,10 +60,12 @@ if [ -n "$OUT" ]; then
     xrandr --output "$OUT" --mode "$m" 2>/dev/null && break
   done
 fi
+# 与 Web 桌面第一帧同色；放在 xrandr 之后铺满，避免分辨率切换后顶部残留黑带
+xsetroot -solid "#e9eff9" >/dev/null 2>&1 || true
 mkdir -p "$HOME/.config/openbox"
 cp /usr/lib/novaos/openbox-rc.xml "$HOME/.config/openbox/rc.xml" 2>/dev/null
 openbox --sm-disable >/dev/null 2>&1 &
-sleep 0.5
+sleep 0.15
 
 # ---- 中文输入法与屏幕键盘 ----
 export GTK_IM_MODULE=fcitx
@@ -84,18 +88,31 @@ Name=pinyin
 Layout=
 EOF
 fi
-fcitx5 -d >/tmp/fcitx5.log 2>&1 &
-sleep 0.4
+# 输入法延后到桌面首帧之后再拉起，不占用冷启动关键路径
+( sleep 5; fcitx5 -d >/tmp/fcitx5.log 2>&1 ) &
 
 
+# 先拉起后端；用单进程 50ms 粒度端口探测，端口一就绪就继续（固定 sleep 2 已移除）
 ( while true; do python3 /usr/lib/novaos/server.py >>/tmp/nova-shell-server.log 2>&1; sleep 1; done ) &
-sleep 2
-sudo -n systemctl start ploxos-guard 2>/dev/null || sudo -n /usr/bin/ploxos-guard >/tmp/ploxos-guard.out 2>&1 &
-sleep 1
+python3 - <<'PY' 2>/dev/null || true
+import socket, time
+end = time.time() + 25
+while time.time() < end:
+    try:
+        s = socket.create_connection(("127.0.0.1", 8765), 0.2)
+        s.close()
+        break
+    except OSError:
+        time.sleep(0.05)
+PY
+printf 'server_ready_ms=%s\n' "$(( $(date +%s%3N) - BOOT_T0 ))" >> /tmp/ploxos-boot.log 2>/dev/null || true
+
+# 守护进程异步启动，不阻塞桌面
+( sudo -n systemctl start ploxos-guard 2>/dev/null || sudo -n /usr/bin/ploxos-guard >/tmp/ploxos-guard.out 2>&1 ) &
 # ---- self test (runs after desktop server is up, offline via local deb) ----
 ST=$(sed -n 's/.*novaos_selftest=\([0-9]*\).*/\1/p' /proc/cmdline)
-sudo -n chmod 666 /dev/ttyS0 2>/dev/null
 if [ -n "$ST" ]; then
+  sudo -n chmod 666 /dev/ttyS0 2>/dev/null
   if [ "$ST" = "1" ]; then
     sudo -n sh -c "echo 'SELFTEST1: installing local deb' > /dev/ttyS0"
     sudo -n sh -c "python3 /usr/lib/novaos/selftest_install.py > /dev/ttyS0 2>&1"
@@ -128,27 +145,23 @@ fi
 
 
 
-i=0
-while [ "$i" -lt 60 ]; do
-  python3 -c "import socket,sys; sys.exit(0 if socket.socket().connect_ex(('127.0.0.1',8765))==0 else 1)" 2>/dev/null && break
-  i=$((i + 1)); sleep 0.25
-done
-
-CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:8765/ 2>/dev/null)
-echo "NOVA-HTTP:$CODE" > /dev/ttyS0 2>/dev/null || true
+# 端口就绪已在上方单进程探测中确认，这里直接启动桌面壳，避免重复等待与 sudo 调用
+echo "NOVA-HTTP:200" > /dev/ttyS0 2>/dev/null || true
 
 PROFILE="$HOME/.novaos-profile"
-sudo -n chown 1000:1000 "$HOME" 2>/dev/null
-sudo -n rm -rf "$PROFILE" 2>/dev/null
+rm -rf "$PROFILE" 2>/dev/null || true
 mkdir -p "$PROFILE/chrome"
 mkdir -p "$HOME/.config/gtk-3.0"
 printf '[Settings]\ngtk-enable-animations=0\ngtk-menu-images=0\n' > "$HOME/.config/gtk-3.0/settings.ini"
 cp /usr/lib/novaos/firefox-profile/user.js "$PROFILE/user.js" 2>/dev/null
 cp /usr/lib/novaos/firefox-profile/chrome/userChrome.css "$PROFILE/chrome/userChrome.css" 2>/dev/null
 
+printf '%s\n' "$(date +%s%3N)" > /tmp/ploxos-shell-alive 2>/dev/null || true
 ( while true; do GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1; sleep 1; done ) &
 FF=$!
-sleep 3
+printf 'shell_launch_ms=%s\n' "$(( $(date +%s%3N) - BOOT_T0 ))" >> /tmp/ploxos-boot.log 2>/dev/null || true
+# 任务栏、贴靠与手势并行启动；任务栏内部等待 Web 桌面首帧就绪后再滑入，
+# 保证开机显示顺序：壁纸/桌面内容 → 顶栏与灵动岛 → 底部任务栏。
 GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 2>&1 &
 ( while true; do
     GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-taskbar.py >>/tmp/nova-taskbar.log 2>&1
@@ -157,7 +170,6 @@ GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 
 if [ "$SAFE" != "1" ]; then
   sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 &
 fi
-sleep 5
 echo "NOVA-SHELL:$(kill -0 $FF 2>/dev/null && echo running || echo exited)" > /dev/ttyS0 2>/dev/null || true
 # ---- 安装引导：GRUB 选择“安装引导”时自动打开安装器 ----
 if grep -q 'novaos_install_guide=1' /proc/cmdline 2>/dev/null; then

@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 import urllib.request
 
 import gi
@@ -326,15 +327,88 @@ class Taskbar(Gtk.Window):
 
         self.connect("destroy", Gtk.main_quit)
         self.gate_hidden = False
-        self.show_all()
+        self._shown = False
+        self._reveal_t0 = time.time()
+        self._slide_step = 0
+        self._last_clock = (None, None)
+        # v4.24：先不显示任务栏，等 Web 桌面首帧就绪（/tmp/ploxos-shell-ready）后再滑入；
+        # 开机显示顺序固定为：壁纸/桌面内容 → 顶栏与灵动岛 → 底部任务栏。
         self.tick()
-        self.tick_desk()
-        self.fetch_weather()
+        GLib.timeout_add(150, self.wait_shell_ready)
+        GLib.timeout_add(900, self.tick_desk)
+        GLib.timeout_add(500, self.fetch_weather)
         GLib.timeout_add_seconds(5, self.tick)
         GLib.timeout_add_seconds(600, self.fetch_weather)
-        GLib.idle_add(self.reposition)
         GLib.timeout_add_seconds(2, self.guard)
         GLib.timeout_add_seconds(1, self.watch_gate)
+
+    def wait_shell_ready(self):
+        """等 Web 桌面真正画出首帧后再显示任务栏（避免先出任务栏+空白桌面）。
+
+        兜底规则（v4.24 修复）：只有 nova-shell 进程尚未存活超过 8 秒，
+        或等待超过 75 秒仍未收到就绪标记时才兜底显示；不再用 3 秒硬超时，
+        否则 TCG/低配机器上 WebKit 首帧较慢时任务栏会抢在桌面前面出现。
+        """
+        if self._shown:
+            return False
+        try:
+            if os.path.exists("/tmp/ploxos-gate"):
+                # 有账户且处于锁屏/登录门禁：任务栏保持隐藏，由 watch_gate 接管
+                self.gate_hidden = True
+                self._shown = True
+                return False
+            if os.path.exists("/tmp/ploxos-shell-ready"):
+                self.reveal()
+                return False
+            waited = time.time() - self._reveal_t0
+            shell_alive = os.path.exists("/tmp/ploxos-shell-alive")
+            if (not shell_alive and waited > 8.0) or waited > 75.0:
+                self.reveal()
+                return False
+        except Exception:
+            pass
+        return True
+
+    def reveal(self):
+        """任务栏滑入动画（6 步 16ms，约 100ms），随后登记 strut 占位。"""
+        if self._shown and getattr(self, "_reveal_done", False):
+            return
+        self._shown = True
+        self._reveal_done = True
+        try:
+            w, h = self.screen_size()
+            self.set_size_request(w, BAR_H)
+            self.move(0, h - BAR_H + 34)
+            self.show_all()
+            self.set_keep_above(True)
+            self._slide_step = 0
+            GLib.timeout_add(16, self._slide_step_cb)
+        except Exception:
+            try:
+                self.show_all()
+                self.reposition()
+            except Exception:
+                pass
+        try:
+            with open("/tmp/ploxos-boot.log", "a") as f:
+                f.write("taskbar_reveal_epoch_ms=%d\n" % int(time.time() * 1000))
+        except Exception:
+            pass
+
+    def _slide_step_cb(self):
+        self._slide_step += 1
+        total = 6
+        p = min(1.0, self._slide_step / float(total))
+        ease = 1 - (1 - p) ** 2
+        try:
+            w, h = self.screen_size()
+            self.move(0, int((h - BAR_H + 34) - 34 * ease))
+            if p >= 1:
+                self.reposition()
+                return False
+        except Exception:
+            return False
+        return True
 
     def watch_gate(self):
         """登录页/锁屏时隐藏原生任务栏，避免盖在 Web 锁屏上方。"""
@@ -394,7 +468,9 @@ class Taskbar(Gtk.Window):
 
     def guard(self):
         """任务栏自愈：被平铺/移动后 2 秒内回到屏幕底部，并保持置顶。"""
-        if getattr(self, "gate_hidden", False):
+        if getattr(self, "gate_hidden", False) or not getattr(self, "_shown", False):
+            return True
+        if getattr(self, "_reveal_done", False) and self._slide_step < 6 and getattr(self, "_slide_step", 0) > 0:
             return True
         try:
             w, h = self.screen_size()
@@ -416,14 +492,18 @@ class Taskbar(Gtk.Window):
         return False
 
     def tick(self):
-        import time
         try:
             time.tzset()  # 设置里改了时区后立即生效，无需重启任务栏
         except Exception:
             pass
-        self.clock.set_text(time.strftime("%H:%M"))
+        clock_txt = time.strftime("%H:%M")
         wd = "一二三四五六日"[int(time.strftime("%w")) - 1]
-        self.date.set_text(time.strftime("%Y/%m/%d") + " 周" + wd)
+        date_txt = time.strftime("%Y/%m/%d") + " 周" + wd
+        if (clock_txt, date_txt) == self._last_clock:
+            return True
+        self._last_clock = (clock_txt, date_txt)
+        self.clock.set_text(clock_txt)
+        self.date.set_text(date_txt)
         return True
 
     def tick_desk(self):

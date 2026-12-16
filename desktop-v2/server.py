@@ -1604,7 +1604,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.23", "pretty": "ploxOS v4.23 (Iris)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.24", "pretty": "ploxOS v4.24 (Zephyr)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -1791,8 +1791,19 @@ AUTH_OPEN_GET = {
 }
 AUTH_OPEN_ANY = {
     "/api/auth/status", "/api/auth/login", "/api/auth/unlock",
-    "/api/auth/logout", "/api/auth/caps",
+    "/api/auth/logout", "/api/auth/caps", "/api/shell/ready",
 }
+SHELL_READY_FLAG = "/tmp/ploxos-shell-ready"
+BOOT_LOG = "/tmp/ploxos-boot.log"
+
+
+def boot_mark(name):
+    """把启动里程碑（epoch 毫秒）追加到 /tmp/ploxos-boot.log，用于冷启动对比。"""
+    try:
+        with open(BOOT_LOG, "a") as f:
+            f.write("%s_epoch_ms=%d\n" % (name, int(time.time() * 1000)))
+    except Exception:
+        pass
 AUTH_FACE_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ploxos-face.py")
 AUTH_GATE_FLAG = "/tmp/ploxos-gate"
 OS_USER = pwd.getpwuid(os.getuid()).pw_name
@@ -1972,7 +1983,7 @@ def _auth_caps(force=False):
     fp_detail = "未安装 fprintd，无法使用指纹"
     if fp_available:
         try:
-            p = subprocess.run(["fprintd-list", OS_USER], capture_output=True, text=True, timeout=4)
+            p = subprocess.run(["fprintd-list", OS_USER], capture_output=True, text=True, timeout=2)
             out = ((p.stdout or "") + (p.stderr or "")).lower()
             if "no fingerprints" in out or "没有" in out:
                 fp_detail = "已安装 fprintd，但尚未录入指纹"
@@ -2005,10 +2016,27 @@ def _auth_caps(force=False):
     return caps
 
 
+def _auth_caps_placeholder():
+    """v4.24：首次启动不等 fprintd/摄像头探测，先返回占位；后台预热完成后自动补齐。"""
+    cameras = sorted(glob.glob("/dev/video*"))
+    fp_available = bool(shutil.which("fprintd-verify") and shutil.which("fprintd-list"))
+    cam_available = bool(cameras and shutil.which("fswebcam"))
+    return {
+        "fingerprint": {"available": fp_available, "enrolled": False,
+                        "detail": "正在后台检测指纹传感器…" if fp_available else "未安装 fprintd，无法使用指纹"},
+        "camera": {"available": cam_available, "face_ready": False,
+                   "device": cameras[0] if cameras else "",
+                   "detail": "正在后台检测摄像头…" if cam_available else "未检测到摄像头（/dev/video*）"},
+    }
+
+
 def _auth_status(cookie_header):
     db = _auth_load()
     users = db.get("users") or []
-    caps = _auth_caps()
+    if not users and _AUTH_CAPS_CACHE["v"] is None:
+        caps = _auth_caps_placeholder()
+    else:
+        caps = _auth_caps()
     if not users:
         _auth_gate_flag(False)
         guest = {"id": "guest", "name": "nova", "display": "Nova", "role": "admin",
@@ -3382,6 +3410,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(blocked[1], blocked[0])
         data = self._body()
 
+        # ---------- v4.24：Web 桌面首帧就绪通知（任务栏按顺序滑入） ----------
+        if path == "/api/shell/ready":
+            try:
+                with open(SHELL_READY_FLAG, "w") as f:
+                    f.write(str(int(time.time() * 1000)) + " js\n")
+                os.chmod(SHELL_READY_FLAG, 0o644)
+            except Exception:
+                pass
+            boot_mark("first_paint")
+            return self._json({"ok": True})
+
         if path.startswith("/api/transfer/"):
             return self._transfer_post(path, data)
         if path.startswith("/api/vault/"):
@@ -3751,7 +3790,7 @@ class Handler(BaseHTTPRequestHandler):
                 if body is None:
                     with open(full, "rb") as f:
                         raw = f.read()
-                    body = gzip.compress(raw, compresslevel=6)
+                    body = gzip.compress(raw, compresslevel=1)
                     with _GZIP_LOCK:
                         if len(_GZIP_CACHE) > 24:
                             _GZIP_CACHE.clear()
@@ -3846,7 +3885,15 @@ def ensure_desktop_dir():
         pass
 
 
-def desk_info():
+_DESK_CACHE = {"at": 0.0, "data": None}
+
+
+def desk_info(force=False):
+    """读取当前 Openbox 桌面；0.8s 短缓存避免 shell/taskbar/浏览器并发各跑一次 wmctrl。"""
+    now = time.time()
+    hit = _DESK_CACHE.get("data")
+    if not force and hit and now - _DESK_CACHE.get("at", 0.0) < 0.8:
+        return dict(hit)
     out = ""
     try:
         out = subprocess.run(["wmctrl", "-d"], capture_output=True, text=True, timeout=4,
@@ -3861,7 +3908,9 @@ def desk_info():
         total = max(total, int(parts[0]) + 1)
         if "*" in line:
             cur = int(parts[0])
-    return {"current": cur, "total": total, "names": DESK_NAMES}
+    data = {"current": cur, "total": total, "names": DESK_NAMES}
+    _DESK_CACHE.update(at=now, data=dict(data))
+    return data
 
 
 def desk_switch(to=None, delta=None):
@@ -3873,6 +3922,7 @@ def desk_switch(to=None, delta=None):
     try:
         subprocess.run(["wmctrl", "-s", str(to)], timeout=4,
                        env=dict(os.environ, DISPLAY=":0"), check=False)
+        _DESK_CACHE.update(at=time.time(), data={"current": to, "total": total, "names": DESK_NAMES})
         return {"ok": True, "current": to, "total": total}
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -4732,6 +4782,33 @@ class PloxHTTPServer(ThreadingHTTPServer):
     request_queue_size = 128
 
 
+def _prewarm():
+    """v4.24：服务起来后后台预热首屏会用到的缓存，避免首帧时才做压缩/探测。"""
+    try:
+        _auth_caps()
+    except Exception:
+        pass
+    try:
+        desktop_apps(APP_ROOT)
+    except Exception:
+        pass
+    for rel in ("app.js", "style.css", "index.html"):
+        try:
+            full = os.path.normpath(os.path.join(SHELL_DIR, rel))
+            st = os.stat(full)
+            key = (full, st.st_mtime_ns, st.st_size)
+            with _GZIP_LOCK:
+                hit = _GZIP_CACHE.get(key)
+            if hit is None:
+                with open(full, "rb") as f:
+                    raw = f.read()
+                body = gzip.compress(raw, compresslevel=1)
+                with _GZIP_LOCK:
+                    _GZIP_CACHE[key] = body
+        except Exception:
+            pass
+
+
 def main():
     ensure_desktop_dir()
     _auth_gate_flag(bool(_auth_users()))
@@ -4745,6 +4822,8 @@ def main():
     httpd = PloxHTTPServer(BIND, Handler)
     httpd.daemon_threads = True
     print(f"nova shell server on http://{BIND[0]}:{BIND[1]}", flush=True)
+    boot_mark("server_listen")
+    threading.Thread(target=_prewarm, daemon=True, name="plox-prewarm").start()
     httpd.serve_forever()
 
 
