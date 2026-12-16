@@ -83,8 +83,11 @@ function icon(name, cls = '') {
 }
 
 function hydrate(root = document) {
+  // v4.24：已水合的图标不再重复写入 innerHTML（首屏避免整页 SVG 二次重建）
   $$('i[data-icon]', root).forEach(el => {
+    if (el.dataset.hydrated === '1' && el.firstElementChild) return;
     el.innerHTML = icon(el.dataset.icon);
+    el.dataset.hydrated = '1';
   });
 }
 
@@ -138,19 +141,26 @@ function measureFps(ms = 1000) {
 /* ---------------- clock & stats ---------------- */
 function pad(n) { return String(n).padStart(2, '0'); }
 
-function tickClock() {
+let _lastClockKey = '';
+function tickClock(force) {
   const d = new Date();
   const h24 = (typeof SET_PREFS !== 'undefined') ? !!SET_PREFS.h24 : true;
   let hh = d.getHours();
   if (!h24) hh = hh % 12 || 12;
   const hhmm = `${pad(hh)}:${pad(d.getMinutes())}`;
-  $('#tbClock').textContent = hhmm;
-  $('#bigClock').textContent = hhmm;
   const wd = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getDay()];
-  $('#bigDate').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${wd}`;
+  const dateTxt = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${wd}`;
   const h = d.getHours();
   const g = h < 6 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
-  $('#greetText').textContent = `${g}，Nova`;
+  const greetTxt = `${g}，Nova`;
+  // v4.24：按分钟去重，只有真正变化才写 DOM，避免每秒触发 4 处重排/重绘
+  const key = hhmm + '|' + dateTxt + '|' + greetTxt + '|' + (force ? 'f' : '');
+  if (key === _lastClockKey) return;
+  _lastClockKey = key;
+  setText($('#tbClock'), hhmm);
+  setText($('#bigClock'), hhmm);
+  setText($('#bigDate'), dateTxt);
+  setText($('#greetText'), greetTxt);
 }
 
 function human(bytes) {
@@ -164,27 +174,52 @@ function setText(el, val) {
   if (el && el.textContent !== val) el.textContent = val;
 }
 
-async function refreshStats() {
+let _statPrev = { cpu: -1, mem: -1, disk: -1, net: '', host: '', ip: '', up: '', kernel: '' };
+let _statPaintAt = 0;
+async function refreshStats(force) {
   if (document.hidden) return;
   try {
     const s = await api('/api/stats');
-    setText($('#cpuVal'), `${s.cpu}%`);
-    $('#cpuBar').style.width = `${Math.min(100, s.cpu)}%`;
-    setText($('#memVal'), `${s.mem.pct}%`);
-    setText($('#memTxt'), `${human(s.mem.used)} / ${human(s.mem.total)}`);
-    $('#memBar').style.width = `${Math.min(100, s.mem.pct)}%`;
-    setText($('#diskPct'), `${s.disk.pct}%`);
-    $('#diskRing').style.setProperty('--p', s.disk.pct);
-    setText($('#diskTxt'), `${human(s.disk.used)} / ${human(s.disk.total)}`);
-    setText($('#pillUptime'), `已运行 ${s.uptime}`);
-    setText($('#pillKernel'), `kernel ${s.kernel}`);
-    let _net = (s.net || '').replace(/有線|Wired(\s+connection)?\s*\d*/i, '有线网络').replace(/無線|Wi-?Fi/i, '无线网络');
-    setText($('#tbNet em'), _net || '未连接');
-    setText($('#tbBatt'), '100%');
-    setText($('#netHost'), (s.host || '').length > 18 ? s.host.slice(0, 17) + '…' : (s.host || '—'));
-    if ($('#netHost').title !== (s.host || '')) $('#netHost').title = s.host || '';
-    setText($('#netIp'), s.ip || '—');
-    setText($('#wifiState'), s.net ? '已连接' : '未连接');
+    const now = Date.now();
+    const first = !_statPaintAt;
+    const full = !!force || first || (now - _statPaintAt) > 120000;
+    const setW = (el, pct) => { const v = `${Math.min(100, pct)}%`; if (el && el.style.width !== v) el.style.width = v; };
+    const cpu = Math.round(Number(s.cpu) || 0);
+    const mem = Math.round((s.mem && s.mem.pct) || 0);
+    const disk = Math.round((s.disk && s.disk.pct) || 0);
+    const net = (s.net || '').replace(/有線|Wired(\s+connection)?\s*\d*/i, '有线网络').replace(/無線|Wi-?Fi/i, '无线网络') || '未连接';
+    const host = s.host || '';
+    const ip = s.ip || '—';
+    const up = s.uptime || '';
+    const kernel = s.kernel || '';
+    let dirty = false;
+    // v4.24 丝滑度：软件渲染下每次改字都会重绘卡片；统计值按阈值/120s 批量刷新，
+    // 避免每 8 秒一次的整页重绘卡顿（TCG 实测一次全量刷新可占满 CPU 数秒）。
+    if (full || Math.abs(cpu - _statPrev.cpu) >= 8) {
+      setText($('#cpuVal'), `${cpu}%`); setW($('#cpuBar'), cpu); _statPrev.cpu = cpu; dirty = true;
+    }
+    if (full || Math.abs(mem - _statPrev.mem) >= 2) {
+      setText($('#memVal'), `${mem}%`); setText($('#memTxt'), `${human(s.mem.used)} / ${human(s.mem.total)}`);
+      setW($('#memBar'), mem); _statPrev.mem = mem; dirty = true;
+    }
+    if (full || Math.abs(disk - _statPrev.disk) >= 1) {
+      setText($('#diskPct'), `${disk}%`);
+      const ring = $('#diskRing');
+      if (ring && ring.dataset.p !== String(disk)) { ring.dataset.p = String(disk); ring.style.setProperty('--p', disk); }
+      setText($('#diskTxt'), `${human(s.disk.used)} / ${human(s.disk.total)}`);
+      _statPrev.disk = disk; dirty = true;
+    }
+    if (full || up !== _statPrev.up) { setText($('#pillUptime'), up ? `已运行 ${up}` : ''); _statPrev.up = up; dirty = true; }
+    if (full || kernel !== _statPrev.kernel) { setText($('#pillKernel'), kernel ? `kernel ${kernel}` : ''); _statPrev.kernel = kernel; dirty = true; }
+    if (net !== _statPrev.net) { setText($('#tbNet em'), net); _statPrev.net = net; dirty = true; }
+    if (full || host !== _statPrev.host) {
+      setText($('#netHost'), host.length > 18 ? host.slice(0, 17) + '…' : (host || '—'));
+      if ($('#netHost').title !== host) $('#netHost').title = host;
+      _statPrev.host = host; dirty = true;
+    }
+    if (full || ip !== _statPrev.ip) { setText($('#netIp'), ip); _statPrev.ip = ip; dirty = true; }
+    if (full || dirty) { setText($('#tbBatt'), '100%'); setText($('#wifiState'), s.net ? '已连接' : '未连接'); }
+    if (dirty) _statPaintAt = now;
   } catch (e) { /* server momentarily unavailable */ }
 }
 
@@ -1897,7 +1932,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.23 · Iris</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.24 · Zephyr</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1910,7 +1945,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.23'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.24'}</span>`, noArrow: true });
   },
 };
 
@@ -2739,7 +2774,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.23 · Iris</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.24 · Zephyr</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -2964,9 +2999,15 @@ document.addEventListener('click', e => {
   if (el && !el.dataset.open) { e.preventDefault(); launchExternal(decodeURIComponent(el.dataset.exec || '')); }
 });
 
-/* ---------------- boot ---------------- */
-loadExternal().then(() => { renderHome(); hydrate(); });
+/* ---------------- boot (v4.24 首帧优先 + 分帧启动) ---------------- */
+// 先画出画面（壁纸 → 桌面内容 → 顶栏/灵动岛），把网络/统计/天气等非关键任务推迟到首帧之后，
+// 减少冷启动阻塞；全部应用在空闲帧里补齐。
+const _bootIdle = (fn, delay = 0) => setTimeout(() => {
+  if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 600 });
+  else fn();
+}, delay);
 renderHome();
+tickClock();
 /* 深链：?app=files 直接打开应用（便于自动化测试与从浏览器书签启动） */
 try {
   const _app = new URLSearchParams(location.search).get('app');
@@ -2980,24 +3021,39 @@ try {
   }, 500);
 } catch (e) {}
 hydrate();
-tickClock();
 setInterval(tickClock, 1000);
-refreshStats();
-setInterval(refreshStats, 8000);
+_bootIdle(() => loadExternal().then(() => { if (EXTERNAL.length) { renderHome(); hydrate(); } }), 1600);
+_bootIdle(() => refreshStats(true), 1700);
+setInterval(() => refreshStats(false), 15000);
+// 首帧真正交给屏幕后通知原生任务栏按顺序滑入（顺序：桌面 → 灵动岛/顶栏 → 任务栏）
+(function signalFirstPaint() {
+  const done = () => {
+    fetch('/api/shell/ready', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+  };
+  const paint = () => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // 等壁纸 → 内容 → 顶栏/灵动岛的分层入场基本完成，再让任务栏滑入
+      setTimeout(done, 420);
+      setTimeout(() => document.documentElement.removeAttribute('data-boot'), 1000);
+    }));
+  };
+  if (document.readyState === 'complete') requestAnimationFrame(paint);
+  else window.addEventListener('load', () => requestAnimationFrame(paint), { once: true });
+})();
 $('#tileWifi').addEventListener('click', e => {
   e.currentTarget.classList.toggle('on');
   toast('无线开关为界面演示，连接请使用设置中的网络');
 });
 
 
-/* ---------------- 面板指令轮询 ---------------- */
+/* ---------------- 面板指令轮询（v4.24：1.5s → 2s，降低空闲唤醒） ---------------- */
 setInterval(async () => {
   if (document.hidden) return;
   try {
     const r = await api('/api/panel');
     if (r && r.panel) openApp(r.panel);
   } catch (e) { /* offline */ }
-}, 1500);
+}, 2000);
 
 /* ---------------- 小组件：布局 / 天气 / 日历 / 便签 ---------------- */
 const CARDS = [
@@ -3119,9 +3175,9 @@ function initNote() {
 
 applyCardLayout();
 $('#btnCards') && $('#btnCards').addEventListener('click', openCardManager);
-loadWeather();
 renderCalendar();
 initNote();
+_bootIdle(() => loadWeather(), 420);
 setInterval(loadWeather, 15 * 60 * 1000);
 setInterval(renderCalendar, 60 * 60 * 1000);
 
@@ -3368,7 +3424,7 @@ async function pollDesk() {
     }
   });
 
-  setInterval(() => { if (!document.hidden) pollDesk(); }, 6000);
+  setInterval(() => { if (!document.hidden) pollDesk(); }, 15000);
   pollDesk();
 })();
 
@@ -3501,6 +3557,9 @@ function authAvatar(u, cls = '') {
 }
 
 function authTick() {
+  const gate = document.getElementById('authGate');
+  // 登录/锁屏页隐藏时无需每秒重写文字，避免无意义重绘
+  if (!gate || gate.hidden) return;
   const t = document.getElementById('authTime');
   if (!t) return;
   const d = new Date();
