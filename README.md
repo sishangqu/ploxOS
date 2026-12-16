@@ -7,7 +7,10 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.23 · Iris**
+- 桌面版本：**v4.24 · Zephyr**
+- 冷启动加速（v4.24）：GRUB/ISOLINUX 等待 5s → 1s；精简 ModemManager、smartmontools、cron 等 7 个非必要服务；`nova-session` 去掉 7 秒固定 sleep 与关键路径冗余探测，端口探测后立即显示 Web 桌面，任务栏/贴靠/手势并行启动，输入法延后 5 秒加载；服务端预热认证探测与首屏 gzip 缓存；前端首帧优先渲染。
+- 开机桌面显示顺序（v4.24）：先用壁纸同色底铺屏，桌面内容先出、顶栏与灵动岛淡入，底部任务栏等前端双 rAF 真实首帧信号（`/api/shell/ready`）后滑入，15 秒 `load-finished` 长兜底，不再先显示任务栏与空白桌面；`xsetroot` 移到 `xrandr` 后消除启动黑带。
+- 流畅度（v4.24）：性能统计按阈值/120 秒节流（消除每 8 秒整页重绘尖峰）、去大半径阴影、时钟按分钟去重、隐藏登录页停止秒级重绘、`xprop -spy` 实时切换桌面、开启平滑滚动、默认精简动画取消卡片悬停位移并增加 `contain` 与合成层；同环境实测空闲 WebKit CPU 由 36%~55% 降至 0%~6%。
 - 架构：x86_64
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
@@ -64,7 +67,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.23 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.24 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -72,13 +75,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.23-amd64.iso -boot d
+  -cdrom ploxOS-v4.24-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.23-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.24-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
