@@ -1,4 +1,26 @@
 /* ploxOS v2 shell — behavior */
+/* v4.26：同一份 app.js 同时服务主桌面和多窗口嵌入视图（?embed=<app>） */
+const _QUERY = new URLSearchParams(location.search);
+const IS_EMBED = !!_QUERY.get('embed');
+const EMBED_APP = _QUERY.get('embed') || '';
+const EMBED_ARG = _QUERY.get('arg') || '';
+if (IS_EMBED) {
+  document.body.classList.add('embed');
+  document.documentElement.dataset.embed = '1';
+  const _th = _QUERY.get('theme');
+  if (_th === 'dark' || _th === 'light') document.documentElement.dataset.theme = _th;
+  const _mo = _QUERY.get('motion');
+  if (_mo === 'full' || _mo === 'lite' || _mo === 'off') document.documentElement.dataset.motion = _mo;
+}
+function embedPost(msg) {
+  if (!IS_EMBED) return;
+  try { parent.postMessage(Object.assign({ plox: 1, app: EMBED_APP }, msg || {}), '*'); } catch (e) {}
+}
+function embedRedirect(id, arg) {
+  if (!IS_EMBED || EMBED_APP === id) return false;
+  embedPost({ type: 'open-app', id, arg: arg || '' });
+  return true;
+}
 
 const ICONS = {
   wifi: '<path d="M2.5 8.6a14.5 14.5 0 0 1 19 0"/><path d="M5.4 12a10.4 10.4 0 0 1 13.2 0"/><path d="M8.4 15.3a6.2 6.2 0 0 1 7.2 0"/><circle cx="12" cy="18.4" r="1.1" fill="currentColor" stroke="none"/>',
@@ -122,6 +144,7 @@ function setMotion(level) {
   document.documentElement.dataset.motion = level;
   try { localStorage.setItem(MOTION_KEY, level); } catch (e) {}
   $$('[data-motion-set]').forEach(b => b.classList.toggle('on', b.dataset.motionSet === level));
+  if (IS_EMBED) embedPost({ type: 'motion', motion: level });
 }
 
 /* 帧率探针：设置页打开时用 rAF 实测当前界面帧率，作为性能改进的可验证指标 */
@@ -397,6 +420,7 @@ async function mktPollJob(after) {
 }
 
 async function openMarket(cat, q) {
+  if (embedRedirect('market')) return;
   MKT.cat = cat || MKT.cat || '全部';
   MKT.q = q === undefined ? (MKT.q || '') : q;
   openPanel('应用市场', `<button class="pbtn" id="mktIndex" title="更新软件索引">${icon('restart')}</button>`);
@@ -665,6 +689,7 @@ function closePanel() {
 
 /* 右上角 ❌ = 真正关闭应用（不是“返回”）：停掉视频、结束该面板的所有占用 */
 function closeApp() {
+  if (IS_EMBED) { embedPost({ type: 'close-win' }); return; }
   const v = document.getElementById('mediaEl');
   if (v && !v.paused) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
   if (window.__panelJobs) window.__panelJobs = null;
@@ -688,34 +713,51 @@ function openPanel(title, tools = '') {
   hydrate($('#panelTools'));
   const x = document.getElementById('panelClose');
   if (x) x.addEventListener('click', closeApp);
+  if (IS_EMBED) embedPost({ type: 'panel', title: title || '', open: true });
   updateIsland();
 }
 
-function openApp(id) {
+function openApp(id, opts) {
+  // 嵌入窗口里点击其他应用：交给主桌面窗口管理器新开窗口
+  if (IS_EMBED && id && id !== EMBED_APP && !opts) {
+    embedPost({ type: 'open-app', id });
+    return;
+  }
+  if (IS_EMBED && id && id !== EMBED_APP && opts && opts.arg) {
+    embedPost({ type: 'open-app', id, arg: opts.arg });
+    return;
+  }
+  return openAppLocal(id, opts);
+}
+
+function openAppLocal(id, opts) {
   const app = APPS.find(a => a.id === id);
   if (!app) return;
-  rememberApp(id);
+  if (!IS_EMBED) rememberApp(id);
   if (app.exec) {
-    launchExternal(app.exec);
+    launchExternal(app.exec, id);
     return;
   }
   $('#panelBody').innerHTML = '';
   if (id === 'apps') return renderAppCenter();
   if (id === 'market') return openMarket();
   if (id === 'assistant') return openAssistant();
-  if (id === 'files') return openFiles(state.cwd);
+  if (id === 'files') return openFiles((opts && opts.arg) || state.cwd);
   if (id === 'vault') return openVault();
-  if (id === 'transfer') return openTransfer();
+  if (id === 'transfer') return openTransfer((opts && opts.arg) || '');
   if (id === 'terminal') return openTerminal();
   if (id === 'settings') return openSettings();
   if (id === 'devices') return openDevices();
-  if (id === 'music') return openMediaPlayer('music');
-  if (id === 'video') return openMediaPlayer('video');
+  if (id === 'music') return openMediaPlayer('music', (opts && opts.arg) || '');
+  if (id === 'video') return openMediaPlayer('video', (opts && opts.arg) || '');
   if (id === 'install') return openInstall();
   if (id === 'about') return openAbout();
   if (id === 'calc') return openCalc();
-  if (id === 'editor') return openEditor();
-  if (id === 'image') return openImageViewer();
+  if (id === 'editor') {
+    if (opts && opts.arg) return openFileInEditor(opts.arg).catch(() => openEditor());
+    return openEditor();
+  }
+  if (id === 'image') return openImageViewer((opts && opts.arg) || '');
   if (id === 'browser') {
     openPanel('浏览器', '');
     $('#panelBody').innerHTML = `<div class="set-group"><div class="set-row"><span class="k">Firefox 正在启动…</span></div></div>`;
@@ -819,6 +861,13 @@ function startAiLoadWatch() {
       token.timer = setTimeout(() => {
         if (aiLoadWatch === token) stopAiLoadWatch();
       }, 250);
+    } else if (aiBusy) {
+      // 对话请求已发出但后端可能尚未置位 loading：保持加载状态并继续轮询，避免灵动岛进度条提前消失
+      AI_LOAD.active = true;
+      AI_LOAD.progress = Math.max(8, AI_LOAD.progress || 8);
+      AI_LOAD.stage = (st && st.error) || AI_LOAD.stage || '启动本地模型';
+      updateIsland();
+      token.timer = setTimeout(tick, 650);
     } else {
       AI_LOAD.stage = (st && st.error) || '模型未就绪';
       AI_LOAD.progress = 0;
@@ -955,6 +1004,7 @@ async function openAssistant() {
 
 /* ---------------- 系统保护 / 卡死恢复 ---------------- */
 async function openGuard() {
+  if (embedRedirect('guard')) return;
   openPanel('系统保护', '');
   const g = await api('/api/guard/status').catch(() => ({ available: false }));
   const ok = g.desktop_ok !== false;
@@ -1054,6 +1104,7 @@ function defaultAppFor(path) {
   return loadDefaults()[fileKind(path)] || 'system';
 }
 function openDefaultApps() {
+  if (embedRedirect('defaults')) return;
   const cur = loadDefaults();
   openPanel('默认应用', '');
   const options = ['image','video','music','editor','pdf','writer','sheetapp','system'];
@@ -1077,6 +1128,7 @@ function openDefaultApps() {
 
 /* ---------------- files ---------------- */
 async function openFiles(path) {
+  if (embedRedirect('files', path)) return;
   openPanel('文件', `<button class="pbtn" id="btnMkdir" title="新建文件夹">${icon('plus')}</button>
                      <button class="pbtn" id="btnTransfer" title="文件互传">${icon('transfer')}</button>
                      <button class="pbtn" id="btnVault" title="保密箱">${icon('lock')}</button>
@@ -1140,6 +1192,7 @@ async function openWithSystem(path) {
 }
 
 async function openPath(path) {
+  if (IS_EMBED) { embedPost({ type: 'open-path', path }); return; }
   const kind = fileKind(path);
   const app = defaultAppFor(path) || DEFAULT_APPS[kind] || 'system';
   if (app === 'image') return openImageViewer(path);
@@ -1932,7 +1985,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.24 · Zephyr</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.26 · Aurora</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1945,7 +1998,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.24'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.26'}</span>`, noArrow: true });
   },
 };
 
@@ -2016,6 +2069,7 @@ async function loadNetPage(scan) {
 }
 
 async function openNetworkSettings() {
+  if (embedRedirect('net')) return;
   openPanel('网络连接', '');
   $('#panelBody').innerHTML = `
     <div class="net-page">
@@ -2084,6 +2138,7 @@ function _diskBadge(t) {
 function _fmtId(path) { return 'fmt-' + path.replace(/[^A-Za-z0-9]/g, ''); }
 
 async function openDisks() {
+  if (embedRedirect('devices')) return;
   openPanel('磁盘管理', `<button class="pbtn" id="devRefresh" title="刷新">${icon('restart')}</button>`);
   $('#panelBody').innerHTML = `
     <div class="store-note">查看分区表、挂载、格式化、检查文件系统、改卷标、擦除签名与 SMART。危险操作需要输入设备名确认；系统盘会被锁定。</div>
@@ -2449,6 +2504,7 @@ function setVideoFullscreen(on) {
   const btn = document.getElementById('videoFsBtn');
   if (btn) btn.textContent = on ? '退出全屏' : '全屏';
   if (on) video.play().catch(() => {});
+  if (IS_EMBED) embedPost({ type: 'video-fs', on: !!on });
 }
 
 function toggleVideoFullscreen() {
@@ -2526,6 +2582,29 @@ async function openMediaPlayer(kind, initialPath = '') {
 /* ---------------- 灵动岛 ---------------- */
 function updateIsland() {
   const el = document.getElementById('dynamicIsland');
+  if (IS_EMBED) {
+    const a = MUSIC.audio;
+    const pEl = document.getElementById('panel');
+    embedPost({
+      type: 'embed-state',
+      ai: {
+        ready: !!aiModelReady,
+        loading: !!(AI_LOAD.active && !aiModelReady),
+        progress: Number(AI_LOAD.progress) || 0,
+        stage: AI_LOAD.stage || '',
+        using: !!(aiUsing || aiBusy),
+        open: !!(pEl && pEl.classList.contains('open')),
+      },
+      music: MUSIC.current ? {
+        name: MUSIC.current.name,
+        path: MUSIC.current.path,
+        playing: !!(a && !a.paused),
+        progress: (a && isFinite(a.duration) && a.duration > 0) ? (a.currentTime / a.duration) : 0,
+      } : null,
+      panelOpen: !!(pEl && pEl.classList.contains('open')),
+    });
+    return;
+  }
   if (!el) return;
   const panelOpen = $('#panel') && $('#panel').classList.contains('open');
   const audio = MUSIC.audio;
@@ -2774,7 +2853,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.24 · Zephyr</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.26 · Aurora</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -2806,9 +2885,10 @@ function openCalc() {
 function toggleTheme() {
   state.theme = state.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = state.theme;
-  $('#themeState').textContent = state.theme === 'dark' ? '开启' : '关闭';
-  $('#tileTheme').classList.toggle('on', state.theme === 'dark');
+  const ts = $('#themeState'); if (ts) ts.textContent = state.theme === 'dark' ? '开启' : '关闭';
+  const tt = $('#tileTheme'); if (tt) tt.classList.toggle('on', state.theme === 'dark');
   const sw = $('#swTheme'); if (sw) sw.classList.toggle('on', state.theme === 'dark');
+  if (IS_EMBED) embedPost({ type: 'theme', theme: state.theme });
 }
 
 async function power(action) {
@@ -2976,6 +3056,15 @@ if (_mute) _mute.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', e => {
+  if (IS_EMBED) {
+    if (e.key === 'Escape' && $('#panel') && $('#panel').classList.contains('video-fs')) {
+      e.preventDefault(); setVideoFullscreen(false);
+    }
+    if ((e.key === 'f' || e.key === 'F') && document.getElementById('mediaEl')) {
+      e.preventDefault(); toggleVideoFullscreen();
+    }
+    return;
+  }
   if (e.ctrlKey && ['1', '2', '3', '4'].includes(e.key)) {
     e.preventDefault();
     const map = { 1: 'home', 2: 'apps', 3: 'files', 4: 'terminal' };
@@ -3006,6 +3095,7 @@ const _bootIdle = (fn, delay = 0) => setTimeout(() => {
   if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 600 });
   else fn();
 }, delay);
+if (!IS_EMBED) {
 renderHome();
 tickClock();
 /* 深链：?app=files 直接打开应用（便于自动化测试与从浏览器书签启动） */
@@ -3054,6 +3144,7 @@ setInterval(async () => {
     if (r && r.panel) openApp(r.panel);
   } catch (e) { /* offline */ }
 }, 2000);
+}
 
 /* ---------------- 小组件：布局 / 天气 / 日历 / 便签 ---------------- */
 const CARDS = [
@@ -3173,17 +3264,20 @@ function initNote() {
   });
 }
 
-applyCardLayout();
-$('#btnCards') && $('#btnCards').addEventListener('click', openCardManager);
-renderCalendar();
-initNote();
-_bootIdle(() => loadWeather(), 420);
-setInterval(loadWeather, 15 * 60 * 1000);
-setInterval(renderCalendar, 60 * 60 * 1000);
+if (!IS_EMBED) {
+  applyCardLayout();
+  $('#btnCards') && $('#btnCards').addEventListener('click', openCardManager);
+  renderCalendar();
+  initNote();
+  _bootIdle(() => loadWeather(), 420);
+  setInterval(loadWeather, 15 * 60 * 1000);
+  setInterval(renderCalendar, 60 * 60 * 1000);
+}
 
 
 /* ---------------- 窗口整理 ---------------- */
 document.addEventListener('click', async e => {
+  if (IS_EMBED) return;
   const btn = e.target.closest('[data-act="tile"]');
   if (!btn) return;
   const r = await api('/api/windows/tile', { method: 'POST' }).catch(() => ({ ok: false }));
@@ -3363,6 +3457,7 @@ async function pollDesk() {
 }
 
 (function initDesk() {
+  if (IS_EMBED) return;
   const deskEl = $('#desk');
   try {
     const d0 = Number(new URLSearchParams(location.search).get('d') || 0) || 0;
@@ -4106,9 +4201,15 @@ document.addEventListener('pointerdown', e => {
   authWake();
 }, true);
 
-authTick();
-setInterval(authTick, 1000);
-authInit();
+if (!IS_EMBED) {
+  authTick();
+  setInterval(authTick, 1000);
+  authInit();
+} else {
+  const _ag = document.getElementById('authGate');
+  if (_ag) _ag.style.display = 'none';
+  document.documentElement.removeAttribute('data-boot');
+}
 
 /* ---------------- 保密箱：文件加密与隔离（v4.21） ---------------- */
 const VAULT_LOCK_OPTS = [
@@ -4150,6 +4251,7 @@ function vaultTime(ts) {
 }
 
 async function openVault() {
+  if (embedRedirect('vault')) return;
   VAULT_UI.view = 'main';
   VAULT_UI.preview = null;
   VAULT_UI.pickSel = new Set();
@@ -4575,6 +4677,7 @@ async function trCopy(text) {
 }
 
 async function openTransfer(prefillPath) {
+  if (embedRedirect('transfer', prefillPath)) return;
   TRANSFER_UI.view = 'main';
   TRANSFER_UI.pickCwd = '/home/nova';
   if (prefillPath) TRANSFER_UI.filePath = prefillPath;
@@ -4885,4 +4988,57 @@ async function transferRenderPicker() {
     if (row.dataset.trtype === 'dir') { TRANSFER_UI.pickCwd = row.dataset.trpick; transferRenderPicker(); }
     else { TRANSFER_UI.filePath = row.dataset.trpick; TRANSFER_UI.view = 'main'; transferRender(); }
   }));
+}
+
+/* ---------------- v4.26：嵌入窗口（?embed=<app>）启动与消息桥 ---------------- */
+if (IS_EMBED) {
+  document.addEventListener('pointerdown', () => embedPost({ type: 'focus' }), true);
+  window.addEventListener('focus', () => embedPost({ type: 'focus' }));
+  document.addEventListener('keydown', e => {
+    if (e.altKey && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      embedPost({ type: 'win-key', key: e.key });
+    }
+  }, true);
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (!d || !d.ploxCmd) return;
+    if (d.ploxCmd === 'appearance') {
+      if (d.theme === 'dark' || d.theme === 'light') { document.documentElement.dataset.theme = d.theme; state.theme = d.theme; }
+      if (d.motion === 'full' || d.motion === 'lite' || d.motion === 'off') { document.documentElement.dataset.motion = d.motion; state.motion = d.motion; }
+      return;
+    }
+    if (d.ploxCmd !== 'music' || EMBED_APP !== 'music') return;
+    if (d.cmd === 'toggle') toggleMusic();
+    else if (d.cmd === 'prev') musicNext(-1);
+    else if (d.cmd === 'next') musicNext(1);
+  });
+  setTimeout(bootEmbedApp, 0);
+}
+
+function bootEmbedApp() {
+  const app = EMBED_APP;
+  const arg = EMBED_ARG;
+  embedPost({ type: 'ready' });
+  try {
+    if (app === 'guard') { openGuard().catch(() => {}); return; }
+    if (app === 'defaults') { openDefaultApps(); return; }
+    if (app === 'net') { openNetworkSettings(); return; }
+    if (app === 'image') { openImageViewer(arg || ''); return; }
+    if (app === 'video') { openMediaPlayer('video', arg || ''); return; }
+    if (app === 'music') { openMediaPlayer('music', arg || ''); return; }
+    if (app === 'editor') {
+      if (arg) openFileInEditor(arg).catch(() => openEditor());
+      else openEditor();
+      return;
+    }
+    if (app === 'files') { openFiles(arg || state.cwd); return; }
+    if (app === 'transfer') { openTransfer(arg || ''); return; }
+    if (app === 'compat') { openCompat(); return; }
+    openAppLocal(app, arg ? { arg } : undefined);
+  } catch (e) {
+    openPanel('应用', '');
+    const body = $('#panelBody');
+    if (body) body.innerHTML = '<div class="media-empty">应用启动失败：' + escapeHtml(String(e && e.message || e)) + '</div>';
+  }
 }

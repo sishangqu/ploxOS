@@ -1511,3 +1511,125 @@ html[data-motion="lite"] .card{transition:box-shadow var(--dur) var(--ease)}
 .card{border-color:rgba(255,255,255,.85);background:rgba(255,255,255,.66)}
 html[data-theme="dark"] .card{border-color:rgba(255,255,255,.12);background:rgba(26,34,56,.62)}
 .card:hover{box-shadow:none !important}
+
+
+/* ================= v4.26 Aurora：多窗口分屏（左右/上下/四分）与自动铺屏 ================= */
+body:not(.embed) #panel{display:none !important}
+body.has-visible-wins #home,body.has-visible-wins #desk{opacity:0;visibility:hidden;pointer-events:none}
+
+/* 窗口工作区 */
+.wm{
+  position:fixed;top:48px;left:14px;right:14px;bottom:14px;z-index:50;
+  pointer-events:none;transition:right .22s var(--ease-out);
+}
+.win{
+  position:absolute;display:flex;flex-direction:column;min-width:220px;min-height:150px;
+  border-radius:22px;overflow:hidden;background:var(--panel);
+  border:1px solid var(--stroke);box-shadow:0 16px 44px rgba(15,28,58,.20);
+  pointer-events:auto;
+  transition:left .22s var(--ease-out),top .22s var(--ease-out),
+             width .22s var(--ease-out),height .22s var(--ease-out),
+             opacity .18s ease,box-shadow .18s ease;
+}
+.win.focused{box-shadow:0 22px 56px rgba(15,28,58,.30),0 0 0 2px rgba(59,107,255,.38)}
+html[data-theme="dark"] .win{box-shadow:0 18px 48px rgba(0,0,0,.52)}
+html[data-theme="dark"] .win.focused{box-shadow:0 22px 58px rgba(0,0,0,.6),0 0 0 2px rgba(120,152,255,.48)}
+.win iframe{flex:1;width:100%;height:100%;border:0;display:block;background:var(--panel)}
+.win.min{left:-9999px !important;top:-9999px !important;width:320px !important;height:200px !important;
+  opacity:0;pointer-events:none;z-index:0 !important}
+.win-ctl{
+  position:absolute;top:8px;right:9px;z-index:9;display:flex;align-items:center;gap:2px;
+  padding:3px;border-radius:12px;background:rgba(246,249,255,.96);
+  border:1px solid rgba(210,221,240,.9);box-shadow:0 4px 12px rgba(23,43,77,.10);
+}
+html[data-theme="dark"] .win-ctl{background:rgba(17,25,43,.95);border-color:rgba(255,255,255,.12)}
+.wbtn{
+  width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:var(--ink2);
+  display:grid;place-items:center;cursor:pointer;padding:0;font:inherit;transition:background .14s,color .14s;
+}
+.wbtn:hover{background:rgba(59,107,255,.12);color:var(--ink)}
+.wbtn.on{background:rgba(59,107,255,.16);color:var(--accent)}
+.wbtn.wclose:hover{background:#ffe1dc;color:#b3261e}
+.wbtn svg{width:14px;height:14px;display:block}
+.win.video-fs{border-radius:0;border:0}
+.win.video-fs .win-ctl{display:none}
+body.video-fs-active .topbar{opacity:0;pointer-events:none}
+body.video-fs-active .wm{top:0;left:0;right:0;bottom:0;transition:none !important}
+
+/* 顶栏窗口计数 */
+.tb-winbtn{position:relative}
+.tb-badge{
+  position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
+  background:linear-gradient(150deg,#6c8cff,#7c5cff);color:#fff;font-size:10px;font-weight:700;
+  display:grid;place-items:center;line-height:1;box-shadow:0 2px 6px rgba(59,107,255,.35);
+}
+.tb-badge.zero{display:none}
+
+/* 窗口管理菜单 */
+.win-menu-mask{position:fixed;inset:0;z-index:87;display:none}
+.win-menu-mask.open{display:block}
+.win-menu{
+  position:fixed;top:44px;right:18px;width:min(330px,calc(100vw - 28px));max-height:min(540px,72vh);
+  z-index:88;display:flex;flex-direction:column;gap:8px;padding:12px;
+  background:var(--panel);border:1px solid var(--stroke);border-radius:20px;
+  box-shadow:0 20px 54px rgba(15,28,58,.24);
+  opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none;visibility:hidden;
+  transition:opacity .16s ease,transform .18s var(--ease-out),visibility 0s linear .18s;
+}
+.win-menu.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .16s ease,transform .18s var(--ease-out),visibility 0s}
+.wm-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px}
+.wm-head b{font-size:13.5px}
+.wm-head span{font-size:11px;color:var(--ink3)}
+.wm-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wm-actions button{
+  border:1px solid var(--stroke);background:var(--card2);color:var(--ink2);border-radius:11px;
+  padding:8px 4px;font:inherit;font-size:11.5px;cursor:pointer;transition:.16s;
+}
+.wm-actions button:hover{background:var(--card);color:var(--ink)}
+.wm-actions button.pri{background:linear-gradient(150deg,#6c8cff,#6c4cff);color:#fff;border-color:transparent}
+.wm-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:300px}
+.wm-item{
+  display:flex;align-items:center;gap:9px;padding:8px;border-radius:13px;
+  background:var(--card2);border:1px solid transparent;cursor:pointer;
+}
+.wm-item:hover{background:var(--card);border-color:var(--stroke)}
+.wm-item.sel{border-color:rgba(59,107,255,.35)}
+.wm-ico{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:none}
+.wm-ico i,.wm-ico svg{width:16px;height:16px}
+.wm-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.wm-meta b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wm-meta span{font-size:10.5px;color:var(--ink3)}
+.wm-ib{width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:var(--ink2);
+  display:grid;place-items:center;cursor:pointer;padding:0;font:inherit;font-size:14px}
+.wm-ib:hover{background:rgba(59,107,255,.12);color:var(--ink)}
+.wm-ib.x:hover{background:#ffe1dc;color:#b3261e}
+.wm-empty{padding:16px 8px;text-align:center;color:var(--ink2);font-size:12px;line-height:1.7}
+.wm-hint{font-size:10.5px;color:var(--ink3);line-height:1.6;padding:0 3px 2px}
+
+/* 嵌入窗口（iframe）模式 */
+body.embed{overflow:hidden;background:var(--panel)}
+body.embed #wall,body.embed .topbar,body.embed .panic-float,body.embed #dynamicIsland,
+body.embed #home,body.embed #desk,body.embed .dctx,body.embed #wm,
+body.embed #winMenu,body.embed #winMenuMask,body.embed #control,body.embed #authGate,body.embed #screenOff{display:none !important}
+body.embed #panel{
+  position:absolute;inset:0 !important;left:0;right:0;top:0;bottom:0;
+  width:100% !important;height:100% !important;transform:none !important;
+  opacity:1 !important;pointer-events:auto !important;border:0 !important;border-radius:0 !important;
+  box-shadow:none !important;z-index:2;background:var(--panel);display:flex;
+  transition:none !important;
+}
+body.embed #panel .panel-head{padding:13px 252px 10px 18px;gap:10px;flex-wrap:wrap;min-height:52px}
+body.embed #panel #btnBack,body.embed #panel #panelClose{display:none !important}
+body.embed #panel .pbtn{width:30px;height:30px;border-radius:10px}
+body.embed #panel .panel-tools{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+body.embed #panel .panel-body{padding:4px 16px 16px}
+body.embed .toast{bottom:22px}
+body.embed .ai-app{height:100%;min-height:0}
+@media (max-width:760px){
+  body.embed #panel .panel-head{padding:44px 12px 8px 12px;gap:8px}
+  body.embed #panel .panel-tools{gap:5px;min-width:0}
+  body.embed #panel .panel-body{padding:4px 10px 12px}
+}
+@media (max-width:560px){
+  body.embed #panel .panel-head{padding:44px 10px 8px 10px;gap:6px}
+}
