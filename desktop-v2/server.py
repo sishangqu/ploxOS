@@ -1604,7 +1604,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.24", "pretty": "ploxOS v4.24 (Zephyr)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.26", "pretty": "ploxOS v4.26 (Aurora)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -4792,7 +4792,7 @@ def _prewarm():
         desktop_apps(APP_ROOT)
     except Exception:
         pass
-    for rel in ("app.js", "style.css", "index.html"):
+    for rel in ("app.js", "wm.js", "style.css", "index.html"):
         try:
             full = os.path.normpath(os.path.join(SHELL_DIR, rel))
             st = os.stat(full)
