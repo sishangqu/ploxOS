@@ -1,5 +1,5 @@
 == qemu stderr/out ==
-qemu-system-x86_64: terminating on signal 15 from pid 215 (bash)
+qemu-system-x86_64: terminating on signal 15 from pid 214 (bash)
 == qemu serial ==
 == apt tail ==
 Setting up python3-docutils (0.17.1+dfsg-2) ...

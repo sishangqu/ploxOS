@@ -1,0 +1,35 @@
+== ploxOS Codespace QEMU + official GitHub tooling self-test ==
+Sun Dec 20 12:20:52 UTC 2026
+Linux codespaces-c8d071 6.8.0-1073-azure #82~22.04.1-Ubuntu SMP Tue Oct 27 22:13:07 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpus=2
+               total        used        free      shared  buff/cache   available
+Mem:           7.8Gi       742Mi       135Mi        57Mi       6.9Gi       6.7Gi
+Swap:             0B          0B          0B
+overlay          32G   20G   11G  65% /
+--- Official GitHub CLI and Git HTTP/2 settings ---
+Selecting previously unselected package gh.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 21920 files and directories currently installed.)
+Preparing to unpack .../archives/gh_2.108.0_amd64.deb ...
+Unpacking gh (2.108.0) ...
+Setting up gh (2.108.0) ...
+Processing triggers for man-db (2.10.2-1) ...
+git=git version 2.51.1 gh=gh version 2.108.0 (2026-12-16)
+git protocol=2 http=HTTP/2
+--- GitHub connectivity (official HTTPS) ---
+github.com HTTP 200, 0.054180s
+api.github.com auth HTTP 200, 0.334198s
+github.com
+  ✓ Logged in to github.com account sishangqu (GH_TOKEN)
+  - Active account: true
+  - Git operations protocol: https
+  - Token: ghu_************************************
+--- Installing QEMU and noVNC from Ubuntu official repos ---
+qemu: QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
+KVM: unavailable (TCG)
+qemu_pid=5851 alive=yes
+LISTEN 0      1          127.0.0.1:5901       0.0.0.0:*          
+monitor: QEMU 6.2.0 monitor - type 'help' for more information
+(qemu) s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[D[D[Dscreendump[K[D[D[D[D[D[D[D[D[D[Dscreendump [K[D[D[D[D[D[D[D[D[D[D[Dscreendump /[K[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /t[K[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tm[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/q[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qe[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qem[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-m[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-mo[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-mon[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-moni[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monit[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monito[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monitor[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monitor.[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monitor.p[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tmp/qemu-monitor.pp[K[
+monitor screendump saved
+noVNC HTTP 200
+vnc capture saved
