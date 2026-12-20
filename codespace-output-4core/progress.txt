@@ -15,3 +15,10 @@ QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
 vncdo=/home/vscode/.local/bin/vncdo pillow=12.3.0
 KVM: unavailable (TCG multi-thread)
 [14:03:51] STAGE waiting_iso :: deps ready; waiting for ISO download
+iso_download_seconds=861
+ISO_DOWNLOAD_OK
+-rw-rw-rw- 1 vscode vscode 3.0G Dec 20 14:16 /workspaces/ploxOS/ploxOS-v4.34-amd64.iso
+[14:16:22] STAGE iso_ready :: ISO downloaded in 861s
+[14:16:22] STAGE qemu_start :: 4 vCPU, 10240 MB RAM, TCG multi-thread, 1920x1080
+qemu_pid=7364 start_ms=1797776182232
+[14:16:22] STAGE probe_running :: waiting for guest API, boot, AI API, browser UI

@@ -1,6 +1,6 @@
 {
-  "stage": "waiting_iso",
-  "detail": "deps ready; waiting for ISO download",
-  "updated_utc": "2026-12-20T14:03:51Z",
-  "epoch": 1797775431.800311
+  "stage": "probe_running",
+  "detail": "waiting for guest API, boot, AI API, browser UI",
+  "updated_utc": "2026-12-20T14:16:22Z",
+  "epoch": 1797776182.5739756
 }
