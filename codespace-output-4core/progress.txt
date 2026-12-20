@@ -15,3 +15,6 @@ diff --git a/codespace-output-4core/iso-progress.txt b/codespace-output-4core/is
 new file mode 100644
 index 0000000..a015504
 QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
+vncdo=/home/vscode/.local/bin/vncdo pillow=12.3.0
+KVM: unavailable (TCG multi-thread)
+[13:45:31] STAGE waiting_iso :: deps ready; waiting for parallel ISO download
