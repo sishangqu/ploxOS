@@ -8,3 +8,6 @@ Swap:             0B          0B          0B
 overlay          32G   20G   11G  65% /
 [14:02:01] STAGE iso_download_start :: HTTP POST download 3GB ISO from temp.sh
 [14:02:01] STAGE deps_install :: installing qemu-system-x86 + vncdotool
+diff --git a/codespace-output-4core/iso-progress.txt b/codespace-output-4core/iso-progress.txt
+new file mode 100644
+index 0000000..4c5bc77
