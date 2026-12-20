@@ -1,20 +1,10 @@
-[13:43:46] STAGE script_start :: ploxOS v4.34 4-core Codespace benchmark run6 (parallel ISO)
-Sun Dec 20 13:43:46 UTC 2026
-Linux codespaces-423882 6.8.0-1073-azure #82~22.04.1-Ubuntu SMP Tue Oct 27 22:13:07 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[14:02:01] STAGE script_start :: ploxOS v4.34 4-core Codespace benchmark run7 (temp.sh mirror)
+Sun Dec 20 14:02:01 UTC 2026
+Linux codespaces-410e4f 6.8.0-1073-azure #82~22.04.1-Ubuntu SMP Tue Oct 27 22:13:07 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 host_cpus=4
                total        used        free      shared  buff/cache   available
-Mem:            15Gi       916Mi       1.1Gi        57Mi        13Gi        14Gi
+Mem:            15Gi       921Mi       1.1Gi        58Mi        13Gi        14Gi
 Swap:             0B          0B          0B
 overlay          32G   20G   11G  65% /
-[13:43:46] STAGE iso_download_start :: parallel Range downloader 24 workers x 16MB
-[13:43:46] STAGE deps_install :: installing qemu-system-x86 + vncdotool
-diff --git a/codespace-output-4core/host.txt b/codespace-output-4core/host.txt
-new file mode 100644
-index 0000000..186af35
-diff --git a/codespace-output-4core/iso-progress.txt b/codespace-output-4core/iso-progress.txt
-new file mode 100644
-index 0000000..a015504
-QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
-vncdo=/home/vscode/.local/bin/vncdo pillow=12.3.0
-KVM: unavailable (TCG multi-thread)
-[13:45:31] STAGE waiting_iso :: deps ready; waiting for parallel ISO download
+[14:02:01] STAGE iso_download_start :: HTTP POST download 3GB ISO from temp.sh
+[14:02:01] STAGE deps_install :: installing qemu-system-x86 + vncdotool
