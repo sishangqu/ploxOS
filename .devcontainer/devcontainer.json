@@ -1,0 +1,6 @@
+{
+  "name": "ploxOS Codespace QEMU Display Test",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-22.04",
+  "remoteUser": "vscode",
+  "postCreateCommand": "bash .devcontainer/run.sh || true"
+}
