@@ -8,3 +8,6 @@ Swap:             0B          0B          0B
 overlay          32G   20G   11G  65% /
 [13:43:46] STAGE iso_download_start :: parallel Range downloader 24 workers x 16MB
 [13:43:46] STAGE deps_install :: installing qemu-system-x86 + vncdotool
+diff --git a/codespace-output-4core/host.txt b/codespace-output-4core/host.txt
+new file mode 100644
+index 0000000..186af35
