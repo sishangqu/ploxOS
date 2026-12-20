@@ -11,3 +11,6 @@ overlay          32G   20G   11G  65% /
 diff --git a/codespace-output-4core/host.txt b/codespace-output-4core/host.txt
 new file mode 100644
 index 0000000..186af35
+diff --git a/codespace-output-4core/iso-progress.txt b/codespace-output-4core/iso-progress.txt
+new file mode 100644
+index 0000000..a015504
