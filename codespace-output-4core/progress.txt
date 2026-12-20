@@ -22,3 +22,6 @@ ISO_DOWNLOAD_OK
 [14:16:22] STAGE qemu_start :: 4 vCPU, 10240 MB RAM, TCG multi-thread, 1920x1080
 qemu_pid=7364 start_ms=1797776182232
 [14:16:22] STAGE probe_running :: waiting for guest API, boot, AI API, browser UI
+diff --git a/codespace-output-4core/ISO_DONE b/codespace-output-4core/ISO_DONE
+new file mode 100644
+index 0000000..e69de29
