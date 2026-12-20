@@ -1,6 +1,6 @@
 {
-  "stage": "deps_install",
-  "detail": "installing qemu-system-x86 + vncdotool",
-  "updated_utc": "2026-12-20T14:02:01Z",
-  "epoch": 1797775321.1806593
+  "stage": "waiting_iso",
+  "detail": "deps ready; waiting for ISO download",
+  "updated_utc": "2026-12-20T14:03:51Z",
+  "epoch": 1797775431.800311
 }
