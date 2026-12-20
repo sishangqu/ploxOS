@@ -11,3 +11,4 @@ overlay          32G   20G   11G  65% /
 diff --git a/codespace-output-4core/iso-progress.txt b/codespace-output-4core/iso-progress.txt
 new file mode 100644
 index 0000000..4c5bc77
+QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)
