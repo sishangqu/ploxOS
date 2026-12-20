@@ -1,1 +1,1 @@
-13:46:50 bytes=674234368 total=3215820800 speed=3.50MB/s chunks=26/192 errors=0
+13:47:06 bytes=702545920 total=3215820800 speed=3.35MB/s chunks=27/192 errors=0
