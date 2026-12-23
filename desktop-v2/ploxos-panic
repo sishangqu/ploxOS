@@ -14,10 +14,11 @@ pkill -TERM -f 'llama-server.*qwen' 2>/dev/null || true
 pkill -TERM -f '/ai/runtime/.*/llama-server' 2>/dev/null || true
 
 # 2) Close normal third-party apps; hung ones get SIGKILL where needed.
-for app in firefox firefox-esr abiword gnumeric libreoffice soffice evince \
+for app in netsurf-gtk3 firefox firefox-esr abiword gnumeric libreoffice soffice evince \
            mpv vlc totem eog gimp thunderbird claws-mail onboard; do
   pkill -TERM -x "$app" 2>/dev/null || true
 done
+pkill -TERM -f '/usr/lib/novaos/plox_browser.py' 2>/dev/null || true
 
 # 3) Soft restart: only the web shell + backend (supervised by nova-session).
 #    The native GTK taskbar window is deliberately left running, and X/Openbox

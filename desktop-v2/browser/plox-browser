@@ -1,0 +1,17 @@
+#!/bin/sh
+# ploxOS Browser 启动器（v4.38 Vega）：现代圆角浏览器 + 本地 AI 网页总结。
+# 传入 URL 或本地文件路径可直接打开；未传参数时打开内置起始页。
+export GDK_BACKEND="${GDK_BACKEND:-x11}"
+export WEBKIT_DISABLE_COMPOSITING_MODE="${WEBKIT_DISABLE_COMPOSITING_MODE:-1}"
+export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+UI=/usr/lib/novaos/plox_browser.py
+if [ ! -f "$UI" ]; then
+    # 兜底：如果新前端缺失，退回 NetSurf 轻量内核
+    BIN=/usr/bin/netsurf-gtk3
+    if [ -n "$1" ]; then exec "$BIN" "$1"; fi
+    exec "$BIN" "file:///usr/share/ploxos/browser/home.html"
+fi
+if [ -n "$1" ]; then
+    exec /usr/bin/python3 "$UI" "$@"
+fi
+exec /usr/bin/python3 "$UI" "file:///usr/share/ploxos/browser/home.html"

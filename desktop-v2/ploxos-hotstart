@@ -1,0 +1,25 @@
+#!/bin/sh
+# ploxOS v4.43 Vega: warm restart of desktop UI/backend while keeping kernel, X and app windows.
+export DISPLAY="${DISPLAY:-:0}"
+export XDG_RUNTIME_DIR="/tmp/runtime-nova"
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LOG=/tmp/ploxos-hotstart.log
+echo "[$(date '+%F %T')] hotstart begin" >>"$LOG"
+touch /tmp/ploxos-hotstart 2>/dev/null || true
+echo "HOTSTART: warm desktop restart" > /dev/ttyS0 2>/dev/null || true
+rm -f /tmp/ploxos-shell-ready /tmp/ploxos-shell-alive 2>/dev/null || true
+
+# show warm-start splash immediately (same Vega theme, "正在热启动 ploxOS")
+( GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-boot-splash.py >/tmp/nova-boot-splash.log 2>&1 ) &
+
+sleep 0.8
+# stop backend first so its supervisor loop gets a head start
+pkill -TERM -f '^python3 /usr/lib/novaos/server.py' 2>/dev/null || true
+sleep 0.9
+# stop shell and taskbar; their supervisor loops in nova-session respawn both
+pkill -TERM -f '^python3 /usr/lib/novaos/nova-shell.py' 2>/dev/null || true
+pkill -TERM -f '^python3 /usr/lib/novaos/nova-taskbar.py' 2>/dev/null || true
+# keep Openbox and existing application windows; desktop shell/taskbar will return underneath/above them.
+( sleep 5; rm -f /tmp/ploxos-hotstart 2>/dev/null || true ) &
+echo "[$(date '+%F %T')] hotstart dispatched" >>"$LOG"
+exit 0

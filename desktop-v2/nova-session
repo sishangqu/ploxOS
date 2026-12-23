@@ -56,16 +56,67 @@ xset s off -dpms >/dev/null 2>&1 || true
 # ---- 16:9 显示模式 ----
 OUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
 if [ -n "$OUT" ]; then
-  for m in 1280x720 1600x900 1920x1080 1366x768; do
+  for m in 1920x1080 1600x900 1366x768 1280x720; do
     xrandr --output "$OUT" --mode "$m" 2>/dev/null && break
   done
 fi
+# v4.38：X11 启动动画覆盖层。独立后台进程，与 Openbox / 后端 / 桌面壳并行加载，
+# 不阻塞启动；/tmp/ploxos-shell-ready 出现后自动淡出。
+BOOT_SPLASH_PID=""
+case " $(cat /proc/cmdline 2>/dev/null) " in
+  *" nosplash "*|*" novaos_safe=1 "*)
+    export PLOXOS_NO_BOOT_SPLASH=1
+    ;;
+  *)
+    ( python3 /usr/lib/novaos/nova-boot-splash.py >/tmp/nova-boot-splash.log 2>&1 ) &
+    BOOT_SPLASH_PID=$!
+    ;;
+esac
 # 与 Web 桌面第一帧同色；放在 xrandr 之后铺满，避免分辨率切换后顶部残留黑带
 xsetroot -solid "#e9eff9" >/dev/null 2>&1 || true
+# 后端与窗口管理器并行启动，缩短首次可用时间（后端先监听，桌面壳随后直接请求）
+( while true; do python3 /usr/lib/novaos/server.py >>/tmp/nova-shell-server.log 2>&1; sleep 1; done ) &
 mkdir -p "$HOME/.config/openbox"
 cp /usr/lib/novaos/openbox-rc.xml "$HOME/.config/openbox/rc.xml" 2>/dev/null
 openbox --sm-disable >/dev/null 2>&1 &
-sleep 0.15
+sleep 0.25
+# ---- v4.32：开机进入用户选择的默认桌面（主页 / 文件桌面） ----
+DEF_DESK=$(python3 -c 'import json,os; p=os.path.join(os.environ.get("HOME","/home/nova"),".config","ploxos","desktop.json"); print(1 if int(json.load(open(p)).get("default_desktop",0) or 0)==1 else 0)' 2>/dev/null || echo 0)
+wmctrl -s "${DEF_DESK:-0}" 2>/dev/null || true
+
+# ---- v4.28：可选 Wayland 会话（实验性，默认仍为 X11 + Openbox） ----
+export PLOXOS_GDK_BACKEND="${PLOXOS_GDK_BACKEND:-x11}"
+# v4.35：虚拟机/无 GPU 环境使用软件 WebKit 渲染，避免 DMABUF 黑屏与 GL 初始化拖慢冷启动。
+export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+if [ ! -e /dev/dri/renderD128 ]; then
+  export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+fi
+WL_CONF="$HOME/.config/ploxos/session.json"
+WL_ENABLE=0
+if grep -q 'novaos_wayland=1' /proc/cmdline 2>/dev/null; then WL_ENABLE=1; fi
+if [ -f "$WL_CONF" ] && grep -q '"protocol"[[:space:]]*:[[:space:]]*"wayland"' "$WL_CONF" 2>/dev/null; then WL_ENABLE=1; fi
+if [ "$WL_ENABLE" = "1" ]; then
+  if command -v weston >/dev/null 2>&1; then
+    ( weston --backend=x11 --xwayland --socket=ploxos-wayland --width=1920 --height=1080 >/tmp/ploxos-weston.log 2>&1 & ) 
+    sleep 0.8
+    if [ -S "$XDG_RUNTIME_DIR/ploxos-wayland" ]; then
+      export WAYLAND_DISPLAY=ploxos-wayland
+      export XDG_SESSION_TYPE=wayland
+      export PLOXOS_GDK_BACKEND="wayland,x11"
+      echo "PLOXOS: experimental Wayland session via weston (Xwayland for legacy apps)" > /dev/ttyS0 2>/dev/null || true
+    fi
+  elif command -v labwc >/dev/null 2>&1; then
+    ( WLR_BACKENDS=x11 WLR_LIBINPUT_NO_DEVICES=1 labwc >/tmp/ploxos-labwc.log 2>&1 & ) || true
+    sleep 0.6
+    if [ -n "$WAYLAND_DISPLAY" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+      export XDG_SESSION_TYPE=wayland
+      export PLOXOS_GDK_BACKEND="wayland,x11"
+      echo "PLOXOS: experimental Wayland session via labwc (Xwayland)" > /dev/ttyS0 2>/dev/null || true
+    fi
+  else
+    echo "PLOXOS: Wayland compositor not installed; falling back to X11" > /dev/ttyS0 2>/dev/null || true
+  fi
+fi
 
 # ---- 中文输入法与屏幕键盘 ----
 export GTK_IM_MODULE=fcitx
@@ -92,8 +143,7 @@ fi
 ( sleep 5; fcitx5 -d >/tmp/fcitx5.log 2>&1 ) &
 
 
-# 先拉起后端；用单进程 50ms 粒度端口探测，端口一就绪就继续（固定 sleep 2 已移除）
-( while true; do python3 /usr/lib/novaos/server.py >>/tmp/nova-shell-server.log 2>&1; sleep 1; done ) &
+# 后端已在 Openbox 启动前并行拉起；这里用单进程 50ms 粒度端口探测，端口一就绪就继续（固定 sleep 2 已移除）
 python3 - <<'PY' 2>/dev/null || true
 import socket, time
 end = time.time() + 25
@@ -157,18 +207,19 @@ cp /usr/lib/novaos/firefox-profile/user.js "$PROFILE/user.js" 2>/dev/null
 cp /usr/lib/novaos/firefox-profile/chrome/userChrome.css "$PROFILE/chrome/userChrome.css" 2>/dev/null
 
 printf '%s\n' "$(date +%s%3N)" > /tmp/ploxos-shell-alive 2>/dev/null || true
-( while true; do GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1; sleep 1; done ) &
+( while true; do GDK_SCALE=1 GDK_DPI_SCALE=1 GDK_BACKEND="${PLOXOS_GDK_BACKEND:-x11}" WEBKIT_DISABLE_COMPOSITING_MODE=1 python3 /usr/lib/novaos/nova-shell.py >/tmp/nova-shell.log 2>&1; sleep 1; done ) &
 FF=$!
 printf 'shell_launch_ms=%s\n' "$(( $(date +%s%3N) - BOOT_T0 ))" >> /tmp/ploxos-boot.log 2>/dev/null || true
 # 任务栏、贴靠与手势并行启动；任务栏内部等待 Web 桌面首帧就绪后再滑入，
 # 保证开机显示顺序：壁纸/桌面内容 → 顶栏与灵动岛 → 底部任务栏。
 GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-snap.py daemon >/tmp/nova-snap.log 2>&1 &
 ( while true; do
-    GDK_BACKEND=x11 python3 /usr/lib/novaos/nova-taskbar.py >>/tmp/nova-taskbar.log 2>&1
+    GDK_BACKEND="${PLOXOS_GDK_BACKEND:-x11}" python3 /usr/lib/novaos/nova-taskbar.py >>/tmp/nova-taskbar.log 2>&1
     sleep 1
   done ) &
 if [ "$SAFE" != "1" ]; then
-  sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 &
+  # 手势守护非首屏关键路径，延后 3 秒启动，避免和 WebKit 抢双核 CPU。
+  ( sleep 3; sudo -n python3 /usr/lib/novaos/nova-gesture.py >/tmp/nova-gesture.log 2>&1 ) &
 fi
 echo "NOVA-SHELL:$(kill -0 $FF 2>/dev/null && echo running || echo exited)" > /dev/ttyS0 2>/dev/null || true
 # ---- 安装引导：GRUB 选择“安装引导”时自动打开安装器 ----

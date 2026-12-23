@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新标签页</title>
+<style>
+html, body { margin: 0; padding: 0; background: #f4f3fb; color: #2b2746; font-family: "Noto Sans CJK SC", "DejaVu Sans", sans-serif; }
+body { background: linear-gradient(160deg, #f4f3fb 0%, #ede9fc 55%, #f7f5ff 100%); min-height: 100vh; }
+.page { max-width: 860px; margin: 0 auto; padding: 46px 28px 30px 28px; }
+.hero { background: #ffffff; border: 1px solid #e4e0f4; border-radius: 26px; padding: 30px 34px 28px 34px; }
+.badge { display: inline-block; background: #ece8ff; color: #5b4bd6; font-size: 12px; font-weight: bold; padding: 4px 11px; border-radius: 999px; margin-bottom: 12px; }
+h1 { margin: 0 0 8px 0; font-size: 32px; line-height: 1.25; color: #28224a; letter-spacing: 0.3px; }
+.sub { margin: 0 0 22px 0; font-size: 14px; color: #7a7495; line-height: 1.7; }
+form { margin: 0; }
+input.q { box-sizing: border-box; width: 640px; max-width: 68%; padding: 12px 16px; font-size: 15px; border: 1.5px solid #d9d3f2; border-radius: 16px; background: #fbfaff; color: #24213d; outline: none; vertical-align: middle; }
+input.q:focus { border-color: #8575f0; background: #ffffff; }
+button.go { padding: 12px 24px; font-size: 14px; border: none; border-radius: 16px; background: #6c5ce7; color: #ffffff; font-weight: bold; vertical-align: middle; margin-left: 8px; cursor: pointer; }
+button.go:hover { background: #5b4bd8; }
+.features { display: flex; gap: 12px; margin-top: 16px; }
+.feat { flex: 1; background: #ffffff; border: 1px solid #e6e2f5; border-radius: 20px; padding: 16px 18px; }
+.feat .dot { width: 34px; height: 34px; line-height: 34px; text-align: center; border-radius: 12px; background: #f0ecff; color: #6250dd; font-size: 17px; font-weight: bold; margin-bottom: 10px; }
+.feat b { display: block; font-size: 14px; color: #312b50; margin-bottom: 4px; }
+.feat span { display: block; font-size: 12px; color: #827c9b; line-height: 1.65; }
+.section { margin-top: 16px; background: #ffffff; border: 1px solid #e4e0f4; border-radius: 22px; padding: 20px 24px 18px 24px; }
+h2 { margin: 0 0 14px 0; font-size: 14px; color: #5b4bd6; font-weight: bold; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; }
+.links a { box-sizing: border-box; width: 188px; padding: 12px 14px; background: #f7f5ff; border: 1px solid #e0dbf7; border-radius: 16px; color: #3b3590; text-decoration: none; }
+.links a:hover { background: #eeeaff; border-color: #cfc6f4; }
+.links b { display: block; font-size: 14px; margin-bottom: 3px; color: #332d5a; }
+.links span { color: #857fa0; font-size: 11px; }
+.tip { margin-top: 16px; padding: 12px 16px; background: #f1eeff; border-radius: 14px; font-size: 12px; color: #625c83; line-height: 1.75; }
+.foot { margin-top: 14px; text-align: center; font-size: 11px; color: #9a95b0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="hero">
+    <span class="badge">ploxOS Browser · Vega · v4.43</span>
+    <h1>上网，也可以很聪明。</h1>
+    <p class="sub">圆角现代界面 · 多标签 / 书签 / 历史 / 查找 / 缩放 / 下载 · 内置本地 AI，可对当前网页生成摘要、要点清单或详细总结。</p>
+    <form action="https://cn.bing.com/search" method="get">
+      <input class="q" type="text" name="q" placeholder="输入关键词，按回车搜索；或在地址栏直接输入网址">
+      <button class="go" type="submit">搜索</button>
+    </form>
+  </div>
+
+  <div class="features">
+    <div class="feat">
+      <div class="dot">✦</div>
+      <b>AI 网页总结</b>
+      <span>打开任意网页，点右上角「AI 总结」，可选简明摘要、要点清单、详细总结，还能针对网页提问。</span>
+    </div>
+    <div class="feat">
+      <div class="dot">◎</div>
+      <b>基础功能齐全</b>
+      <span>多标签页、地址栏智能搜索、书签、历史记录、页内查找、缩放、下载与打印，快捷键顺手。</span>
+    </div>
+    <div class="feat">
+      <div class="dot">◇</div>
+      <b>本地与轻量</b>
+      <span>AI 模型在本机离线运行，书签与历史仅保存在本机；菜单里仍可切换 NetSurf 轻量内核。</span>
+    </div>
+  </div>
+
+  <div class="section links">
+    <h2>常用入口</h2>
+    <div class="links">
+      <a href="https://example.com"><b>Example</b><span>测试 HTTPS 连接与网页总结</span></a>
+      <a href="https://www.debian.org"><b>Debian</b><span>系统底层发行版</span></a>
+      <a href="https://zh.wikipedia.org"><b>维基百科</b><span>自由百科全书</span></a>
+      <a href="https://github.com"><b>GitHub</b><span>开源代码托管</span></a>
+    </div>
+  </div>
+
+  <div class="tip">小提示：在地址栏输入文字会自动搜索，输入 example.com 会补全为 HTTPS；按 <b>Ctrl+T</b> 新建标签、<b>Ctrl+F</b> 页内查找、<b>Ctrl+L</b> 聚焦地址栏、<b>Ctrl+加号/减号</b> 缩放页面。</div>
+  <div class="foot">ploxOS v4.43 (Vega) · WebKitGTK 4.0 + 本地 Qwen2.5-0.5B · 轻量模式 NetSurf 3.10</div>
+</div>
+</body>
+</html>

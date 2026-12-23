@@ -1,5 +1,5 @@
 #!/bin/bash
-# ploxOS v4.15 安装器：把当前 Live 系统安装到目标磁盘
+# ploxOS v4.43 安装器：把当前 Live 系统安装到目标磁盘（含休眠 swapfile）
 # 布局：ESP 512MB + 根分区 + 数据分区（数据分区承载 /home 与 /opt）
 # 用法：sudo novaos-install /dev/vda
 #       sudo novaos-install --auto --no-poweroff /dev/vda
@@ -177,7 +177,7 @@ phase 70 "系统文件复制完成"
 phase 74 "写入 fstab 与系统配置"
 say "→ 生成 fstab 与系统配置"
 cat > "$MNT/etc/fstab" <<EOF
-# ploxOS v4.15 - installed system
+# ploxOS v4.43 - installed system
 UUID=$ROOT_UUID / ext4 defaults,noatime,errors=remount-ro 0 1
 UUID=$ESP_UUID /boot/efi vfat umask=0077 0 1
 EOF
@@ -187,6 +187,56 @@ UUID=$DATA_UUID /data ext4 defaults,noatime 0 2
 /data/home /home none bind 0 0
 /data/opt /opt none bind 0 0
 EOF
+fi
+
+# ---------- 休眠交换文件（真休眠：写入磁盘 swapfile + resume 偏移） ----------
+SWAP_OFFSET=""
+SWAP_RESUME=""
+SWAP_MB=0
+MEM_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null || echo 4194304)
+MEM_MB=$(( ${MEM_KB:-4194304} / 1024 ))
+AVAIL_MB=$(df -Pm "$MNT" 2>/dev/null | awk 'NR==2{print $4}')
+if [ -n "$AVAIL_MB" ]; then
+  SWAP_MB=$(( MEM_MB * 105 / 100 ))
+  [ "$SWAP_MB" -lt 2048 ] && SWAP_MB=2048
+  [ "$SWAP_MB" -gt 24576 ] && SWAP_MB=24576
+  MAX_SWAP=$(( AVAIL_MB - 1536 ))
+  [ "$SWAP_MB" -gt "$MAX_SWAP" ] && SWAP_MB=$MAX_SWAP
+fi
+if [ "$SWAP_MB" -ge 1024 ]; then
+  say "→ 创建休眠交换文件 /swapfile（${SWAP_MB} MB）"
+  rm -f "$MNT/swapfile"
+  if fallocate -l "${SWAP_MB}M" "$MNT/swapfile" 2>/dev/null || dd if=/dev/zero of="$MNT/swapfile" bs=1M count="$SWAP_MB" status=none; then
+    chmod 600 "$MNT/swapfile"
+    if mkswap "$MNT/swapfile" >/dev/null 2>&1; then
+      sync
+      PHYS=$(filefrag -v "$MNT/swapfile" 2>/dev/null | awk '/^[[:space:]]*0:/{print $4; exit}' | tr -d '.:')
+      FS_BS=$(dumpe2fs -h "$P2" 2>/dev/null | awk -F: '/^Block size/{gsub(/ /,"",$2); print $2; exit}')
+      [ -n "$FS_BS" ] || FS_BS=4096
+      PAGE_SZ=$(getconf PAGESIZE 2>/dev/null || echo 4096)
+      if [ -n "$PHYS" ] && [ -n "$FS_BS" ] && [ -n "$PAGE_SZ" ]; then
+        SWAP_OFFSET=$(( PHYS * FS_BS / PAGE_SZ ))
+      fi
+      if [ -n "$SWAP_OFFSET" ]; then
+        printf '/swapfile none swap sw 0 0\n' >> "$MNT/etc/fstab"
+        mkdir -p "$MNT/etc/initramfs-tools/conf.d"
+        printf 'RESUME=UUID=%s resume_offset=%s\n' "$ROOT_UUID" "$SWAP_OFFSET" > "$MNT/etc/initramfs-tools/conf.d/resume"
+        SWAP_RESUME=" resume=UUID=$ROOT_UUID resume_offset=$SWAP_OFFSET"
+        say "  swapfile 已创建，resume_offset=$SWAP_OFFSET（支持磁盘真休眠）"
+      else
+        rm -f "$MNT/swapfile"; SWAP_MB=0
+        say "${YEL}  警告：无法获取 swapfile 物理偏移，休眠将降级为锁屏息屏${RST}"
+      fi
+    else
+      rm -f "$MNT/swapfile"; SWAP_MB=0
+      say "${YEL}  警告：mkswap 失败，跳过休眠交换文件${RST}"
+    fi
+  else
+    rm -f "$MNT/swapfile"; SWAP_MB=0
+    say "${YEL}  警告：创建 swapfile 失败，跳过${RST}"
+  fi
+else
+  say "${YEL}  空间不足，跳过休眠交换文件（至少需要约 1 GB 可用空间）${RST}"
 fi
 
 echo novaos > "$MNT/etc/hostname"
@@ -266,19 +316,19 @@ say "→ 安装 UEFI 引导"
 mkdir -p "$MNT/boot/efi/EFI/BOOT"
 cat > "$MNT/boot/efi/EFI/BOOT/grub.cfg" <<EOF
 set timeout=3
-menuentry "ploxOS v4.15 (Aurora)" {
+menuentry "ploxOS v4.43 (Vega)" {
   search --no-floppy --fs-uuid $ROOT_UUID --set=root
-  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet console=tty0 console=ttyS0,115200n8
+  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet${SWAP_RESUME} console=tty0 console=ttyS0,115200n8
   initrd /boot/initrd.img
 }
-menuentry "ploxOS v4.15 - 安全模式（禁用 AI 与动画）" {
+menuentry "ploxOS v4.43 - 安全模式（禁用 AI 与动画）" {
   search --no-floppy --fs-uuid $ROOT_UUID --set=root
-  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet novaos_safe=1 console=tty0 console=ttyS0,115200n8
+  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw quiet${SWAP_RESUME} novaos_safe=1 console=tty0 console=ttyS0,115200n8
   initrd /boot/initrd.img
 }
-menuentry "ploxOS v4.15 - verbose" {
+menuentry "ploxOS v4.43 - verbose" {
   search --no-floppy --fs-uuid $ROOT_UUID --set=root
-  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw console=tty0 console=ttyS0,115200n8
+  linux /boot/vmlinuz root=UUID=$ROOT_UUID rw${SWAP_RESUME} console=tty0 console=ttyS0,115200n8
   initrd /boot/initrd.img
 }
 EOF

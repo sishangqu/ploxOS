@@ -19,6 +19,13 @@ except Exception:
     pass
 
 os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+# v4.35：QEMU/软渲染下禁用 DMABUF，优先 llvmpipe，修复桌面壳黑屏只剩任务栏的问题。
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+try:
+    if not os.path.exists("/dev/dri/renderD128"):
+        os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+except Exception:
+    pass
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -45,6 +52,7 @@ def _write_ready(source="shell"):
 
 
 def main():
+    paint_state = {"reloads": 0, "last_reload": 0.0}
     try:
         if os.path.exists(READY_FLAG):
             os.remove(READY_FLAG)
@@ -165,6 +173,45 @@ def main():
 
     GLib.timeout_add_seconds(1, enforce_size)
 
+    # v4.31：把 X11 全局指针坐标喂给前端，用于控制中心「悬停展开 / 移出收回」。
+    # VNC、keep_below 或未聚焦窗口下 WebKit 可能不派发 mousemove，这里用 GTK 轮询兜底。
+    last_hover = {"pt": None}
+
+    def _plox_hover_tick():
+        # v4.35：只有指针坐标变化才跨进程调用 JS；静止时零 WebKit 唤醒，
+        # 避免 TCG/低配机器上每 150ms 一次 run_javascript 持续抢占 CPU。
+        try:
+            d = Gdk.Display.get_default()
+            gx = gy = None
+            try:
+                res = d.get_pointer()
+                if isinstance(res, (tuple, list)) and len(res) >= 3:
+                    gx, gy = int(res[1]), int(res[2])
+            except Exception:
+                gx = gy = None
+            if gx is None:
+                seat = d.get_default_seat()
+                dev = seat.get_pointer() if seat else None
+                if dev:
+                    pos = dev.get_position()
+                    if len(pos) == 3:
+                        _s, gx, gy = pos
+                    else:
+                        gx, gy = pos
+                    gx, gy = int(gx), int(gy)
+            if gx is not None:
+                pt = (gx, gy)
+                if pt != last_hover["pt"]:
+                    last_hover["pt"] = pt
+                    wx, wy = win.get_position()
+                    js = "window.ploxHoverAt&&window.ploxHoverAt(%d,%d)" % (int(gx - wx), int(gy - wy))
+                    view.run_javascript(js, None, None, None)
+        except Exception:
+            pass
+        return True
+
+    GLib.timeout_add(180, _plox_hover_tick)
+
     def repaint():
         try:
             w, h = win.get_size()
@@ -175,17 +222,33 @@ def main():
             pass
         return False
 
+    def _paint_watchdog():
+        # v4.35：首帧超时不再直接把任务栏放出来盖在黑屏上；先自动重载 WebView，
+        # 最多重试 2 次，仍失败才走原来的兜底标记，避免无限 reload 循环。
+        if os.path.exists(READY_FLAG):
+            return False
+        now = time.time()
+        if paint_state["reloads"] < 2 and now - paint_state["last_reload"] > 8:
+            paint_state["reloads"] += 1
+            paint_state["last_reload"] = now
+            print("[boot] first-paint-timeout reload=%d %d" % (paint_state["reloads"], int(now * 1000)), flush=True)
+            try:
+                view.reload()
+            except Exception:
+                pass
+            return False
+        _write_ready("load-finished")
+        return False
+
     def on_load(_v, event):
-        # 网页加载完成后给前端 80ms 完成首帧绘制；JS 自己汇报会更早，这里是兜底
         try:
             if event == WebKit2.LoadEvent.FINISHED:
                 try:
                     print("[boot] load-finished", int(time.time() * 1000), flush=True)
                 except Exception:
                     pass
-                # v4.24：真正首帧由前端双 rAF 后的 /api/shell/ready 汇报；这里只做长兜底，
-                # 原先 80ms 兜底会在 TCG 慢渲染下比真实首帧早 8~10 秒放行任务栏。
-                GLib.timeout_add(15000, lambda: (_write_ready("load-finished"), False)[1])
+                # 给前端双 rAF 绘制留足时间（TCG 软渲染较慢），期间检测首帧是否真正上报。
+                GLib.timeout_add(20000, _paint_watchdog)
             elif event == WebKit2.LoadEvent.COMMITTED:
                 print("[boot] load-committed", int(time.time() * 1000), flush=True)
             elif event == WebKit2.LoadEvent.STARTED:
@@ -193,6 +256,44 @@ def main():
         except Exception:
             pass
         return False
+
+    def on_web_crashed(*_a):
+        try:
+            print("[boot] web-process-crashed", int(time.time() * 1000), flush=True)
+        except Exception:
+            pass
+        if paint_state["reloads"] < 3:
+            paint_state["reloads"] += 1
+            paint_state["last_reload"] = time.time()
+            try:
+                GLib.timeout_add(800, lambda: (view.reload(), False)[1])
+            except Exception:
+                pass
+        return True
+
+    def on_load_failed(_v, _event, uri, err):
+        try:
+            print("[boot] load-failed", uri, err, int(time.time() * 1000), flush=True)
+        except Exception:
+            pass
+        if paint_state["reloads"] < 2:
+            paint_state["reloads"] += 1
+            paint_state["last_reload"] = time.time()
+            try:
+                GLib.timeout_add(1200, lambda: (view.reload(), False)[1])
+            except Exception:
+                pass
+            return True
+        return False
+
+    try:
+        view.connect("web-process-crashed", on_web_crashed)
+    except Exception:
+        pass
+    try:
+        view.connect("load-failed", on_load_failed)
+    except Exception:
+        pass
 
     desk_state = {"cur": None, "busy": False}
 

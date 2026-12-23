@@ -1,4 +1,4 @@
-/* ploxOS v4.26 — 多窗口管理器（左右/上下分屏、四角四分屏、放大缩小、自动铺屏） */
+/* ploxOS v4.39 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;
@@ -13,6 +13,10 @@
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
     min: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 12h12"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+    pinTop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M12 19V9"/><path d="M7.5 13.5 12 9l4.5 4.5"/></svg>',
+    pinBottom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M12 5v10"/><path d="M7.5 10.5 12 15l4.5-4.5"/></svg>',
+    tile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="7.2" height="14" rx="2"/><rect x="13.3" y="5" width="7.2" height="6.3" rx="2"/><rect x="13.3" y="12.7" width="7.2" height="6.3" rx="2"/></svg>',
+    chev: '<svg viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1.5 5 4.5l3.5-3"/></svg>',
   };
 
   const EXTRA_APPS = {
@@ -28,6 +32,14 @@
   let zSeq = 10;
   let menuOpen = false;
   let layoutTimer = 0;
+  let LAYOUT_LOCK = false;
+  let LAYOUT_AGAIN = false;
+  let LAST_LAYOUT_AT = 0;
+  let lastActionAt = 0;
+  let dragActive = false;
+  let snapPreviewEl = null;
+  let SNAP_ZONE = '';
+  const RECENT_HISTORY = [];
 
   const AI_SRC = {
     win: { ready: null, loading: false, progress: 0, stage: '', using: false, open: false },
@@ -35,7 +47,7 @@
   const QUAD_ORDER = ['tl', 'tr', 'bl', 'br'];
   const QUAD_LABEL = { tl: '左上', tr: '右上', bl: '左下', br: '右下' };
   const HALF_MODES = ['left', 'right', 'top', 'bottom'];
-  let UI_MUSIC = { current: null, name: '', playing: false, progress: 0 };
+  let UI_MUSIC = { current: null, name: '', playing: false, progress: 0, app: '', kind: '', currentTime: 0, duration: 0, index: 0, total: 0 };
 
   function findApp(id) {
     if (!id) return null;
@@ -49,13 +61,21 @@
     const motion = document.documentElement.dataset.motion || 'lite';
     let src = '/static/index.html?embed=' + encodeURIComponent(id) +
       '&theme=' + encodeURIComponent(theme) + '&motion=' + encodeURIComponent(motion);
+    try {
+      const p = JSON.parse(localStorage.getItem('nova.prefs') || '{}');
+      const anims = [p.animWin !== false, p.animIsland !== false, p.animPanel !== false].map(v => v ? 1 : 0).join('');
+      src += '&anims=' + anims;
+    } catch (e) {}
     if (arg) src += '&arg=' + encodeURIComponent(arg);
     return src;
   }
 
   function layoutSoon() {
     clearTimeout(layoutTimer);
-    layoutTimer = setTimeout(layout, 50);
+    layoutTimer = setTimeout(() => {
+      if (LAYOUT_LOCK) { layoutSoon(); return; }
+      layout();
+    }, 50);
   }
 
   function gridRects(x, y, width, height, n) {
@@ -90,37 +110,81 @@
     w.el.style.height = Math.max(150, Math.round(r.h)) + 'px';
   }
 
-  function layoutRegion(list, rect) {
+  function layoutRegion(list, rect, opts) {
     if (!list.length) return;
+    const o = opts || { allowLR: true, allowTB: true, allowQuad: true, suppress: {} };
+    const suppress = o.suppress || {};
+    const effMode = w => (suppress[w.mode] ? 'auto' : w.mode);
     const gap = 12;
     const byZ = list.slice().sort((a, b) => b.z - a.z);
-    const leftWin = byZ.find(w => w.mode === 'left') || null;
-    const rightWin = byZ.find(w => w.mode === 'right') || null;
-    if (leftWin || rightWin) {
-      const half = (rect.w - gap) / 2;
-      if (leftWin) {
-        place(leftWin, { x: rect.x, y: rect.y, w: half, h: rect.h });
-        layoutRegion(list.filter(w => w !== leftWin), { x: rect.x + half + gap, y: rect.y, w: half, h: rect.h });
-      } else {
-        place(rightWin, { x: rect.x + half + gap, y: rect.y, w: half, h: rect.h });
-        layoutRegion(list.filter(w => w !== rightWin), { x: rect.x, y: rect.y, w: half, h: rect.h });
+    // 单个窗口：尊重显式分屏/四分模式，但不再做二次对半切分
+    if (byZ.length === 1) {
+      const w = byZ[0];
+      const m = effMode(w);
+      if (m === 'left') { place(w, { x: rect.x, y: rect.y, w: (rect.w - gap) / 2, h: rect.h }); return; }
+      if (m === 'right') { const half = (rect.w - gap) / 2; place(w, { x: rect.x + half + gap, y: rect.y, w: half, h: rect.h }); return; }
+      if (m === 'top') { place(w, { x: rect.x, y: rect.y, w: rect.w, h: (rect.h - gap) / 2 }); return; }
+      if (m === 'bottom') { const half = (rect.h - gap) / 2; place(w, { x: rect.x, y: rect.y + half + gap, w: rect.w, h: half }); return; }
+      if (m === 'quad') {
+        const cw = (rect.w - gap) / 2, ch = (rect.h - gap) / 2;
+        const c = QUAD_ORDER.includes(w.corner) ? w.corner : 'tl';
+        const cell = {
+          tl: { x: rect.x, y: rect.y, w: cw, h: ch },
+          tr: { x: rect.x + cw + gap, y: rect.y, w: cw, h: ch },
+          bl: { x: rect.x, y: rect.y + ch + gap, w: cw, h: ch },
+          br: { x: rect.x + cw + gap, y: rect.y + ch + gap, w: cw, h: ch },
+        }[c];
+        place(w, cell); return;
       }
+      place(w, rect);
       return;
     }
-    const topWin = byZ.find(w => w.mode === 'top') || null;
-    const bottomWin = byZ.find(w => w.mode === 'bottom') || null;
-    if (topWin || bottomWin) {
-      const half = (rect.h - gap) / 2;
-      if (topWin) {
-        place(topWin, { x: rect.x, y: rect.y, w: rect.w, h: half });
-        layoutRegion(list.filter(w => w !== topWin), { x: rect.x, y: rect.y + half + gap, w: rect.w, h: half });
-      } else {
-        place(bottomWin, { x: rect.x, y: rect.y + half + gap, w: rect.w, h: half });
-        layoutRegion(list.filter(w => w !== bottomWin), { x: rect.x, y: rect.y, w: rect.w, h: half });
+    if (o.allowLR) {
+      const leftWin = byZ.find(w => effMode(w) === 'left') || null;
+      const rightWin = byZ.find(w => effMode(w) === 'right') || null;
+      const pick = leftWin || rightWin;
+      if (pick) {
+        const half = (rect.w - gap) / 2;
+        const isLeft = !!leftWin;
+        const pickRect = isLeft
+          ? { x: rect.x, y: rect.y, w: half, h: rect.h }
+          : { x: rect.x + half + gap, y: rect.y, w: half, h: rect.h };
+        place(pick, pickRect);
+        const restRect = isLeft
+          ? { x: rect.x + half + gap, y: rect.y, w: half, h: rect.h }
+          : { x: rect.x, y: rect.y, w: half, h: rect.h };
+        const rest = byZ.filter(w => w !== pick);
+        // 左右这一轴已经分配完毕：递归时不再按 left/right 二次切半，剩余窗口直接填满对侧半区或在该半区继续上下/四分
+        layoutRegion(rest, restRect, {
+          allowLR: false, allowTB: o.allowTB, allowQuad: o.allowQuad,
+          suppress: Object.assign({}, suppress, { left: true, right: true }),
+        });
+        return;
       }
-      return;
     }
-    const quads = byZ.filter(w => w.mode === 'quad');
+    if (o.allowTB) {
+      const topWin = byZ.find(w => effMode(w) === 'top') || null;
+      const bottomWin = byZ.find(w => effMode(w) === 'bottom') || null;
+      const pick = topWin || bottomWin;
+      if (pick) {
+        const half = (rect.h - gap) / 2;
+        const isTop = !!topWin;
+        const pickRect = isTop
+          ? { x: rect.x, y: rect.y, w: rect.w, h: half }
+          : { x: rect.x, y: rect.y + half + gap, w: rect.w, h: half };
+        place(pick, pickRect);
+        const restRect = isTop
+          ? { x: rect.x, y: rect.y + half + gap, w: rect.w, h: half }
+          : { x: rect.x, y: rect.y, w: rect.w, h: half };
+        const rest = byZ.filter(w => w !== pick);
+        layoutRegion(rest, restRect, {
+          allowLR: false, allowTB: false, allowQuad: o.allowQuad,
+          suppress: Object.assign({}, suppress, { top: true, bottom: true, left: true, right: true }),
+        });
+        return;
+      }
+    }
+    const quads = o.allowQuad ? byZ.filter(w => effMode(w) === 'quad') : [];
     if (quads.length && list.length <= 4) {
       const cw = (rect.w - gap) / 2, ch = (rect.h - gap) / 2;
       const cells = {
@@ -136,11 +200,13 @@
         used[c] = w;
         place(w, cells[c]);
       });
-      const rest = byZ.filter(w => w.mode !== 'quad');
+      const rest = byZ.filter(w => effMode(w) !== 'quad');
       const free = QUAD_ORDER.filter(c => !used[c]);
       free.forEach((c, i) => {
         if (!rest.length) return;
-        if (i === free.length - 1 && rest.length > 1) layoutRegion(rest.splice(0), cells[c]);
+        if (i === free.length - 1 && rest.length > 1) layoutRegion(rest.splice(0), cells[c], {
+          allowLR: false, allowTB: false, allowQuad: false, suppress: {},
+        });
         else place(rest.shift(), cells[c]);
       });
       return;
@@ -149,46 +215,342 @@
     byZ.forEach((w, i) => place(w, rs[i]));
   }
 
+  function withLayoutLock(fn) {
+    if (LAYOUT_LOCK) { LAYOUT_AGAIN = true; return; }
+    LAYOUT_LOCK = true;
+    try { fn(); } finally {
+      setTimeout(() => {
+        LAYOUT_LOCK = false;
+        if (LAYOUT_AGAIN) { LAYOUT_AGAIN = false; layout(); }
+      }, 110);
+    }
+  }
+
+  function applyZ(w) {
+    if (!w) return;
+    let z = 100 + w.z;
+    if (w.topmost) z = 9000 + w.z;
+    else if (focusedId === w.id) z = 100 + w.z;
+    else if (w.bottommost) z = 12 + (w.z % 40);
+    w.el.style.zIndex = String(z);
+  }
+
+  function clampFree(w) {
+    if (!w.free || !wmEl) return;
+    const W = wmEl.clientWidth, H = wmEl.clientHeight;
+    const minW = 240, minH = 160;
+    w.free.w = Math.max(minW, Math.min(W - 8, w.free.w));
+    w.free.h = Math.max(minH, Math.min(H - 8, w.free.h));
+    w.free.x = Math.max(0, Math.min(W - w.free.w, w.free.x));
+    w.free.y = Math.max(0, Math.min(H - w.free.h, w.free.y));
+  }
+
   function layout() {
     if (!wmEl) return;
     const W = wmEl.clientWidth;
     const H = wmEl.clientHeight;
     if (W < 50 || H < 50) return;
     const visible = [...wins.values()].filter(w => !w.min);
-    if (!visible.length) return;
+    const tiledVisible = visible.filter(w => w.mode !== 'free');
+    const freeWins = visible.filter(w => w.mode === 'free');
     visible.forEach(w => {
       w.el.classList.toggle('min', !!w.min);
       w.el.classList.toggle('maximized', w.mode === 'max');
+      w.el.classList.toggle('free', w.mode === 'free');
     });
-    const maxWin = visible.slice().sort((a, b) => b.z - a.z).find(w => w.mode === 'max');
+    freeWins.forEach(w => {
+      if (w.free) { clampFree(w); place(w, w.free); }
+      applyZ(w);
+    });
+    if (!tiledVisible.length) { reportWM(); return; }
+    const maxWin = tiledVisible.slice().sort((a, b) => b.z - a.z).find(w => w.mode === 'max');
     if (maxWin) {
       place(maxWin, { x: 0, y: 0, w: W, h: H });
-      const others = visible.filter(w => w !== maxWin);
+      const others = tiledVisible.filter(w => w !== maxWin);
       const rs = gridRects(0, 0, W, H, others.length);
       others.forEach((w, i) => place(w, rs[i]));
+      tiledVisible.forEach(applyZ);
+      reportWM();
       return;
     }
-    layoutRegion(visible, { x: 0, y: 0, w: W, h: H });
+    layoutRegion(tiledVisible, { x: 0, y: 0, w: W, h: H });
+    tiledVisible.forEach(applyZ);
+    reportWM();
+  }
+
+  let reportTimer = 0;
+  function reportWM() {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => {
+      try {
+        const wr = wmEl.getBoundingClientRect();
+        const list = [...wins.values()].map(w => {
+          const r = w.el.getBoundingClientRect();
+          return {
+            id: w.id, app_id: w.app.id || '', name: w.app.name, title: w.title || w.app.name,
+            icon: w.app.icon || 'apps', cls: w.app.cls || 'g-apps',
+            min: !!w.min, focused: w.id === focusedId, mode: w.mode,
+            topmost: !!w.topmost, bottommost: !!w.bottommost,
+            rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
+          };
+        });
+        fetch('/api/wm/report', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ wins: list, viewport: { w: window.innerWidth, h: window.innerHeight },
+            wm: { x: Math.round(wr.left), y: Math.round(wr.top), w: Math.round(wr.width), h: Math.round(wr.height) } }) }).catch(() => {});
+      } catch (e) {}
+    }, 160);
+  }
+
+  function snapPreview(zone) {
+    if (!snapPreviewEl) {
+      snapPreviewEl = document.createElement('div');
+      snapPreviewEl.id = 'snapPreview';
+      snapPreviewEl.className = 'snap-preview';
+      wmEl.appendChild(snapPreviewEl);
+    }
+    SNAP_ZONE = zone || '';
+    if (!zone) { snapPreviewEl.style.display = 'none'; return; }
+    const W = wmEl.clientWidth, H = wmEl.clientHeight, g = 12;
+    const rects = {
+      left: { x: 0, y: 0, w: W / 2 - g / 2, h: H },
+      right: { x: W / 2 + g / 2, y: 0, w: W / 2 - g / 2, h: H },
+      top: { x: 0, y: 0, w: W, h: H / 2 - g / 2 },
+      bottom: { x: 0, y: H / 2 + g / 2, w: W, h: H / 2 - g / 2 },
+      tl: { x: 0, y: 0, w: W / 2 - g / 2, h: H / 2 - g / 2 },
+      tr: { x: W / 2 + g / 2, y: 0, w: W / 2 - g / 2, h: H / 2 - g / 2 },
+      bl: { x: 0, y: H / 2 + g / 2, w: W / 2 - g / 2, h: H / 2 - g / 2 },
+      br: { x: W / 2 + g / 2, y: H / 2 + g / 2, w: W / 2 - g / 2, h: H / 2 - g / 2 },
+    };
+    const r = rects[zone]; if (!r) return;
+    snapPreviewEl.style.display = 'block';
+    snapPreviewEl.style.left = r.x + 'px';
+    snapPreviewEl.style.top = r.y + 'px';
+    snapPreviewEl.style.width = r.w + 'px';
+    snapPreviewEl.style.height = r.h + 'px';
+    snapPreviewEl.dataset.zone = zone;
+  }
+
+  function zoneForPoint(x, y, W, H) {
+    const edge = 30, corner = 95;
+    const nearL = x <= edge, nearR = x >= W - edge, nearT = y <= edge, nearB = y >= H - edge;
+    if (x <= corner && y <= corner) return 'tl';
+    if (x >= W - corner && y <= corner) return 'tr';
+    if (x <= corner && y >= H - corner) return 'bl';
+    if (x >= W - corner && y >= H - corner) return 'br';
+    if (nearL) return 'left';
+    if (nearR) return 'right';
+    if (nearT) return 'top';
+    if (nearB) return 'bottom';
+    return '';
+  }
+
+  function bindWinDrag(w) {
+    const grip = w.el.querySelector('.win-grip');
+    if (!grip) return;
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      focusWin(w.id);
+      const wr = wmEl.getBoundingClientRect();
+      const r = w.el.getBoundingClientRect();
+      const start = { px: e.clientX, py: e.clientY, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height };
+      if (w.mode !== 'free') {
+        if (w.videoFs) exitVideoFs(w);
+        w.prevMode = w.mode;
+        w.mode = 'free';
+        w.free = { x: start.x, y: start.y, w: start.w, h: start.h };
+        rebuildControls(w);
+      }
+      dragActive = true;
+      w.el.classList.add('dragging');
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+      let raf = 0, lastEv = null;
+      const onMove = ev => {
+        lastEv = ev;
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (!lastEv) return;
+          const W = wmEl.clientWidth, H = wmEl.clientHeight;
+          const nx = Math.max(-w.free.w + 160, Math.min(W - 80, start.x + (lastEv.clientX - start.px)));
+          const ny = Math.max(0, Math.min(H - 60, start.y + (lastEv.clientY - start.py)));
+          w.free.x = nx; w.free.y = ny;
+          w.el.style.left = Math.round(nx) + 'px';
+          w.el.style.top = Math.round(ny) + 'px';
+          const zone = zoneForPoint(lastEv.clientX - wr.left, lastEv.clientY - wr.top, W, H);
+          snapPreview(zone);
+        });
+      };
+      const finish = ev => {
+        dragActive = false;
+        w.el.classList.remove('dragging');
+        try { grip.releasePointerCapture(e.pointerId); } catch (err) {}
+        grip.removeEventListener('pointermove', onMove);
+        grip.removeEventListener('pointerup', finish);
+        grip.removeEventListener('pointercancel', finish);
+        const zone = SNAP_ZONE;
+        snapPreview('');
+        lastActionAt = Date.now();
+        withLayoutLock(() => {
+          if (zone === 'left' || zone === 'right' || zone === 'top' || zone === 'bottom') {
+            w.mode = zone;
+            w.free = null;
+            wins.forEach(o => { if (o !== w && o.mode === zone) { o.mode = 'auto'; rebuildControls(o); } });
+          } else if (zone === 'tl' || zone === 'tr' || zone === 'bl' || zone === 'br') {
+            w.mode = 'quad'; w.corner = zone; w.free = null;
+            wins.forEach(o => { if (o !== w && o.mode === 'quad' && o.corner === zone) { o.mode = 'auto'; rebuildControls(o); } });
+          } else {
+            clampFree(w);
+          }
+          rebuildControls(w);
+          layout();
+          focusWin(w.id);
+          updateChrome();
+        });
+      };
+      grip.addEventListener('pointermove', onMove);
+      grip.addEventListener('pointerup', finish);
+      grip.addEventListener('pointercancel', finish);
+    });
   }
 
   function rebuildControls(w) {
     const ctl = w.el.querySelector('.win-ctl');
     if (!ctl) return;
     const maxOn = w.mode === 'max';
-    const quadTitle = w.mode === 'quad'
-      ? '四分屏 · ' + (QUAD_LABEL[w.corner] || '左上') + '（点击切换四角，循环后取消）'
-      : '四分屏（点击依次切换左上/右上/左下/右下）';
     const btn = (act, iconSvg, title, on) =>
       '<button class="wbtn' + (on ? ' on' : '') + '" data-wact="' + act + '" title="' + title + '" aria-label="' + title + '">' + iconSvg + '</button>';
+    // v4.39：像 Windows 一样只保留 最小化 / 最大化 / 关闭 三个窗口按钮；
+    // 分屏、四分屏与自动铺屏收进最大化按钮的悬停/点击布局面板。
     ctl.innerHTML =
-      btn('left', WIC.left, '左分屏（再次点击取消）', w.mode === 'left') +
-      btn('right', WIC.right, '右分屏（再次点击取消）', w.mode === 'right') +
-      btn('top', WIC.top, '上半屏（再次点击取消）', w.mode === 'top') +
-      btn('bottom', WIC.bottom, '下半屏（再次点击取消）', w.mode === 'bottom') +
-      btn('quad', WIC.quad, quadTitle, w.mode === 'quad') +
-      btn('max', maxOn ? WIC.restore : WIC.max, maxOn ? '还原窗口' : '最大化', maxOn) +
       btn('min', WIC.min, '最小化', false) +
+      '<button class="wbtn wmax' + (maxOn ? ' on' : '') + '" data-wact="max" aria-label="' + (maxOn ? '还原或调整分屏布局（悬停展开布局面板）' : '最大化或选择分屏布局（悬停展开布局面板）') + '" aria-haspopup="true">' +
+        (maxOn ? WIC.restore : WIC.max) + '<span class="wchev" aria-hidden="true">' + WIC.chev + '</span></button>' +
       '<button class="wbtn wclose" data-wact="close" title="关闭应用" aria-label="关闭应用">' + WIC.close + '</button>';
+    if (layoutPopWin === w.id && layoutPop && !layoutPop.hidden) {
+      renderLayoutPop(w);
+      requestAnimationFrame(() => placeLayoutPop(w));
+    }
+  }
+
+  /* ---------------- v4.39：最大化按钮内置的分屏/铺屏布局面板 ---------------- */
+  let layoutPop = null;
+  let layoutPopWin = null;
+  let layoutPopOpenTimer = 0;
+  let layoutPopCloseTimer = 0;
+  let layoutPopSuppressUntil = 0;
+
+  function ensureLayoutPop() {
+    if (layoutPop) return layoutPop;
+    layoutPop = document.createElement('div');
+    layoutPop.className = 'win-layout-pop';
+    layoutPop.hidden = true;
+    layoutPop.setAttribute('role', 'menu');
+    layoutPop.setAttribute('aria-label', '分屏与铺屏布局');
+    layoutPop.addEventListener('mouseenter', () => { clearTimeout(layoutPopCloseTimer); });
+    layoutPop.addEventListener('mouseleave', () => scheduleLayoutPopClose());
+    layoutPop.addEventListener('click', e => {
+      const b = e.target.closest('[data-wact]');
+      if (!b) return;
+      e.stopPropagation();
+      const act = b.dataset.wact;
+      const id = layoutPopWin;
+      closeLayoutPop(true);
+      if (!id) return;
+      if (act === 'tile') autoTileAll();
+      else action(id, act);
+    });
+    wmEl.appendChild(layoutPop);
+    return layoutPop;
+  }
+
+  function renderLayoutPop(w) {
+    const pop = ensureLayoutPop();
+    const maxOn = w.mode === 'max';
+    const quadTitle = w.mode === 'quad'
+      ? '四分屏 · ' + (QUAD_LABEL[w.corner] || '左上') + '（再次点击切换四角）'
+      : '四分屏（点击切换左上/右上/左下/右下）';
+    const item = (act, ic, label, on, title) =>
+      '<button class="wlp-item' + (on ? ' on' : '') + '" data-wact="' + act + '" title="' + title + '" role="menuitem">' +
+        '<span class="wlp-ico">' + ic + '</span><b>' + label + '</b></button>';
+    pop.innerHTML =
+      '<div class="wlp-head"><b>分屏与铺屏</b><em>' + escapeHtml(modeLabel(w)) + '</em></div>' +
+      '<div class="wlp-grid">' +
+        item('left', WIC.left, '左半屏', w.mode === 'left', '左分屏（再次点击取消）') +
+        item('right', WIC.right, '右半屏', w.mode === 'right', '右分屏（再次点击取消）') +
+        item('top', WIC.top, '上半屏', w.mode === 'top', '上半屏（再次点击取消）') +
+        item('bottom', WIC.bottom, '下半屏', w.mode === 'bottom', '下半屏（再次点击取消）') +
+        item('quad', WIC.quad, '四分屏', w.mode === 'quad', quadTitle) +
+      '</div>' +
+      '<button class="wlp-tile" data-wact="tile" role="menuitem"><span class="wlp-ico">' + WIC.tile + '</span>' +
+        '<span class="wlp-tile-txt"><b>自动铺屏</b><em>整理所有可见窗口；最小化窗口不参与</em></span></button>' +
+      '<div class="wlp-foot">' +
+        '<button class="wlp-mini' + (w.topmost ? ' on' : '') + '" data-wact="pinTop" role="menuitem">' + (w.topmost ? '取消置顶' : '窗口置顶') + '</button>' +
+        '<button class="wlp-mini' + (w.bottommost ? ' on' : '') + '" data-wact="pinBottom" role="menuitem">' + (w.bottommost ? '取消置底' : '窗口置底') + '</button>' +
+        '<button class="wlp-mini" data-wact="max" role="menuitem">' + (maxOn ? '还原窗口' : '最大化') + '</button>' +
+      '</div>';
+  }
+
+  function placeLayoutPop(w) {
+    if (!layoutPop || layoutPop.hidden) return;
+    const ctl = w.el.querySelector('.win-ctl');
+    const btn = w.el.querySelector('.wmax');
+    if (!ctl || !btn) return;
+    const wr = wmEl.getBoundingClientRect();
+    const cr = ctl.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    const pw = layoutPop.offsetWidth || 340, ph = layoutPop.offsetHeight || 240;
+    let left = cr.right - pw;
+    left = Math.max(wr.left + 8, Math.min(wr.right - pw - 8, left));
+    let top = cr.bottom + 8;
+    if (top + ph > wr.bottom - 8) top = Math.max(wr.top + 8, br.top - ph - 8);
+    layoutPop.style.left = Math.round(left - wr.left) + 'px';
+    layoutPop.style.top = Math.round(top - wr.top) + 'px';
+    layoutPop.style.visibility = 'visible';
+  }
+
+  function openLayoutPop(id) {
+    const w = wins.get(id);
+    if (!w || w.min) return;
+    clearTimeout(layoutPopCloseTimer);
+    clearTimeout(layoutPopOpenTimer);
+    if (layoutPopWin && layoutPopWin !== id) {
+      const old = wins.get(layoutPopWin);
+      if (old) old.el.classList.remove('layout-open');
+    }
+    layoutPopWin = id;
+    const pop = ensureLayoutPop();
+    renderLayoutPop(w);
+    pop.hidden = false;
+    pop.style.visibility = 'hidden';
+    w.el.classList.add('layout-open');
+    requestAnimationFrame(() => placeLayoutPop(w));
+  }
+
+  function closeLayoutPop(suppress) {
+    clearTimeout(layoutPopOpenTimer);
+    clearTimeout(layoutPopCloseTimer);
+    if (suppress) layoutPopSuppressUntil = Date.now() + 420;
+    if (layoutPop) {
+      layoutPop.hidden = true;
+      layoutPop.style.visibility = 'hidden';
+    }
+    if (layoutPopWin) {
+      const w = wins.get(layoutPopWin);
+      if (w) w.el.classList.remove('layout-open');
+    }
+    layoutPopWin = null;
+  }
+
+  function scheduleLayoutPopClose(ms) {
+    clearTimeout(layoutPopCloseTimer);
+    layoutPopCloseTimer = setTimeout(() => { closeLayoutPop(); }, ms || 180);
+  }
+  function scheduleLayoutPopOpen(id) {
+    if (Date.now() < layoutPopSuppressUntil) return;
+    clearTimeout(layoutPopCloseTimer);
+    clearTimeout(layoutPopOpenTimer);
+    layoutPopOpenTimer = setTimeout(() => openLayoutPop(id), 130);
   }
 
   function createWin(app, opts) {
@@ -196,22 +558,46 @@
     el.className = 'win loading';
     el.dataset.app = app.id;
     el.setAttribute('aria-label', app.name);
-    el.innerHTML = '<div class="win-ctl"></div><iframe title="' + escapeHtml(app.name) + '" allow="autoplay"></iframe>';
+    el.innerHTML = '<div class="win-grip" title="拖动窗口：靠近边缘可磁吸分屏"><span></span><span></span><span></span></div>' +
+      '<div class="win-ctl"></div><iframe title="' + escapeHtml(app.name) + '" allow="autoplay"></iframe>';
     const iframe = el.querySelector('iframe');
     iframe.src = buildSrc(app.id, opts && opts.arg);
     const w = {
       id: app.id, app, el, iframe, mode: 'auto', prevMode: 'auto', corner: 'tl',
       min: false, z: ++zSeq, title: app.name, videoFs: false, videoPrev: null,
+      free: null, topmost: false, bottommost: false, openedAt: Date.now(),
     };
     rebuildControls(w);
+    bindWinDrag(w);
+    try { RECENT_HISTORY.unshift({ id: app.id, name: app.name, at: Date.now() }); if (RECENT_HISTORY.length > 20) RECENT_HISTORY.length = 20; } catch (err) {}
     el.addEventListener('pointerdown', () => focusWin(w.id), true);
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-wact]');
       if (!btn) return;
       e.stopPropagation();
       const act = btn.dataset.wact;
+      if (act === 'max' && e.target.closest('.wchev')) {
+        if (layoutPopWin === w.id && layoutPop && !layoutPop.hidden) closeLayoutPop();
+        else openLayoutPop(w.id);
+        return;
+      }
+      closeLayoutPop(true);
       if (act === 'close') closeWin(w.id);
       else action(w.id, act);
+    });
+    // 鼠标悬停最大化按钮展开布局面板（类似 Windows 11 贴靠布局）；移入面板保持展开。
+    el.addEventListener('mouseover', e => {
+      if (!e.target.closest || !e.target.closest('.wmax')) return;
+      if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.wmax')) return;
+      scheduleLayoutPopOpen(w.id);
+    });
+    el.addEventListener('mouseout', e => {
+      if (!e.target.closest || !e.target.closest('.wmax')) return;
+      if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.wmax')) return;
+      scheduleLayoutPopClose();
+    });
+    el.addEventListener('focusin', e => {
+      if (e.target.closest && e.target.closest('.wmax')) scheduleLayoutPopOpen(w.id);
     });
     iframe.addEventListener('load', () => el.classList.remove('loading'));
     setTimeout(() => el.classList.remove('loading'), 4000);
@@ -232,8 +618,7 @@
     }
     focusedId = id;
     w.z = ++zSeq;
-    w.el.style.zIndex = String(100 + w.z);
-    wins.forEach(o => o.el.classList.toggle('focused', o === w));
+    wins.forEach(o => { o.el.classList.toggle('focused', o === w); applyZ(o); });
     if (changedMin) layout();
     updateChrome();
     syncIsland();
@@ -252,14 +637,15 @@
     if (w.id === 'assistant') {
       AI_SRC.win = { ready: AI_SRC.win.ready, loading: false, progress: 0, stage: '', using: false, open: false };
     }
-    if (w.id === 'music') {
-      UI_MUSIC = { current: null, name: '', playing: false, progress: 0 };
+    if ((w.id === 'music' || w.id === 'video') && (!UI_MUSIC.app || UI_MUSIC.app === w.id || UI_MUSIC.kind === w.id)) {
+      UI_MUSIC = { current: null, name: '', playing: false, progress: 0, app: '', kind: '', currentTime: 0, duration: 0, index: 0, total: 0 };
     }
   }
 
   function closeWin(id) {
     const w = wins.get(id);
     if (!w) return;
+    if (layoutPopWin === id) closeLayoutPop();
     resetWinStateForClosed(w);
     try { w.el.remove(); } catch (e) {}
     wins.delete(id);
@@ -268,8 +654,8 @@
       const nw = wins.get(focusedId);
       if (nw) {
         nw.z = ++zSeq;
-        nw.el.style.zIndex = String(100 + nw.z);
         wins.forEach(o => o.el.classList.toggle('focused', o === nw));
+        applyZ(nw);
       }
     }
     layout();
@@ -307,8 +693,27 @@
   }
 
   function action(id, act) {
+    const now = Date.now();
+    if (act === 'pinTop' || act === 'pinBottom') return actionInner(id, act);
+    if (act === 'close') return actionInner(id, act);
+    // v4.38：布局调整锁期间直接忽略重复的分屏/铺屏触发；拖拽中也不触发。
+    if (LAYOUT_LOCK || dragActive) return;
+    if (now - lastActionAt < 60) return;
+    lastActionAt = now;
+    return withLayoutLock(() => actionInner(id, act));
+  }
+
+  function actionInner(id, act) {
     const w = wins.get(id);
     if (!w) return;
+    if (act === 'pinTop') {
+      w.topmost = !w.topmost; if (w.topmost) w.bottommost = false;
+      rebuildControls(w); applyZ(w); focusWin(id); return;
+    }
+    if (act === 'pinBottom') {
+      w.bottommost = !w.bottommost; if (w.bottommost) w.topmost = false;
+      rebuildControls(w); applyZ(w); updateChrome(); return;
+    }
     if (w.min && act !== 'close') { w.min = false; w.el.classList.remove('min'); }
     if (act === 'quad') {
       if (w.videoFs) exitVideoFs(w);
@@ -318,7 +723,7 @@
         else w.corner = QUAD_ORDER[idx + 1];
       } else {
         w.corner = QUAD_ORDER.find(c => ![...wins.values()].some(o => o !== w && o.mode === 'quad' && o.corner === c)) || 'tl';
-        w.mode = 'quad';
+        w.mode = 'quad'; w.free = null;
       }
       if (w.mode === 'quad') {
         wins.forEach(o => {
@@ -336,7 +741,7 @@
         w.mode = 'auto';
       } else {
         wins.forEach(o => { if (o !== w && o.mode === act) { o.mode = 'auto'; rebuildControls(o); } });
-        w.mode = act;
+        w.mode = act; w.free = null;
       }
       rebuildControls(w);
       focusWin(id);
@@ -349,7 +754,8 @@
         w.mode = (w.prevMode && w.prevMode !== 'max') ? w.prevMode : 'auto';
       } else {
         w.prevMode = w.mode === 'max' ? 'auto' : w.mode;
-        w.mode = 'max';
+        if (w.prevMode === 'free') w.prevMode = 'auto';
+        w.mode = 'max'; w.free = null;
       }
       rebuildControls(w);
       focusWin(id);
@@ -378,31 +784,41 @@
   }
 
   function autoTileAll() {
-    wins.forEach(w => {
-      if (w.videoFs) exitVideoFs(w);
-      w.min = false;
-      w.mode = 'auto';
-      w.prevMode = 'auto';
-      w.corner = 'tl';
-      w.el.classList.remove('min', 'maximized');
-      rebuildControls(w);
+    closeLayoutPop();
+    if (LAYOUT_LOCK) return;
+    withLayoutLock(() => {
+      const vis = [...wins.values()].filter(w => !w.min);
+      if (!vis.length) { toast('当前没有可见窗口（最小化的窗口不会参与铺屏）'); return; }
+      vis.forEach(w => {
+        if (w.videoFs) exitVideoFs(w);
+        w.mode = 'auto';
+        w.prevMode = 'auto';
+        w.corner = 'tl';
+        w.free = null;
+        rebuildControls(w);
+      });
+      focusedId = nextFocusable() || focusedId;
+      layout();
+      updateChrome();
+      syncIsland();
+      renderWinMenu();
+      const hiddenCount = wins.size - vis.length;
+      toast(vis.length > 1 ? '已自动铺屏：' + vis.length + ' 个窗口' + (hiddenCount ? '（' + hiddenCount + ' 个最小化未计入）' : '') : '已还原窗口铺满');
     });
-    focusedId = nextFocusable() || focusedId;
-    layout();
-    updateChrome();
-    syncIsland();
-    renderWinMenu();
-    if (wins.size) toast(wins.size > 1 ? '已自动铺屏：' + wins.size + ' 个窗口' : '已还原窗口铺满');
   }
 
   function quadTileAll() {
+    if (LAYOUT_LOCK) return;
+    withLayoutLock(() => _quadTileAllInner());
+  }
+
+  function _quadTileAllInner() {
     const vis = [...wins.values()].filter(w => !w.min).sort((a, b) => b.z - a.z);
     if (!vis.length) { toast('还没有打开的应用窗口'); return; }
     if (vis.length > 4) { autoTileAll(); toast('超过 4 个窗口，已自动网格铺屏'); return; }
     vis.forEach(w => {
       if (w.videoFs) exitVideoFs(w);
-      w.min = false; w.prevMode = 'auto'; w.corner = 'tl';
-      w.el.classList.remove('min', 'maximized');
+      w.prevMode = 'auto'; w.corner = 'tl'; w.free = null;
     });
     if (vis.length === 1) {
       vis[0].mode = 'max';
@@ -428,7 +844,7 @@
       rememberApp(id);
       if (id === 'browser') {
         api('/api/launch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'browser' }) });
-        toast('已启动 Firefox');
+        toast('已启动 ploxOS 浏览器');
       } else {
         launchExternal(app.exec, app.id);
       }
@@ -461,6 +877,7 @@
     if (handler === 'video') { openWin('video', { arg: path }); return; }
     if (handler === 'music') { openWin('music', { arg: path }); return; }
     if (handler === 'editor') { openWin('editor', { arg: path }); return; }
+    if (handler === 'ppt') { openWin('ppt', { arg: path }); return; }
     openWithSystem(path);
   }
 
@@ -512,7 +929,7 @@
           '<button class="wm-ib" data-wmin="' + escapeHtml(w.id) + '" title="' + (w.min ? '还原' : '最小化') + '">' + (w.min ? '▢' : '—') + '</button>' +
           '<button class="wm-ib x" data-wclose="' + escapeHtml(w.id) + '" title="关闭">✕</button>' +
         '</div>').join('') : '<div class="wm-empty">还没有打开的应用窗口。<br>打开两个以上应用会自动铺满整个桌面。</div>') + '</div>' +
-      '<div class="wm-hint">每个窗口右上角：左分屏 / 右分屏 / 上半屏 / 下半屏 / 四分屏（点击在左上·右上·左下·右下间轮换，循环后取消）/ 最大化 / 最小化 / 关闭。打开多个应用会自动铺屏；快捷键 Alt+Shift+方向键 左右上下分屏，Q 四分屏，M 最大化，N 最小化。</div>';
+      '<div class="wm-hint">窗口右上角为 Windows 风格的最小化 / 最大化 / 关闭三键；悬停或点击最大化按钮右侧箭头可展开左半屏、右半屏、上半屏、下半屏、四分屏、自动铺屏与置顶置底。打开多个应用会自动铺屏；快捷键 Alt+Shift+方向键 左右上下分屏，Q 四分屏，M 最大化，N 最小化。</div>';
   }
 
   function setWinMenu(open) {
@@ -576,68 +993,196 @@
     });
   }
 
-  /* ---------------- 灵动岛（父桌面侧，整合 AI 窗口 / 后台音乐） ---------------- */
+  /* ---------------- 灵动岛 v4.43（父桌面侧：AI 窗口 / 音乐视频 / 快捷面板 / 通知） ---------------- */
+  function islandState() {
+    return (typeof ISLAND_STATE !== 'undefined') ? ISLAND_STATE : null;
+  }
+
   function syncIsland() {
     const el = document.getElementById('dynamicIsland');
     if (!el) return;
+    const st = islandState();
     const title = document.getElementById('islandTitle');
     const sub = document.getElementById('islandSub');
     const bar = document.getElementById('islandProgress');
+    const badge = document.getElementById('islandBadge');
     const play = document.getElementById('islandPlay');
+    const hub = document.getElementById('islandHub');
     const assist = wins.get('assistant');
     const assistOpen = !!(assist && !assist.min);
     const ready = AI_SRC.win.ready === true;
     const using = !!AI_SRC.win.using;
     const loading = !ready && !!AI_SRC.win.loading;
-    const progress = Number(AI_SRC.win.progress) || 0;
+    const progress = Math.max(0, Math.min(100, Number(AI_SRC.win.progress) || 0));
     const stage = AI_SRC.win.stage || '加载模型';
 
+    let mode = 'collapsed';
+    let cls = 'island collapsed';
+    let titleText = 'ploxOS';
+    let subText = '';
+    let mediaKind = '';
+    let playing = false;
+
     if (loading) {
-      el.className = 'island ai expanded loading';
-      if (title) title.textContent = 'AI 助手';
-      if (sub) sub.textContent = stage + ' · ' + Math.round(progress) + '%';
-      if (bar) bar.style.width = Math.max(2, Math.min(100, progress)) + '%';
-      return;
-    }
-    if (ready && using) {
-      el.className = 'island ai expanded using eyes';
-      if (title) title.textContent = 'AI 助手';
-      if (sub) sub.textContent = '思考中…';
+      mode = 'ai-loading';
+      cls = 'island ai expanded loading';
+      titleText = 'AI 助手';
+      subText = stage + ' · ' + Math.round(progress) + '%';
+      if (bar) bar.style.width = Math.max(2, progress) + '%';
+    } else if (st && st.notice) {
+      const n = st.notice;
+      mode = 'notice';
+      cls = 'island notice expanded tone-' + n.tone;
+      titleText = n.title;
+      subText = n.sub;
+      if (badge) badge.textContent = n.glyph;
       if (bar) bar.style.width = '0%';
-      return;
-    }
-    if (UI_MUSIC.current) {
-      el.className = 'island music expanded';
-      if (title) title.textContent = UI_MUSIC.name || (UI_MUSIC.current && UI_MUSIC.current.name) || '音乐';
-      if (sub) sub.textContent = UI_MUSIC.playing ? '正在后台播放' : '已暂停';
-      if (play) play.textContent = UI_MUSIC.playing ? '❚❚' : '▶';
-      if (bar) bar.style.width = Math.max(0, Math.min(100, (Number(UI_MUSIC.progress) || 0) * 100)) + '%';
-      return;
-    }
-    if (ready && assistOpen) {
-      el.className = 'island ai expanded using eyes appmode';
-      if (title) title.textContent = 'AI 助手';
-      if (sub) sub.textContent = '正在使用';
+    } else if (ready && using) {
+      mode = 'ai-thinking';
+      cls = 'island ai expanded using eyes thinking';
+      titleText = 'AI 助手';
+      subText = '思考中…';
       if (bar) bar.style.width = '0%';
-      return;
-    }
-    const fw = focusedId ? wins.get(focusedId) : null;
-    if (fw && !fw.min) {
-      el.className = 'island appmode expanded';
-      if (title) title.textContent = fw.title || fw.app.name;
-      const visible = [...wins.values()].filter(w => !w.min).length;
-      if (sub) sub.textContent = visible > 1 ? visible + ' 个窗口 · 正在使用' : '正在使用';
+    } else if (UI_MUSIC.current) {
+      const kind = UI_MUSIC.kind === 'video' ? 'video' : 'music';
+      const cur = UI_MUSIC.current || {};
+      mode = 'media';
+      mediaKind = kind;
+      playing = !!UI_MUSIC.playing;
+      cls = 'island media expanded ' + kind + (playing ? ' playing' : ' paused');
+      titleText = UI_MUSIC.name || cur.name || (kind === 'video' ? '视频' : '音乐');
+      if (kind === 'video') {
+        subText = playing ? '视频播放中 · 拖动进度可跳转' : '视频已暂停 · 点击打开';
+      } else {
+        const total = Number(UI_MUSIC.total || cur.total || 0);
+        const idx = Number(UI_MUSIC.index != null ? UI_MUSIC.index : cur.index || 0);
+        subText = playing
+          ? ('正在播放' + (total > 1 ? ' · ' + (Math.max(0, idx) + 1) + '/' + total : ''))
+          : '已暂停 · 点击恢复播放';
+      }
+      if (play) play.textContent = playing ? '❚❚' : '▶';
+      if (bar && !(st && st.seeking)) {
+        const p = Math.max(0, Math.min(1, Number(UI_MUSIC.progress) || 0));
+        bar.style.width = (p * 100) + '%';
+      }
+    } else if (ready && assistOpen) {
+      mode = 'ai';
+      cls = 'island ai expanded using eyes appmode';
+      titleText = 'AI 助手';
+      subText = '本地模型已就绪 · 点击收起';
       if (bar) bar.style.width = '0%';
-      return;
+    } else if (st && st.hubOpen) {
+      mode = 'hub';
+      cls = 'island hub expanded';
+      titleText = 'ploxOS';
+      subText = '快捷控制 · 点击收起';
+      if (bar) bar.style.width = '0%';
+      if (typeof updateIslandHubInfo === 'function') updateIslandHubInfo();
+    } else {
+      const fw = focusedId ? wins.get(focusedId) : null;
+      if (fw && !fw.min) {
+        mode = 'app';
+        cls = 'island appmode expanded';
+        titleText = fw.title || fw.app.name;
+        const visible = [...wins.values()].filter(w => !w.min).length;
+        subText = visible > 1 ? visible + ' 个窗口 · 正在使用' : '正在使用';
+        if (bar) bar.style.width = '0%';
+      } else {
+        if (bar) bar.style.width = '0%';
+      }
     }
-    el.className = 'island collapsed';
-    if (bar) bar.style.width = '0%';
+
+    if (el.className !== cls) el.className = cls;
+    if (hub) hub.setAttribute('aria-hidden', (st && st.hubOpen) ? 'false' : 'true');
+    const changed = !st || mode !== st.mode || titleText !== st.title;
+    const copy = title && title.parentElement;
+    if (title && title.textContent !== titleText) title.textContent = titleText;
+    if (sub && sub.textContent !== subText) sub.textContent = subText;
+    const animOn = !!(st && typeof islandEaseMs === 'function' && islandEaseMs() > 0);
+    if (changed && animOn && copy) {
+      copy.classList.remove('swap-in');
+      void copy.offsetWidth;
+      copy.classList.add('swap-in');
+      clearTimeout(st.swapTimer);
+      st.swapTimer = setTimeout(() => copy.classList.remove('swap-in'), 340);
+    }
+    if (changed && animOn) {
+      el.classList.remove('island-pop');
+      void el.offsetWidth;
+      el.classList.add('island-pop');
+      clearTimeout(st.popTimer);
+      const ms = (typeof islandEaseMs === 'function' ? islandEaseMs() : 480) + 20;
+      st.popTimer = setTimeout(() => el.classList.remove('island-pop'), ms);
+    }
+    if (st) {
+      st.mode = mode;
+      st.title = titleText;
+      st.mediaKind = mediaKind;
+      st.playing = playing;
+    }
   }
 
   function sendMusicCmd(cmd) {
-    const w = wins.get('music');
+    const id = (UI_MUSIC && (UI_MUSIC.app || UI_MUSIC.kind)) || 'music';
+    const w = wins.get(id) || wins.get('music') || wins.get('video');
     if (!w || !w.iframe) return;
-    try { w.iframe.contentWindow.postMessage({ ploxCmd: 'music', cmd }, '*'); } catch (e) {}
+    try { w.iframe.contentWindow.postMessage({ ploxCmd: 'music', cmd, target: w.id }, '*'); } catch (e) {}
+  }
+
+  function sendMusicSeek(ratio) {
+    const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+    if (UI_MUSIC.current) UI_MUSIC.progress = r;
+    const kind = (UI_MUSIC && (UI_MUSIC.kind || UI_MUSIC.app)) || 'music';
+    const w = wins.get((UI_MUSIC && UI_MUSIC.app) || kind) || wins.get(kind) || wins.get('music');
+    if (!w || !w.iframe) return;
+    try { w.iframe.contentWindow.postMessage({ ploxCmd: 'media-seek', ratio: r, target: w.id }, '*'); } catch (e) {}
+  }
+
+  function handleIslandMainClick() {
+    const st = islandState();
+    const mode = st ? st.mode : 'collapsed';
+    if (mode === 'notice') {
+      if (typeof dismissIslandNotice === 'function') dismissIslandNotice(); else if (st) { st.notice = null; syncIsland(); }
+      return;
+    }
+    if (mode === 'hub') {
+      if (typeof closeIslandHub === 'function') closeIslandHub(); else if (st) { st.hubOpen = false; syncIsland(); }
+      return;
+    }
+    if (mode === 'ai-loading' || mode === 'ai-thinking' || mode === 'ai') {
+      openWin('assistant');
+      return;
+    }
+    if (mode === 'media') {
+      const kind = (UI_MUSIC && (UI_MUSIC.kind || UI_MUSIC.app)) || 'music';
+      openWin(wins.has(kind) ? kind : (kind === 'video' ? 'video' : 'music'));
+      return;
+    }
+    if (mode === 'app') {
+      if (focusedId && wins.has(focusedId)) focusWin(focusedId);
+      return;
+    }
+    if (typeof openIslandHub === 'function') openIslandHub();
+    else if (st) { st.hubOpen = true; syncIsland(); }
+  }
+
+  function runIslandHubAct(act) {
+    if (typeof closeIslandHub === 'function') closeIslandHub(true);
+    else { const st = islandState(); if (st) { st.hubOpen = false; clearTimeout(st.hubTimer); } }
+    if (act === 'ai') openWin('assistant');
+    else if (act === 'music') openWin('music');
+    else if (act === 'ctl') { if (typeof openControl === 'function') openControl(8000); }
+    else if (act === 'lock') { if (typeof lockScreen === 'function') lockScreen(); }
+    syncIsland();
+  }
+
+  function mediaSnapshot() {
+    return { current: UI_MUSIC.current || null, name: UI_MUSIC.name || '', playing: !!UI_MUSIC.playing,
+      progress: Number(UI_MUSIC.progress) || 0, kind: UI_MUSIC.kind || (UI_MUSIC.app || 'music'),
+      currentTime: Number(UI_MUSIC.currentTime) || 0, duration: Number(UI_MUSIC.duration) || 0 };
+  }
+  function mediaCommand(cmd) {
+    if (cmd === 'prev' || cmd === 'next' || cmd === 'toggle') { sendMusicCmd(cmd); return; }
   }
 
   function rebindIsland() {
@@ -645,7 +1190,14 @@
     if (!el) return;
     const fresh = el.cloneNode(true);
     el.replaceWith(fresh);
+    if (typeof hydrate === 'function') { try { hydrate(fresh); } catch (err) {} }
     fresh.addEventListener('click', e => {
+      const hubBtn = e.target.closest ? e.target.closest('.island-hub-act') : null;
+      if (hubBtn) {
+        e.stopPropagation();
+        runIslandHubAct(hubBtn.dataset.islandAct || '');
+        return;
+      }
       if (e.target.closest('#islandPlay')) {
         e.stopPropagation();
         if (UI_MUSIC.current) {
@@ -657,14 +1209,61 @@
       }
       if (e.target.closest('#islandPrev')) { e.stopPropagation(); sendMusicCmd('prev'); return; }
       if (e.target.closest('#islandNext')) { e.stopPropagation(); sendMusicCmd('next'); return; }
-      if (e.target.closest('#islandMain')) {
-        if (UI_MUSIC.current) {
-          if (wins.has('music')) focusWin('music'); else openWin('music');
-        } else {
-          if (wins.has('assistant')) focusWin('assistant'); else openWin('assistant');
-        }
-      }
+      if (e.target.closest('#islandMain')) { e.stopPropagation(); handleIslandMainClick(); return; }
     });
+    const track = fresh.querySelector('#islandProgressTrack');
+    if (track) {
+      let activePointer = null;
+      const applySeek = clientX => {
+        const r = track.getBoundingClientRect();
+        const p = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+        const st = islandState();
+        if (st) st.seekPreview = p;
+        const bar = fresh.querySelector('#islandProgress');
+        if (bar) bar.style.width = (p * 100) + '%';
+      };
+      track.addEventListener('pointerdown', e => {
+        const st = islandState();
+        if (!st || st.mode !== 'media' || !UI_MUSIC.current) return;
+        activePointer = e.pointerId;
+        st.seeking = true;
+        try { track.setPointerCapture(e.pointerId); } catch (err) {}
+        applySeek(e.clientX);
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      track.addEventListener('pointermove', e => {
+        const st = islandState();
+        if (st && st.seeking && (activePointer == null || e.pointerId === activePointer)) applySeek(e.clientX);
+      });
+      const endSeek = e => {
+        const st = islandState();
+        if (!st || !st.seeking) return;
+        if (activePointer != null && e && e.pointerId != null && e.pointerId !== activePointer) return;
+        st.seeking = false;
+        activePointer = null;
+        const p = st.seekPreview;
+        st.seekPreview = null;
+        if (p != null) sendMusicSeek(p);
+        syncIsland();
+      };
+      track.addEventListener('pointerup', endSeek);
+      track.addEventListener('pointercancel', endSeek);
+      track.addEventListener('click', e => e.stopPropagation());
+    }
+    fresh.addEventListener('pointerenter', () => {
+      const st = islandState();
+      if (st && st.hubOpen && typeof scheduleIslandHubClose === 'function') scheduleIslandHubClose(7000);
+    });
+    fresh.addEventListener('pointermove', () => {
+      const st = islandState();
+      if (st && st.hubOpen && typeof scheduleIslandHubClose === 'function') scheduleIslandHubClose(7000);
+    });
+    fresh.addEventListener('pointerleave', () => {
+      const st = islandState();
+      if (st && st.hubOpen && typeof scheduleIslandHubClose === 'function') scheduleIslandHubClose(1000);
+    });
+    fresh.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
   }
 
   /* ---------------- 嵌入窗口消息 ---------------- */
@@ -700,7 +1299,10 @@
       return;
     }
     if (d.type === 'embed-state') {
-      if (appId === 'assistant' && d.ai) {
+      const srcWin = [...wins.values()].find(w => w.iframe && w.iframe.contentWindow === e.source);
+      if (!srcWin) return;
+      const fromId = srcWin.id;
+      if (fromId === 'assistant' && d.ai) {
         if (d.panelOpen || d.ai.ready || d.ai.loading || d.ai.using) {
           AI_SRC.win = {
             ready: !!d.ai.ready,
@@ -714,16 +1316,25 @@
         }
         return;
       }
-      if (appId === 'music') {
+      if (fromId === 'music' || fromId === 'video') {
         if (d.music) {
           UI_MUSIC = {
-            current: d.music,
+            current: Object.assign({ kind: fromId }, d.music),
+            kind: fromId,
             name: d.music.name || '',
             playing: !!d.music.playing,
             progress: Number(d.music.progress) || 0,
+            currentTime: Number(d.music.currentTime) || 0,
+            duration: Number(d.music.duration) || 0,
+            index: Number(d.music.index) || 0,
+            total: Number(d.music.total) || 0,
+            app: fromId,
           };
-        } else if (!wins.has('music')) {
-          UI_MUSIC = { current: null, name: '', playing: false, progress: 0 };
+        } else {
+          const other = fromId === 'music' ? 'video' : 'music';
+          const ow = wins.get(other);
+          if (ow && UI_MUSIC.app === other && UI_MUSIC.playing) return;
+          UI_MUSIC = { current: null, name: '', playing: false, progress: 0, app: '', kind: '', currentTime: 0, duration: 0, index: 0, total: 0 };
         }
         syncIsland();
         return;
@@ -760,6 +1371,16 @@
 
   /* ---------------- 覆盖主桌面入口 ---------------- */
   function hookParentEntries() {
+    window.ploxOpenWindows = function () {
+      return [...wins.values()].map(w => ({ id: w.id, name: w.app.name, title: w.title || w.app.name,
+        min: !!w.min, focused: w.id === focusedId, mode: w.mode, topmost: !!w.topmost }));
+    };
+    window.ploxHistory = function () { return RECENT_HISTORY.slice(0, 12); };
+    window.ploxMedia = mediaSnapshot;
+    window.ploxMediaCmd = mediaCommand;
+    window.ploxWMFocus = function (id) { if (wins.has(id)) focusWin(id); };
+    window.ploxWMClose = function (id) { closeWin(id); };
+    window.ploxWMMin = function (id) { action(id, 'min'); };
     window.openApp = function (id, opts) { return openWin(id, opts); };
     window.openFiles = function (path) { return openWin('files', path ? { arg: path } : undefined); };
     window.openTransfer = function (p) { return openWin('transfer', p ? { arg: p } : undefined); };
@@ -792,9 +1413,15 @@
     rebindIsland();
     hookParentEntries();
     window.addEventListener('message', handleMessage);
-    window.addEventListener('resize', layoutSoon);
+    window.addEventListener('resize', () => { closeLayoutPop(); layoutSoon(); });
+    document.addEventListener('pointerdown', e => {
+      if (!layoutPop || layoutPop.hidden) return;
+      if (e.target.closest && (e.target.closest('.win-layout-pop') || e.target.closest('.wmax'))) return;
+      closeLayoutPop();
+    }, true);
     window.addEventListener('keydown', e => {
-      if (!focusedId) return;
+      if (e.key === 'Escape' && layoutPop && !layoutPop.hidden) { closeLayoutPop(); return; }
+      if (!focusedId || dragActive) return;
       if (e.altKey && e.shiftKey) {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (k === 'ArrowLeft') { e.preventDefault(); action(focusedId, 'left'); }
@@ -813,13 +1440,39 @@
     }, true);
     updateChrome();
     syncIsland();
+    // 原生任务栏命令队列：点击分组/预览可聚焦、最小化或关闭对应 DOM 窗口
+    let wmCmdSince = 0;
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch('/api/wm/cmd?since=' + wmCmdSince).then(x => x.json());
+        if (!r || !Array.isArray(r.cmds)) return;
+        r.cmds.forEach(c => {
+          wmCmdSince = Math.max(wmCmdSince, Number(c.seq) || wmCmdSince);
+          if (c.cmd === 'focus' && wins.has(c.id)) { if (wins.get(c.id).min) focusWin(c.id); else focusWin(c.id); }
+          else if (c.cmd === 'toggle' && wins.has(c.id)) {
+            const w = wins.get(c.id);
+            if (w.min) focusWin(c.id);
+            else if (focusedId === c.id) action(c.id, 'min');
+            else focusWin(c.id);
+          }
+          else if (c.cmd === 'min') action(c.id, 'min');
+          else if (c.cmd === 'close') closeWin(c.id);
+          else if (c.cmd === 'tile') autoTileAll();
+        });
+      } catch (e) {}
+    }, 1200);
     // 主题 / 动效切换时同步到所有已打开的嵌入窗口
     try {
       new MutationObserver(() => {
         const theme = document.documentElement.dataset.theme || 'light';
         const motion = document.documentElement.dataset.motion || 'lite';
         wins.forEach(w => {
-          try { w.iframe.contentWindow.postMessage({ ploxCmd: 'appearance', theme, motion }, '*'); } catch (err) {}
+          try {
+            const p = JSON.parse(localStorage.getItem('nova.prefs') || '{}');
+            const anims = [p.animWin !== false, p.animIsland !== false, p.animPanel !== false].map(v => v ? 1 : 0).join('');
+            w.iframe.contentWindow.postMessage({ ploxCmd: 'appearance', theme, motion, anims }, '*');
+          } catch (err) {}
         });
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-motion'] });
     } catch (err) {}

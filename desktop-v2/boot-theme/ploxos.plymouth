@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=ploxOS Vega Boot
+Description=ploxOS Vega-inspired boot animation with lumen glow, comet ring spinner and shimmering progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ploxos/images
+ScriptFile=/usr/share/plymouth/themes/ploxos/ploxos.script

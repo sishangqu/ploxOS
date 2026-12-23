@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ploxOS 浏览器
+Name[en]=ploxOS Browser
+Comment=Vega 浏览器 · 圆角界面 · 本地 AI 网页总结
+Exec=/usr/bin/plox-browser %u
+Icon=web-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

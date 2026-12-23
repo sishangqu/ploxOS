@@ -21,6 +21,8 @@ import shutil
 import socket
 import threading
 import time
+import tempfile
+import zipfile
 import urllib.parse
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +39,8 @@ DISCOVERY = True
 MAX_FILE = 4 * 1024 * 1024 * 1024
 CHUNK = 512 * 1024
 PEER_TIMEOUT = 15.0
+BIND_IP = ""
+IFACE = ""
 
 _configured = False
 _state_lock = threading.RLock()
@@ -46,7 +50,8 @@ _fail_lock = threading.Lock()
 _probe_lock = threading.Lock()
 _probing = set()
 
-_state = {"device_id": "", "name": "", "code": "", "manual_peers": []}
+_state = {"device_id": "", "name": "", "code": "", "manual_peers": [],
+          "port": PORT, "disc_port": DISC_PORT, "bind_ip": "", "iface": ""}
 _peers = {}          # remote device_id -> {id,name,ip,port,last_seen,manual}
 _jobs = OrderedDict()  # job_id -> job dict
 _received = []       # newest first
@@ -123,7 +128,26 @@ def _load_state_locked():
     for item in raw.get("manual_peers") or []:
         if isinstance(item, str) and _parse_addr(item) and item not in manual:
             manual.append(item)
-    _state.update(device_id=did, name=name, code=code, manual_peers=manual[:16])
+    bind_ip = str(raw.get("bind_ip") or "")
+    if bind_ip and not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", bind_ip):
+        bind_ip = ""
+    iface = str(raw.get("iface") or "")
+    if iface and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,20}", iface):
+        iface = ""
+    try:
+        sport = int(raw.get("port") or PORT)
+        if not (1024 <= sport <= 65535):
+            sport = PORT
+    except Exception:
+        sport = PORT
+    try:
+        sdisc = int(raw.get("disc_port") or DISC_PORT)
+        if not (1024 <= sdisc <= 65535):
+            sdisc = DISC_PORT
+    except Exception:
+        sdisc = DISC_PORT
+    _state.update(device_id=did, name=name, code=code, manual_peers=manual[:16],
+                  bind_ip=bind_ip, iface=iface, port=sport, disc_port=sdisc)
     _ensure_state_saved_locked()
 
 
@@ -135,6 +159,10 @@ def _ensure_state_saved_locked():
             "name": _state["name"],
             "code": _state["code"],
             "manual_peers": _state["manual_peers"],
+            "bind_ip": _state.get("bind_ip", ""),
+            "iface": _state.get("iface", ""),
+            "port": _state.get("port", PORT),
+            "disc_port": _state.get("disc_port", DISC_PORT),
         })
         try:
             os.chmod(os.path.join(STATE_DIR, "state.json"), 0o600)
@@ -168,14 +196,16 @@ def _save_received_locked():
 
 def configure(home=None, port=None, disc_port=None, discovery=None, inbox=None, state_dir=None):
     """初始化目录并加载状态；由 server.py 的 main() 调用，也可单独用于测试。"""
-    global HOME, STATE_DIR, INBOX, PORT, DISC_PORT, DISCOVERY, MAX_FILE, _configured
+    global HOME, STATE_DIR, INBOX, PORT, DISC_PORT, DISCOVERY, MAX_FILE, _configured, BIND_IP, IFACE
     HOME = home or os.environ.get("PLOXOS_HOME") or HOME
     STATE_DIR = state_dir or os.environ.get("PLOXOS_TRANSFER_DIR") or os.path.join(
         HOME, ".config", "ploxos", "transfer")
     INBOX = inbox or os.environ.get("PLOXOS_TRANSFER_INBOX") or os.path.join(
         HOME, "Downloads", "互传")
-    PORT = int(port or os.environ.get("PLOXOS_TRANSFER_PORT") or 8799)
-    DISC_PORT = int(disc_port or os.environ.get("PLOXOS_TRANSFER_DISC_PORT") or 45899)
+    env_bind = os.environ.get("PLOXOS_TRANSFER_BIND")
+    env_iface = os.environ.get("PLOXOS_TRANSFER_IFACE")
+    PORT = int(port or os.environ.get("PLOXOS_TRANSFER_PORT") or 0)
+    DISC_PORT = int(disc_port or os.environ.get("PLOXOS_TRANSFER_DISC_PORT") or 0)
     if discovery is None:
         discovery = os.environ.get("PLOXOS_TRANSFER_DISC", "1") != "0"
     DISCOVERY = bool(discovery)
@@ -190,6 +220,14 @@ def configure(home=None, port=None, disc_port=None, discovery=None, inbox=None, 
         pass
     with _state_lock:
         _load_state_locked()
+        if not port:
+            PORT = int(_state.get("port") or PORT)
+        if not disc_port:
+            DISC_PORT = int(_state.get("disc_port") or DISC_PORT)
+        if not env_bind:
+            BIND_IP = _state.get("bind_ip", "")
+        if not env_iface:
+            IFACE = _state.get("iface", "")
     with _inbox_lock:
         _load_received_locked()
     _configured = True
@@ -203,8 +241,8 @@ def _require_configured():
 # --------------------------------------------------------------------------
 # 网络地址工具
 # --------------------------------------------------------------------------
-def _iface_ipv4s():
-    ips = []
+def _all_iface_ipv4s():
+    items = []
     try:
         import fcntl
         import struct
@@ -215,8 +253,8 @@ def _iface_ipv4s():
                 ifreq = struct.pack("256s", name[:15].encode("utf-8", "ignore"))
                 res = fcntl.ioctl(s.fileno(), 0x8915, ifreq)  # SIOCGIFADDR
                 ip = socket.inet_ntoa(res[20:24])
-                if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
-                    ips.append(ip)
+                if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
+                    items.append((name, ip))
             except Exception:
                 pass
             finally:
@@ -227,7 +265,7 @@ def _iface_ipv4s():
                     pass
     except Exception:
         pass
-    if not ips:
+    if not items:
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(0.3)
@@ -235,11 +273,37 @@ def _iface_ipv4s():
             ip = s.getsockname()[0]
             s.close()
             if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
-                ips.append(ip)
+                items.append(("default", ip))
         except Exception:
             pass
-    return ips
+    return items
 
+
+def interfaces():
+    out = []
+    seen = set()
+    for name, ip in _all_iface_ipv4s():
+        if name in seen:
+            continue
+        seen.add(name)
+        out.append({"name": name, "ip": ip, "selected": (not IFACE or IFACE == name),
+                    "bind_match": (not BIND_IP or BIND_IP == ip)})
+    return out
+
+
+def _iface_ipv4s():
+    items = _all_iface_ipv4s()
+    if IFACE:
+        items = [x for x in items if x[0] == IFACE]
+    ips = []
+    for _n, ip in items:
+        if BIND_IP and ip != BIND_IP:
+            continue
+        if ip not in ips:
+            ips.append(ip)
+    if BIND_IP and BIND_IP not in ips:
+        ips.append(BIND_IP)
+    return ips
 
 def _broadcast_targets():
     out = ["255.255.255.255"]
@@ -360,7 +424,9 @@ def status():
     urls = ["http://%s:%d/" % (ip, PORT) for ip in _iface_ipv4s()]
     return {
         "ok": True, "version": VERSION, "id": did, "name": name, "code": code,
-        "port": PORT, "discovery": DISCOVERY,
+        "port": PORT, "disc_port": DISC_PORT, "bind_ip": BIND_IP, "iface": IFACE,
+        "interfaces": interfaces(),
+        "discovery": DISCOVERY,
         "urls": urls, "addresses": urls,
         "inbox": INBOX, "received_count": rc, "received_bytes": rb,
         "peer_count": online, "manual_peers": manual,
@@ -428,6 +494,86 @@ def set_name(name):
         _ensure_state_saved_locked()
     return {"ok": True, "name": n}
 
+
+def update_settings(payload):
+    """修改互传网卡 / 固定端口 / 固定监听地址；端口变更立即重绑服务。"""
+    global PORT, DISC_PORT, BIND_IP, IFACE
+    if not isinstance(payload, dict):
+        raise TransferError("参数无效", 400)
+    new_port = PORT
+    new_disc = DISC_PORT
+    new_bind = BIND_IP
+    new_iface = IFACE
+    if "port" in payload and str(payload.get("port")).strip() != "":
+        try:
+            new_port = int(payload.get("port"))
+        except Exception:
+            raise TransferError("端口必须是数字", 400)
+        if not (1024 <= new_port <= 65535):
+            raise TransferError("端口范围 1024–65535（避免占用系统端口）", 400)
+        if new_port == 8765:
+            raise TransferError("8765 是系统桌面服务端口，请换一个端口", 400)
+    if "disc_port" in payload and str(payload.get("disc_port")).strip() != "":
+        try:
+            new_disc = int(payload.get("disc_port"))
+        except Exception:
+            raise TransferError("发现端口必须是数字", 400)
+        if not (1024 <= new_disc <= 65535):
+            raise TransferError("发现端口范围 1024–65535", 400)
+    if "bind_ip" in payload:
+        new_bind = str(payload.get("bind_ip") or "").strip()
+        if new_bind and not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", new_bind):
+            raise TransferError("监听地址格式应为 IPv4，如 192.168.1.20，或留空自动", 400)
+    if "iface" in payload:
+        new_iface = str(payload.get("iface") or "").strip()
+        if new_iface and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,20}", new_iface):
+            raise TransferError("网卡名称无效", 400)
+        if new_iface:
+            names = [x["name"] for x in interfaces()]
+            if new_iface not in names:
+                raise TransferError("找不到网卡：" + new_iface, 400)
+
+    old = (PORT, DISC_PORT, BIND_IP, IFACE)
+    port_changed = (new_port != PORT or new_bind != BIND_IP)
+    if new_port != PORT and _service is not None:
+        try:
+            srv = _TransferHTTPServer((new_bind or "0.0.0.0", new_port), TransferHandler)
+            old_srv = _service
+            globals()["_service"] = srv
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5},
+                             daemon=True, name="plox-transfer-http").start()
+            try:
+                old_srv.shutdown()
+                old_srv.server_close()
+            except Exception:
+                pass
+        except Exception as e:
+            raise TransferError("新端口 %d 绑定失败：%s" % (new_port, str(e)[:80]), 409)
+    elif new_bind != BIND_IP and _service is not None:
+        # 仅监听地址变化：同样重建服务，失败则回退
+        try:
+            srv = _TransferHTTPServer((new_bind or "0.0.0.0", new_port), TransferHandler)
+            old_srv = _service
+            globals()["_service"] = srv
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5},
+                             daemon=True, name="plox-transfer-http").start()
+            try:
+                old_srv.shutdown()
+                old_srv.server_close()
+            except Exception:
+                pass
+        except Exception as e:
+            PORT, DISC_PORT, BIND_IP, IFACE = old
+            raise TransferError("监听地址绑定失败：%s" % str(e)[:80], 409)
+
+    PORT, DISC_PORT, BIND_IP, IFACE = new_port, new_disc, new_bind, new_iface
+    with _state_lock:
+        _state.update(port=PORT, disc_port=DISC_PORT, bind_ip=BIND_IP, iface=IFACE)
+        _ensure_state_saved_locked()
+    # 发现线程：发现端口/网卡变化时重启 UDP 监听
+    if new_disc != old[1] or new_iface != old[3] or new_bind != old[2]:
+        _restart_discovery()
+    return {"ok": True, "status": status(), "restarted": bool(port_changed)}
 
 def add_peer(addr):
     _require_configured()
@@ -514,50 +660,95 @@ def _resolve_peer(key, addr=None):
 def send_file(peer_key, path, code, addr=None):
     _require_configured()
     path = str(path or "")
-    if not path.startswith("/") or not os.path.isfile(path):
-        raise TransferError("要发送的文件不存在", 400)
-    name = os.path.basename(path)
+    temp_zip = ""
+    if path.startswith("/") and os.path.isdir(path):
+        base_name = os.path.basename(path.rstrip("/")) or "文件夹"
+        safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", base_name)[:80] or "folder"
+        try:
+            os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+            fd, temp_zip = tempfile.mkstemp(prefix=".send-", suffix=".zip", dir=STATE_DIR)
+            os.close(fd)
+            with zipfile.ZipFile(temp_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+                count = 0
+                for root, dirs, names in os.walk(path):
+                    dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+                    for n in names:
+                        fp = os.path.join(root, n)
+                        if os.path.islink(fp):
+                            continue
+                        rel = os.path.relpath(fp, os.path.dirname(path.rstrip("/")))
+                        z.write(fp, rel)
+                        count += 1
+                        if count > 20000:
+                            raise TransferError("文件夹内文件过多（上限 20000 个）", 400)
+        except TransferError:
+            _silent_unlink(temp_zip)
+            raise
+        except Exception as e:
+            _silent_unlink(temp_zip)
+            raise TransferError("打包文件夹失败：" + str(e)[:120], 500)
+        path = temp_zip
+        name = safe + ".zip"
+    else:
+        if not path.startswith("/") or not os.path.isfile(path):
+            raise TransferError("要发送的文件不存在", 400)
+        name = os.path.basename(path)
     if not name:
         raise TransferError("文件名不合法", 400)
     try:
         size = os.stat(path).st_size
     except OSError as e:
+        _silent_unlink(temp_zip)
         raise TransferError("无法读取文件：" + str(e), 400)
     if size > MAX_FILE:
+        _silent_unlink(temp_zip)
         raise TransferError("文件超过大小上限", 413)
     code = str(code or "").strip()
     if not re.fullmatch(r"\d{6}", code):
+        _silent_unlink(temp_zip)
         raise TransferError("请输入对方设备显示的 6 位接收码", 400)
-    peer = _resolve_peer(peer_key, addr)
+    try:
+        peer = _resolve_peer(peer_key, addr)
+    except Exception:
+        _silent_unlink(temp_zip)
+        raise
     jid = secrets.token_hex(8)
     job = {
         "id": jid, "name": name, "size": size, "sent": 0, "state": "sending",
         "peer_id": peer["id"], "peer_name": peer["name"], "peer_addr": "%s:%d" % (peer["ip"], peer["port"]),
         "started": time.time(), "ended": 0, "error": "", "saved_as": "", "progress": 0,
+        "resumable": True, "attempt": 1, "offset": 0, "folder": bool(temp_zip),
+        "temp_zip": temp_zip,
     }
     with _jobs_lock:
         _jobs[jid] = job
         while len(_jobs) > 40:
             _jobs.popitem(last=False)
     threading.Thread(target=_send_worker, args=(
-        jid, peer["ip"], peer["port"], path, name, size, code, peer["id"], peer["name"]),
+        jid, peer["ip"], peer["port"], path, name, size, code, peer["id"], peer["name"], temp_zip),
         daemon=True, name="plox-transfer-send").start()
     return {"ok": True, "job": dict(job)}
 
 
 def _job_update(jid, **kw):
+    cleanup = ""
     with _jobs_lock:
         j = _jobs.get(jid)
         if j is not None:
             j.update(kw)
+            if kw.get("state") in ("done", "error") and j.get("temp_zip"):
+                cleanup = j.get("temp_zip")
+    if cleanup:
+        _silent_unlink(cleanup)
 
 
-def _precheck_remote(ip, port, code, size):
-    """发送前先做一次轻量校验：接收码是否正确、是否被限流、文件是否超限。"""
+def _precheck_remote(ip, port, code, size, name="", transfer_id=""):
+    """发送前校验接收码与可续传偏移。"""
     conn = None
     try:
         conn = http.client.HTTPConnection(ip, port, timeout=10)
-        payload = json.dumps({"code": code, "size": int(size)}).encode("utf-8")
+        payload = json.dumps({"code": code, "size": int(size), "name": name,
+                              "transfer_id": transfer_id}).encode("utf-8")
         conn.request("POST", "/precheck", body=payload, headers={
             "Content-Type": "application/json", "Content-Length": str(len(payload)),
             "Connection": "close"})
@@ -583,41 +774,54 @@ def _precheck_remote(ip, port, code, size):
         except Exception:
             pass
 
-
-def _send_worker(jid, ip, port, path, name, size, code, peer_id, peer_name):
-    conn = None
-    sent = 0
-    try:
-        st, pre = _precheck_remote(ip, port, code, size)
-        if st != 200 or not pre.get("ok"):
-            err = pre.get("error") or ("对方拒绝接收 (%d)" % st)
-            if st == 403 and "接收码" in err:
-                pass
-            _job_update(jid, state="error", error=err, ended=time.time())
-            return
-        with open(path, "rb") as f:
-            conn = http.client.HTTPConnection(ip, port, timeout=30)
-            conn.connect()
-            try:
-                conn.sock.settimeout(60)
-            except Exception:
-                pass
-            headers = {
-                "Content-Length": str(size),
-                "Content-Type": "application/octet-stream",
-                "X-Plox-Code": code,
-                "X-Plox-File": urllib.parse.quote(name, safe=""),
-                "X-Plox-From-Id": _state.get("device_id", ""),
-                "X-Plox-From-Name": urllib.parse.quote(_state.get("name", "ploxOS"), safe=""),
-                "X-Plox-Transfer-Id": jid,
-                "Connection": "close",
-            }
-            conn.putrequest("POST", "/recv", skip_accept_encoding=True)
-            for k, v in headers.items():
-                conn.putheader(k, v)
-            conn.endheaders()
-            last_push = 0.0
-            try:
+def _send_worker(jid, ip, port, path, name, size, code, peer_id, peer_name, temp_zip=""):
+    last_err = ""
+    max_attempts = 4
+    for attempt in range(1, max_attempts + 1):
+        conn = None
+        try:
+            st, pre = _precheck_remote(ip, port, code, size, name, jid)
+            if st != 200 or not pre.get("ok"):
+                err = pre.get("error") or ("对方拒绝接收 (%d)" % st)
+                if st in (401, 403, 429, 413) or attempt >= max_attempts:
+                    _job_update(jid, state="error", error=err, ended=time.time())
+                    return
+                last_err = err
+                _job_update(jid, state="retrying", error=err, attempt=attempt, ended=0)
+                time.sleep(1.2)
+                continue
+            offset = int(pre.get("offset") or 0)
+            if offset < 0 or offset > size:
+                offset = 0
+            sent = offset
+            _job_update(jid, state="sending", attempt=attempt, offset=offset,
+                        sent=sent, error="",
+                        progress=min(99, int(sent * 100 / max(1, size))) if sent < size else 99)
+            with open(path, "rb") as f:
+                f.seek(offset)
+                conn = http.client.HTTPConnection(ip, port, timeout=30)
+                conn.connect()
+                try:
+                    conn.sock.settimeout(60)
+                except Exception:
+                    pass
+                headers = {
+                    "Content-Length": str(size - offset),
+                    "Content-Type": "application/octet-stream",
+                    "X-Plox-Code": code,
+                    "X-Plox-File": urllib.parse.quote(name, safe=""),
+                    "X-Plox-From-Id": _state.get("device_id", ""),
+                    "X-Plox-From-Name": urllib.parse.quote(_state.get("name", "ploxOS"), safe=""),
+                    "X-Plox-Transfer-Id": jid,
+                    "X-Plox-Offset": str(offset),
+                    "X-Plox-Total-Size": str(size),
+                    "Connection": "close",
+                }
+                conn.putrequest("POST", "/recv", skip_accept_encoding=True)
+                for k, v in headers.items():
+                    conn.putheader(k, v)
+                conn.endheaders()
+                last_push = 0.0
                 while sent < size:
                     buf = f.read(min(CHUNK, size - sent))
                     if not buf:
@@ -626,44 +830,53 @@ def _send_worker(jid, ip, port, path, name, size, code, peer_id, peer_name):
                     sent += len(buf)
                     now = time.time()
                     if now - last_push > 0.08 or sent >= size:
-                        _job_update(jid, sent=sent, progress=min(99, int(sent * 100 / max(1, size))) if sent < size else 99)
+                        _job_update(jid, sent=sent, offset=offset,
+                                    progress=min(99, int(sent * 100 / max(1, size))) if sent < size else 99)
                         last_push = now
-            except (BrokenPipeError, ConnectionResetError):
-                # 对端可能在中途拒收（例如接收码刚好被重置）：尝试读取它返回的 JSON 错误
-                pass
-            try:
                 resp = conn.getresponse()
-            except Exception:
-                raise IOError("对方提前关闭了连接（可能拒收或接收码已变更）")
-            raw = resp.read(65536)
-            data = {}
-            try:
-                data = json.loads(raw.decode("utf-8", "replace"))
-            except Exception:
+                raw = resp.read(65536)
                 data = {}
-            if resp.status == 200 and data.get("ok"):
-                _job_update(jid, state="done", sent=size, progress=100, ended=time.time(),
-                            saved_as=str(data.get("name") or data.get("saved_as") or name))
-            else:
+                try:
+                    data = json.loads(raw.decode("utf-8", "replace"))
+                except Exception:
+                    data = {}
+                if resp.status == 200 and data.get("ok"):
+                    _job_update(jid, state="done", sent=size, progress=100, ended=time.time(),
+                                saved_as=str(data.get("name") or data.get("saved_as") or name))
+                    return
                 err = data.get("error") or ("对方返回错误 (%d)" % resp.status)
                 if resp.status in (401, 403):
                     err = "对方接收码不正确"
-                _job_update(jid, state="error", error=err, ended=time.time())
-    except socket.timeout:
-        _job_update(jid, state="error", error="连接或传输超时", ended=time.time())
-    except ConnectionRefusedError:
-        _job_update(jid, state="error", error="对方拒绝连接（设备可能已离线）", ended=time.time())
-    except FileNotFoundError:
-        _job_update(jid, state="error", error="本地文件已不存在", ended=time.time())
-    except Exception as e:
-        _job_update(jid, state="error", error="发送失败：" + str(e)[:120], ended=time.time())
-    finally:
-        try:
-            if conn:
-                conn.close()
-        except Exception:
-            pass
-
+                if resp.status in (400, 401, 403, 413, 507) or attempt >= max_attempts:
+                    _job_update(jid, state="error", error=err, ended=time.time())
+                    return
+                last_err = err
+                _job_update(jid, state="retrying", error=err, attempt=attempt, ended=0,
+                            sent=sent, progress=min(99, int(sent * 100 / max(1, size))))
+        except (socket.timeout, ConnectionError, OSError, IOError, http.client.HTTPException) as e:
+            last_err = "连接中断：" + str(e)[:100]
+            if attempt >= max_attempts:
+                _job_update(jid, state="error", error="传输多次中断：" + last_err, ended=time.time())
+                return
+            _job_update(jid, state="retrying", error=last_err + "，正在断点续传…",
+                        attempt=attempt, ended=0)
+        except FileNotFoundError:
+            _job_update(jid, state="error", error="本地文件已不存在", ended=time.time())
+            return
+        except Exception as e:
+            last_err = str(e)[:120]
+            if attempt >= max_attempts:
+                _job_update(jid, state="error", error="发送失败：" + last_err, ended=time.time())
+                return
+            _job_update(jid, state="retrying", error=last_err, attempt=attempt, ended=0)
+        finally:
+            try:
+                if conn:
+                    conn.close()
+            except Exception:
+                pass
+        time.sleep(1.2)
+    _job_update(jid, state="error", error=last_err or "发送失败", ended=time.time())
 
 # --------------------------------------------------------------------------
 # 接收（校验、落盘）
@@ -1027,7 +1240,19 @@ class TransferHandler(BaseHTTPRequestHandler):
             size = 0
         if size > MAX_FILE:
             raise TransferError("文件超过接收大小上限", 413)
-        return self._json(200, {"ok": True, "name": _sanitize_name(data.get("name") or "")})
+        tid = str(data.get("transfer_id") or "")
+        offset = 0
+        if re.fullmatch(r"[a-f0-9]{8,32}", tid) and size:
+            pp = os.path.join(INBOX, ".resume-%s.part" % tid)
+            try:
+                if os.path.isfile(pp):
+                    offset = os.path.getsize(pp)
+                    if offset > size:
+                        offset = 0
+            except OSError:
+                offset = 0
+        return self._json(200, {"ok": True, "name": _sanitize_name(data.get("name") or ""),
+                                "offset": offset, "resume_supported": True})
 
     def _recv(self):
         ip = self.client_address[0] if self.client_address else "?"
@@ -1064,10 +1289,62 @@ class TransferHandler(BaseHTTPRequestHandler):
         except Exception:
             pass
         from_id = self.headers.get("X-Plox-From-Id") or ""
+        tid = str(self.headers.get("X-Plox-Transfer-Id") or "")
+        if re.fullmatch(r"[a-f0-9]{8,32}", tid):
+            return self._recv_resume_resp(raw_name, length, from_name, from_id, ip, tid)
         part = _receive_into_inbox(self.rfile, length, from_name, from_id, ip)
         final_name = _place_in_inbox(part, raw_name, length, from_name, from_id, ip)
         return self._json(200, {"ok": True, "name": final_name, "saved_as": final_name,
                                 "size": length, "from": _sanitize_device_name(from_name) or ip})
+
+    def _recv_resume_resp(self, raw_name, length, from_name, from_id, ip, tid):
+        try:
+            offset = int(self.headers.get("X-Plox-Offset") or 0)
+            total = int(self.headers.get("X-Plox-Total-Size") or (offset + length))
+        except ValueError:
+            raise TransferError("续传参数不合法", 400)
+        if offset < 0 or total < 0 or total > MAX_FILE or length != total - offset:
+            raise TransferError("续传长度不匹配", 400)
+        try:
+            os.makedirs(INBOX, exist_ok=True)
+        except Exception as e:
+            raise TransferError("无法创建接收目录：" + str(e), 500)
+        try:
+            free = shutil.disk_usage(INBOX).free
+        except Exception:
+            free = 0
+        if free and free < length + 32 * 1024 * 1024:
+            raise TransferError("接收方磁盘空间不足", 507)
+        part = os.path.join(INBOX, ".resume-%s.part" % tid)
+        # 若本端已有进度与对方不同（对方重试但本地 .part 更长/更短），以本地文件大小为准要求重传
+        try:
+            have = os.path.getsize(part) if os.path.isfile(part) else 0
+        except OSError:
+            have = 0
+        if have != offset:
+            # 偏移不一致：返回 409 让发送端重新 precheck 对齐
+            raise TransferError("续传偏移不一致（本端 %d，对方 %d），请重试" % (have, offset), 409)
+        written = offset
+        try:
+            mode = "ab" if offset > 0 else "wb"
+            with open(part, mode) as out:
+                while written < total:
+                    chunk = self.rfile.read(min(CHUNK, total - written))
+                    if not chunk:
+                        raise TransferError("上传中断：已保留 %d 字节，可断点续传" % written, 400)
+                    out.write(chunk)
+                    written += len(chunk)
+                out.flush()
+        except TransferError:
+            raise
+        except (socket.timeout, TimeoutError):
+            raise TransferError("接收超时，已保留 %d 字节可续传" % written, 408)
+        except OSError as e:
+            raise TransferError("写入失败：" + str(e)[:100], 507)
+        final_name = _place_in_inbox(part, raw_name, total, from_name, from_id, ip)
+        return self._json(200, {"ok": True, "name": final_name, "saved_as": final_name,
+                                "size": total, "from": _sanitize_device_name(from_name) or ip,
+                                "resumed_from": offset})
 
 
 # --------------------------------------------------------------------------
@@ -1105,12 +1382,24 @@ def _maintenance_loop():
                 _probe_manual_once(addr, manual=True)
             for addr in autos:
                 _probe_manual_once(addr, manual=False)
+            # 清理超过 48 小时未完成的断点临时文件
+            try:
+                cutoff = time.time() - 48 * 3600
+                if os.path.isdir(INBOX):
+                    for fn in os.listdir(INBOX):
+                        if fn.startswith(".resume-") and fn.endswith(".part"):
+                            fp = os.path.join(INBOX, fn)
+                            if os.path.getmtime(fp) < cutoff:
+                                os.unlink(fp)
+            except Exception:
+                pass
         except Exception:
             pass
         _stop.wait(4.0)
 
 
-def _discovery_loop():
+def _discovery_loop(stop_ev=None):
+    stop_ev = stop_ev or _stop
     sock = None
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1119,7 +1408,12 @@ def _discovery_loop():
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         except Exception:
             pass
-        sock.bind(("", DISC_PORT))
+        if IFACE:
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, 25, (IFACE + "\0").encode()[:16])  # SO_BINDTODEVICE
+            except Exception:
+                pass
+        sock.bind((BIND_IP or "", DISC_PORT))
         sock.settimeout(1.0)
     except Exception:
         try:
@@ -1129,7 +1423,7 @@ def _discovery_loop():
             pass
         return
     last_announce = 0.0
-    while not _stop.is_set():
+    while not _stop.is_set() and not stop_ev.is_set():
         now = time.time()
         if now - last_announce > 5.0:
             last_announce = now
@@ -1164,6 +1458,21 @@ def _discovery_loop():
         sock.close()
     except Exception:
         pass
+
+
+_disc_stop = threading.Event()
+_disc_thread = None
+
+
+def _restart_discovery():
+    global _disc_thread
+    _disc_stop.set()
+    time.sleep(0.05)
+    _disc_stop = threading.Event()
+    if DISCOVERY:
+        _disc_thread = threading.Thread(target=_discovery_loop, args=(_disc_stop,), daemon=True,
+                                        name="plox-transfer-disc")
+        _disc_thread.start()
 
 
 def refresh(now=False):
@@ -1207,7 +1516,7 @@ def start(home=None, port=None, disc_port=None, discovery=None):
         return _service
     _stop.clear()
     try:
-        srv = _TransferHTTPServer(("0.0.0.0", PORT), TransferHandler)
+        srv = _TransferHTTPServer((BIND_IP or "0.0.0.0", PORT), TransferHandler)
         _service = srv
     except Exception as e:
         # 端口被占用等情况：不拖垮主服务，status 里 running=False；错误留在 stderr

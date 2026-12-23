@@ -18,6 +18,7 @@ import json
 import mimetypes
 import os
 import secrets
+import signal
 import tempfile
 import nova_install as nvi
 import plox_transfer
@@ -31,6 +32,9 @@ import stat
 import subprocess
 import sys
 import threading
+import zipfile
+import xml.etree.ElementTree as ET
+import posixpath
 import time
 import urllib.error
 import urllib.request
@@ -40,7 +44,12 @@ from email.parser import BytesParser
 from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs, unquote
+try:
+    import plox_extras
+except Exception as _extras_err:
+    plox_extras = None
+    print("plox_extras import failed:", _extras_err, flush=True)
+from urllib.parse import urlparse, parse_qs, unquote, quote
 
 SHELL_DIR = os.path.dirname(os.path.abspath(__file__)) + "/shell"
 BIND = ("127.0.0.1", int(os.environ.get("PLOXOS_SHELL_PORT", "8765")))
@@ -239,6 +248,54 @@ AI_LOADING = False
 AI_LOAD_START = 0.0
 AI_LOAD_STAGE = ""
 AI_LOAD_PROGRESS = 0
+_AI_HEALTH_CACHE = {"at": -1.0, "ready": False}
+_AI_HEALTH_LOCK = threading.Lock()
+_BROWSER_AI_CACHE = {}
+_BROWSER_AI_CACHE_LOCK = threading.Lock()
+_BROWSER_AI_CACHE_TTL = 1800
+_BROWSER_AI_CACHE_MAX = 24
+BROWSER_AI_READ_TIMEOUT = 1800
+BROWSER_AI_TOTAL_TIMEOUT = 1800
+_BROWSER_AI_PROGRESS_LOCK = threading.Lock()
+_BROWSER_AI_PROGRESS = {
+    "job_id": "", "phase": "idle", "started": 0.0, "updated": 0.0,
+    "elapsed": 0, "chars": 0, "partial": "", "message": "",
+    "model": AI_MODEL_LABEL, "error": "",
+}
+
+
+def browser_ai_progress(job_id=""):
+    with _BROWSER_AI_PROGRESS_LOCK:
+        p = dict(_BROWSER_AI_PROGRESS)
+    if job_id and p.get("job_id") != job_id:
+        return {"ok": True, "active": False, "phase": "idle", "elapsed": 0}
+    started = float(p.get("started") or 0.0)
+    if started and p.get("phase") not in ("done", "error", "idle"):
+        p["elapsed"] = max(0, int(time.time() - started))
+    p["active"] = p.get("phase") not in ("done", "error", "idle")
+    p["ok"] = True
+    return p
+
+
+def _browser_ai_progress_set(job_id, phase=None, **kw):
+    with _BROWSER_AI_PROGRESS_LOCK:
+        now = time.time()
+        if _BROWSER_AI_PROGRESS.get("job_id") != job_id or phase == "preparing":
+            _BROWSER_AI_PROGRESS.update({
+                "job_id": job_id, "phase": "preparing", "started": now,
+                "updated": now, "elapsed": 0, "chars": 0, "partial": "",
+                "message": "", "error": "",
+            })
+        if phase:
+            _BROWSER_AI_PROGRESS["phase"] = phase
+        if kw.get("error") is not None:
+            _BROWSER_AI_PROGRESS["error"] = str(kw.get("error") or "")[:200]
+        for k in ("message", "partial", "chars"):
+            if k in kw:
+                _BROWSER_AI_PROGRESS[k] = kw[k]
+        started = float(_BROWSER_AI_PROGRESS.get("started") or now)
+        _BROWSER_AI_PROGRESS["updated"] = now
+        _BROWSER_AI_PROGRESS["elapsed"] = max(0, int(now - started))
 
 
 def _cpu_flags():
@@ -282,7 +339,9 @@ def ai_threads():
         except Exception:
             pass
     cpus = os.cpu_count() or 2
-    return max(1, min(2, cpus // 2))
+    # 至少给 AI 分配到可用核心数（上限 2）：双核虚拟机/老机器也能用满两线程，
+    # 网页总结在慢速环境（如 TCG 虚拟机）下不会因为只用单线程而超时。
+    return max(1, min(2, cpus))
 
 AI_SYSTEM_PROMPT = (
     "你是 ploxOS 的本地系统助手，运行在用户自己的电脑上。"
@@ -313,6 +372,19 @@ def ai_health(timeout=1.0):
         return False
 
 
+def _ai_ready_cached(ttl=0.35):
+    """短缓存健康状态，避免前端状态轮询反复打开 loopback 连接。"""
+    now = time.time()
+    with _AI_HEALTH_LOCK:
+        if now - _AI_HEALTH_CACHE["at"] <= ttl:
+            return _AI_HEALTH_CACHE["ready"]
+    ready = ai_health(timeout=0.35)
+    with _AI_HEALTH_LOCK:
+        _AI_HEALTH_CACHE["at"] = now
+        _AI_HEALTH_CACHE["ready"] = ready
+    return ready
+
+
 def ai_status():
     installed = os.path.isfile(AI_MODEL_PATH) and os.path.isfile(AI_SERVER)
     size = 0
@@ -323,7 +395,7 @@ def ai_status():
         pass
     proc = AI_PROC
     running = bool(proc and proc.poll() is None)
-    ready = ai_health(timeout=0.35)
+    ready = _ai_ready_cached(0.35)
     loading = bool(AI_LOADING and not ready)
     elapsed = int(max(0, time.time() - AI_LOAD_START)) if AI_LOAD_START else 0
     progress = AI_LOAD_PROGRESS
@@ -510,6 +582,7 @@ def ai_chat(data):
         "top_p": 0.9,
         "max_tokens": 640,
         "stream": False,
+        "cache_prompt": True,
     }
     req = urllib.request.Request(
         f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
@@ -538,6 +611,307 @@ def ai_chat(data):
     return {"ok": True, "reply": reply, "model": AI_MODEL_LABEL,
             "usage": body.get("usage") or {}, "timings": body.get("timings") or {}}
 
+
+
+# ---- v4.35 浏览器 AI 网页总结 ----
+class _BrowserHTMLText(HTMLParser):
+    _SKIP = {"script", "style", "noscript", "svg", "template", "nav", "footer", "aside", "form", "button", "select"}
+    _BLOCK = {"p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "article", "section", "main", "tr", "td", "br"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self._SKIP:
+            self._skip += 1
+        elif tag in self._BLOCK and not self._skip:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in self._SKIP and self._skip:
+            self._skip -= 1
+        elif tag in self._BLOCK and not self._skip:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.parts.append(data)
+
+
+def _browser_clean_text(text, limit=1900):
+    try:
+        import html as _html
+        text = _html.unescape(str(text or ""))
+    except Exception:
+        pass
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r"\n\s*\n+", "\n\n", text)
+    lines = [ln.strip() for ln in text.split("\n")]
+    seen = set()
+    out = []
+    for ln in lines:
+        if not ln:
+            if out and out[-1] != "":
+                out.append("")
+            continue
+        if len(ln) < 3 and ln in ("|", "·", "»", ">", "<"):
+            continue
+        if ln in seen:
+            continue
+        seen.add(ln)
+        out.append(ln)
+    text = "\n".join(out).strip()
+    if len(text) > limit:
+        head = int(limit * 0.74)
+        tail = limit - head - len("\n……\n")
+        text = text[:head] + "\n……\n" + text[-tail:]
+    return text
+
+
+def _browser_fetch_page_text(url):
+    """当浏览器没有拿到可读正文时，由后端兜底抓取网页文本（仅本地回环调用）。"""
+    u = urlparse(url)
+    if u.scheme == "file":
+        path = unquote(u.path)
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                raw = f.read(300000)
+            if path.lower().endswith((".html", ".htm", ".xhtml")):
+                parser = _BrowserHTMLText()
+                parser.feed(raw)
+                return _browser_clean_text("".join(parser.parts))
+            return _browser_clean_text(raw)
+        except Exception:
+            return ""
+    if u.scheme not in ("http", "https"):
+        return ""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.43",
+        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=18) as r:
+            ctype = r.headers.get("Content-Type", "")
+            raw = r.read(700000)
+            charset = "utf-8"
+            m = re.search(r"charset=([\w\-]+)", ctype, re.I)
+            if not m:
+                m = re.search(rb"charset=[\"']?([\w\-]+)", raw[:4096], re.I)
+                if m:
+                    charset = m.group(1).decode("ascii", "ignore") if isinstance(m.group(1), bytes) else m.group(1)
+            elif m:
+                charset = m.group(1)
+            try:
+                html = raw.decode(charset, "replace")
+            except Exception:
+                html = raw.decode("utf-8", "replace")
+        if "html" in ctype.lower() or "<html" in html[:500].lower() or "<body" in html[:1500].lower():
+            parser = _BrowserHTMLText()
+            parser.feed(html)
+            text = "".join(parser.parts)
+        else:
+            text = html
+        return _browser_clean_text(text)
+    except Exception:
+        return ""
+
+
+def _browser_trim_tokens(text, budget):
+    """按 Qwen 粗略 token 预算截取正文（英文约 3.7 字符/token，中文约 1.5 字/token）。
+    本地 0.5B 模型在 CPU 上推理较慢，控制提示词长度能让网页总结在十几秒内完成。"""
+    cost = 0.0
+    cut = 0
+    for i, ch in enumerate(text):
+        cost += 0.27 if ord(ch) < 128 else 0.68
+        if cost > budget:
+            break
+        cut = i + 1
+    out = text[:cut]
+    if cut < len(text) and len(out) > 40:
+        floor = int(len(out) * 0.58)
+        for sep in ("。", "！", "？", "\n", "；", ". ", "! ", "? "):
+            pos = out.rfind(sep)
+            if pos >= floor:
+                out = out[:pos + len(sep)]
+                break
+    return out.strip()
+
+
+def _browser_ai_cache_key(url, title, mode, question, page_text):
+    raw = "\x1f".join([mode, question, title[:120], url[:400], page_text])
+    return hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()
+
+
+def _browser_ai_cache_get(key):
+    now = time.time()
+    with _BROWSER_AI_CACHE_LOCK:
+        item = _BROWSER_AI_CACHE.get(key)
+        if not item:
+            return None
+        if now - item.get("at", 0.0) > _BROWSER_AI_CACHE_TTL:
+            _BROWSER_AI_CACHE.pop(key, None)
+            return None
+        return dict(item.get("result") or {})
+
+
+def _browser_ai_cache_put(key, result):
+    now = time.time()
+    with _BROWSER_AI_CACHE_LOCK:
+        _BROWSER_AI_CACHE[key] = {"at": now, "result": dict(result)}
+        if len(_BROWSER_AI_CACHE) > _BROWSER_AI_CACHE_MAX:
+            keep = sorted(_BROWSER_AI_CACHE.items(),
+                          key=lambda kv: kv[1].get("at", 0.0))[-_BROWSER_AI_CACHE_MAX:]
+            _BROWSER_AI_CACHE.clear()
+            _BROWSER_AI_CACHE.update(dict(keep))
+
+
+def browser_ai_summarize(data):
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "请求格式错误"}
+    job_id = str(data.get("job_id") or "").strip()[:96]
+    if not job_id:
+        job_id = "srv-%d" % int(time.time() * 1000)
+    _browser_ai_progress_set(job_id, "preparing", message="正在读取网页正文…")
+    url = str(data.get("url") or "").strip()[:1200]
+    title = str(data.get("title") or "").strip()[:120] or "未命名网页"
+    mode = str(data.get("mode") or "bullets").strip().lower()
+    if mode not in ("brief", "bullets", "detailed"):
+        mode = "bullets"
+    question = str(data.get("question") or "").strip()[:200]
+    text_budget = {"brief": 130, "bullets": 220, "detailed": 300}.get(mode, 220)
+    if question:
+        text_budget = min(text_budget, 260)
+    page_text = _browser_clean_text(data.get("text") or "", limit=3000)
+    page_text = _browser_trim_tokens(page_text, text_budget)
+    if len(page_text) < 40:
+        _browser_ai_progress_set(job_id, "preparing", message="浏览器未提取到正文，正在由本地服务读取页面…")
+        raw = _browser_fetch_page_text(url)
+        page_text = _browser_trim_tokens(_browser_clean_text(raw, limit=3000), text_budget)
+    if len(page_text) < 24:
+        err = "这个页面没有可提取的正文（可能是图片、PDF 或需要登录）"
+        _browser_ai_progress_set(job_id, "error", message=err, error=err)
+        return {"ok": False, "error": err}
+
+    cache_key = _browser_ai_cache_key(url, title, mode, question, page_text)
+    cached = _browser_ai_cache_get(cache_key)
+    if cached:
+        cached["cached"] = True
+        cached["chars"] = len(page_text)
+        cached["job_id"] = job_id
+        _browser_ai_progress_set(job_id, "done", message="已命中本地缓存", partial="")
+        return cached
+
+    system = "你是网页总结助手。只依据正文回答，不编造，不用 Markdown，无论正文语言必须用简体中文输出。"
+    if question:
+        style = f"先给结论，再依据正文回答（120 字内）。问题：{question}"
+    elif mode == "brief":
+        style = "用简体中文写 2 句话核心摘要，60 字内。"
+    elif mode == "detailed":
+        style = "写 2 段简明总结（180～260 字），涵盖主题、关键信息和结论，不要分点。"
+    else:
+        style = "提炼 3～5 条要点，每条 35 字内，每行以「• 」开头，不要其他文字。"
+    user = f"标题：{title[:70]}\n任务：{style}\n正文：\n{page_text}"
+    _browser_ai_progress_set(job_id, "loading_model",
+                             message="正在准备本地 AI 模型（首次调用需先加载模型）…")
+    ok, err = ai_start(wait=240)
+    if not ok:
+        _browser_ai_progress_set(job_id, "error", message=str(err), error=str(err))
+        return {"ok": False, "error": err, "installed": os.path.isfile(AI_MODEL_PATH), "job_id": job_id}
+    max_tok = 160 if question else (90 if mode == "brief" else (300 if mode == "detailed" else 180))
+    payload = {
+        "model": "ploxos-local",
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0.25,
+        "top_p": 0.82,
+        "repeat_penalty": 1.08,
+        "max_tokens": max_tok,
+        "stream": True,
+        "cache_prompt": True,
+    }
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
+        method="POST",
+    )
+    _browser_ai_progress_set(job_id, "generating",
+                             message="本地 AI 正在阅读并生成总结（慢速设备会自动延长等待时间）…",
+                             partial="", chars=0)
+    started = time.time()
+    deadline = started + BROWSER_AI_TOTAL_TIMEOUT
+    parts = []
+    timings = {}
+    reply = ""
+    try:
+        with urllib.request.urlopen(req, timeout=BROWSER_AI_READ_TIMEOUT) as r:
+            for raw_line in r:
+                if time.time() > deadline:
+                    raise TimeoutError("本地 AI 生成超时（超过 %d 秒）" % BROWSER_AI_TOTAL_TIMEOUT)
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line or line.startswith(":"):
+                    continue
+                if line.startswith("data:"):
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                elif line.startswith("{"):
+                    data_str = line
+                else:
+                    continue
+                try:
+                    chunk = json.loads(data_str)
+                except Exception:
+                    continue
+                if isinstance(chunk, dict):
+                    if chunk.get("error"):
+                        raise RuntimeError(str(chunk.get("error"))[:160])
+                    if chunk.get("timings"):
+                        timings = chunk.get("timings") or timings
+                    choices = chunk.get("choices") or []
+                    if choices:
+                        ch0 = choices[0]
+                        delta = ch0.get("delta") or {}
+                        piece = delta.get("content")
+                        if piece is None and not parts:
+                            msg = ch0.get("message") or {}
+                            piece = msg.get("content") or ""
+                        if piece:
+                            parts.append(piece)
+                            reply = "".join(parts).strip()
+                            _browser_ai_progress_set(job_id, "generating",
+                                                     partial=reply[:4000], chars=len(reply),
+                                                     message="本地 AI 正在生成总结…")
+    except urllib.error.HTTPError as e:
+        err = f"模型返回 HTTP {e.code}"
+        _browser_ai_progress_set(job_id, "error", message=err, error=err)
+        return {"ok": False, "error": err, "job_id": job_id}
+    except Exception as e:
+        err = "本地 AI 暂时不可用：" + str(e)[:140]
+        _browser_ai_progress_set(job_id, "error", message=err, error=err)
+        return {"ok": False, "error": err, "job_id": job_id}
+    reply = reply.strip()
+    reply = re.sub(r"\*\*(.+?)\*\*", r"\1", reply)
+    reply = re.sub(r"^#{1,6}\s*", "", reply, flags=re.M)
+    if not reply:
+        err = "模型没有生成总结内容"
+        _browser_ai_progress_set(job_id, "error", message=err, error=err)
+        return {"ok": False, "error": err, "job_id": job_id}
+    elapsed = max(0.1, time.time() - started)
+    result = {"ok": True, "reply": reply, "model": AI_MODEL_LABEL, "mode": mode,
+              "chars": len(page_text), "question": bool(question), "cached": False,
+              "timings": timings, "elapsed": round(elapsed, 1), "job_id": job_id}
+    _browser_ai_progress_set(job_id, "done", partial="", chars=len(reply),
+                             message="总结完成")
+    try:
+        _browser_ai_cache_put(cache_key, result)
+    except Exception:
+        pass
+    return result
 
 
 # ---- 系统保护 / 卡死恢复 ----
@@ -610,6 +984,239 @@ def media_list(kind="music"):
                 pass
     items.sort(key=lambda x: x["name"])
     return {"ok": True, "kind": kind, "items": items}
+
+
+# ---------------- 演示文稿（PPTX 内置查看器，纯标准库解析） ----------------
+_PPT_NS = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_PPT_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_PPT_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _ppt_local(tag):
+    return str(tag or "").split("}", 1)[-1]
+
+
+def _ppt_xml(zf, name):
+    try:
+        return ET.fromstring(zf.read(name))
+    except Exception:
+        return None
+
+
+def _ppt_rels(zf, part):
+    d, b = posixpath.split(part)
+    root = _ppt_xml(zf, posixpath.join(d, "_rels", b + ".rels"))
+    out = {}
+    if root is None:
+        return out
+    for rel in list(root):
+        if _ppt_local(rel.tag) != "Relationship":
+            continue
+        rid = rel.attrib.get("Id") or ""
+        target = rel.attrib.get("Target") or ""
+        typ = rel.attrib.get("Type") or ""
+        external = rel.attrib.get("TargetMode") == "External"
+        if not rid or not target:
+            continue
+        if external:
+            resolved = ""
+        elif target.startswith("/"):
+            resolved = target.lstrip("/")
+        else:
+            resolved = posixpath.normpath(posixpath.join(d, target))
+        out[rid] = {"target": resolved, "type": typ, "external": external}
+    return out
+
+
+def _ppt_para_text(p):
+    parts = []
+    for node in p.iter():
+        ln = _ppt_local(node.tag)
+        if ln == "t":
+            parts.append(node.text or "")
+        elif ln == "br":
+            parts.append("\n")
+        elif ln == "tab":
+            parts.append("\t")
+    return "".join(parts).strip()
+
+
+def _ppt_tx_paragraphs(tx):
+    paras = []
+    for p in tx.findall(_PPT_A + "p"):
+        txt = _ppt_para_text(p)
+        if not txt:
+            continue
+        ppr = p.find(_PPT_A + "pPr")
+        lvl = 0
+        if ppr is not None:
+            try:
+                lvl = max(0, min(8, int(ppr.attrib.get("lvl", "0"))))
+            except Exception:
+                lvl = 0
+        paras.append({"text": txt, "lvl": lvl})
+    return paras
+
+
+def _ppt_collect_shapes(el, out):
+    for ch in list(el):
+        ln = _ppt_local(ch.tag)
+        if ln == "sp":
+            tx = ch.find(_PPT_NS + "txBody")
+            if tx is not None:
+                paras = _ppt_tx_paragraphs(tx)
+                if paras:
+                    ph = ch.find(".//" + _PPT_NS + "ph")
+                    ph_type = (ph.attrib.get("type", "") if ph is not None else "")
+                    out.append({"type": "text", "title": ph_type in ("title", "ctrTitle"), "paragraphs": paras})
+        elif ln == "grpSp":
+            _ppt_collect_shapes(ch, out)
+        elif ln == "graphicFrame":
+            tbl = ch.find(".//" + _PPT_A + "tbl")
+            if tbl is not None:
+                rows = []
+                for tr in tbl.findall(_PPT_A + "tr"):
+                    cells = []
+                    for tc in tr.findall(_PPT_A + "tc"):
+                        lines = []
+                        for p in tc.findall(".//" + _PPT_A + "p"):
+                            t = _ppt_para_text(p)
+                            if t:
+                                lines.append(t)
+                        cells.append("\n".join(lines).strip())
+                    if any(cells):
+                        rows.append(cells)
+                if rows:
+                    out.append({"type": "table", "rows": rows})
+
+
+def _ppt_slide_notes(zf, slide_rels):
+    for info in slide_rels.values():
+        if not info.get("type", "").endswith("/notesSlide") or not info.get("target"):
+            continue
+        root = _ppt_xml(zf, info["target"])
+        if root is None:
+            continue
+        lines = []
+        for p in root.iter(_PPT_A + "p"):
+            t = _ppt_para_text(p)
+            if t and t not in lines:
+                lines.append(t)
+        if lines:
+            return "\n".join(lines)[:4000]
+    return ""
+
+
+def ppt_read(path):
+    path = os.path.abspath((path or "").strip().strip('"').strip("'")) if (path or "").strip() else ""
+    if not path or not os.path.isfile(path) or not raw_file_ok(path):
+        return {"ok": False, "error": "演示文稿不存在或无法读取"}
+    low = path.lower()
+    if low.endswith(".ppt"):
+        return {"ok": False, "legacy_ppt": True,
+                "error": "旧版二进制 .ppt 暂不支持内置渲染，请在电脑上用 PowerPoint / WPS / LibreOffice 另存为 .pptx 后再打开"}
+    if not low.endswith((".pptx", ".ppsx", ".potx")):
+        return {"ok": False, "error": "仅支持 .pptx / .ppsx / .potx 演示文稿"}
+    try:
+        zf = zipfile.ZipFile(path)
+    except Exception as e:
+        return {"ok": False, "error": "无法解析演示文稿：" + str(e)}
+    with zf:
+        names = set(zf.namelist())
+        pres_part = "ppt/presentation.xml"
+        pres = _ppt_xml(zf, pres_part)
+        if pres is None:
+            return {"ok": False, "error": "不是有效的 PPTX 文件（缺少 presentation.xml）"}
+        pres_rels = _ppt_rels(zf, pres_part)
+        ratio = 16.0 / 9.0
+        sld_sz = pres.find(_PPT_NS + "sldSz")
+        if sld_sz is not None:
+            try:
+                cx, cy = float(sld_sz.attrib.get("cx", 0)), float(sld_sz.attrib.get("cy", 0))
+                if cx > 0 and cy > 0:
+                    ratio = max(0.5, min(3.2, cx / cy))
+            except Exception:
+                pass
+        order = []
+        sld_id_lst = pres.find(_PPT_NS + "sldIdLst")
+        if sld_id_lst is not None:
+            for sid in list(sld_id_lst):
+                if _ppt_local(sid.tag) != "sldId":
+                    continue
+                rid = sid.attrib.get(_PPT_R + "id", "")
+                target = (pres_rels.get(rid) or {}).get("target", "")
+                if target in names and target not in order:
+                    order.append(target)
+        if not order:
+            def _slide_num(n):
+                m = re.search(r"(\d+)\.xml$", n)
+                return int(m.group(1)) if m else 0
+            order = sorted([n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)], key=_slide_num)
+        slides = []
+        for idx, slide_part in enumerate(order, 1):
+            root = _ppt_xml(zf, slide_part)
+            if root is None:
+                continue
+            rels = _ppt_rels(zf, slide_part)
+            blocks = []
+            sp_tree = root.find(".//" + _PPT_NS + "spTree")
+            if sp_tree is not None:
+                _ppt_collect_shapes(sp_tree, blocks)
+            title = ""
+            kept = []
+            for b in blocks:
+                if b.get("type") == "text" and b.get("title") and not title:
+                    title = " ".join(p["text"] for p in b.get("paragraphs", []) if p.get("text"))[:300]
+                else:
+                    kept.append(b)
+            if not title:
+                for b in kept:
+                    if b.get("type") == "text" and b.get("paragraphs"):
+                        first = b["paragraphs"][0]["text"]
+                        head = b["paragraphs"][0]
+                        if len(b["paragraphs"]) == 1 and 0 < len(first) <= 60 and head.get("lvl", 0) == 0:
+                            title = first
+                            kept = [x for x in kept if x is not b]
+                        break
+            images = []
+            seen = set()
+            for blip in root.iter(_PPT_A + "blip"):
+                rid = blip.attrib.get(_PPT_R + "embed", "") or blip.attrib.get(_PPT_R + "link", "")
+                target = (rels.get(rid) or {}).get("target", "")
+                if not target or target in seen or target not in names:
+                    continue
+                if not target.lower().startswith("ppt/media/"):
+                    continue
+                seen.add(target)
+                images.append("/api/ppt/media?path=%s&item=%s" % (quote(path, safe=""), quote(target, safe="")))
+            slides.append({"index": idx, "title": title, "blocks": kept, "images": images,
+                           "notes": _ppt_slide_notes(zf, rels)})
+        if not slides:
+            return {"ok": False, "error": "演示文稿中没有可显示的幻灯片"}
+        return {"ok": True, "name": os.path.basename(path), "path": path, "ratio": round(ratio, 4),
+                "count": len(slides), "slides": slides}
+
+
+def ppt_media(path, item):
+    path = (path or "").strip()
+    item = (item or "").strip().lstrip("/")
+    if not path or not item or not os.path.isfile(path) or not raw_file_ok(path):
+        return None, None
+    if not item.startswith("ppt/media/") or ".." in item.split("/"):
+        return None, None
+    if not path.lower().endswith((".pptx", ".ppsx", ".potx")):
+        return None, None
+    try:
+        with zipfile.ZipFile(path) as zf:
+            if item not in zf.namelist():
+                return None, None
+            info = zf.getinfo(item)
+            if info.file_size > 80 * 1024 * 1024:
+                return None, None
+            data = zf.read(item)
+        return data, (mimetypes.guess_type(item)[0] or "application/octet-stream")
+    except Exception:
+        return None, None
 
 
 
@@ -1076,7 +1683,106 @@ def disk_eject(device):
 
 
 # ---------------- power ----------------
+def power_capabilities():
+    """检测休眠/睡眠/热启动能力：ACPI 状态与是否存在非 zram 的磁盘交换区。"""
+    states = []
+    try:
+        with open("/sys/power/state", "r", encoding="utf-8", errors="ignore") as f:
+            states = f.read().split()
+    except Exception:
+        pass
+    disk_swap = 0
+    swap_total = 0
+    try:
+        with open("/proc/swaps", "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().splitlines()[1:]
+        for ln in lines:
+            cols = ln.split()
+            if len(cols) >= 4:
+                size = int(cols[2]) * 1024
+                swap_total += size
+                if "/dev/zram" not in cols[0] and "/dev/loop" not in cols[0]:
+                    disk_swap += size
+    except Exception:
+        pass
+    mem_total = 0
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as f:
+            for ln in f:
+                if ln.startswith("MemTotal:"):
+                    mem_total = int(ln.split()[1]) * 1024
+                    break
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "suspend": ("mem" in states or "freeze" in states),
+        "hibernate": ("disk" in states and disk_swap >= max(1, int(mem_total * 0.6))),
+        "soft_sleep": True,
+        "states": states,
+        "disk_swap_bytes": disk_swap,
+        "swap_total_bytes": swap_total,
+        "mem_total_bytes": mem_total,
+        "hotstart": True,
+    }
+
+
+def _power_pre_lock():
+    """进入睡眠/休眠前尽量锁定会话与保密箱；无账户时由前端锁屏界面处理。"""
+    try:
+        if _auth_users():
+            with AUTH_LOCK:
+                for v in AUTH_SESSIONS.values():
+                    v["locked"] = True
+            _auth_gate_flag(True)
+            try:
+                _vault_lock()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _power_spawn_agent(script, arg=""):
+    try:
+        cmd = ["sudo", "-n", "/usr/bin/" + script]
+        if arg:
+            cmd.append(arg)
+        subprocess.Popen(cmd, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
 def system_power(action):
+    if action == "hotstart":
+        # 只重建桌面壳 / 任务栏 / 后端，保留内核、X 会话、已打开窗口与本地 AI 进程。
+        try:
+            subprocess.Popen(["/usr/bin/ploxos-hotstart"], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "action": "hotstart", "mode": "warm", "via": "ploxos-hotstart",
+                    "message": "正在热启动桌面，已打开窗口会保留"}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:160]}
+    if action in ("suspend", "sleep", "hibernate"):
+        caps = power_capabilities()
+        _power_pre_lock()
+        if action in ("suspend", "sleep"):
+            want_disk = False
+        else:
+            want_disk = bool(caps.get("hibernate"))
+        if want_disk and _power_spawn_agent("ploxos-power-sleep", "disk"):
+            return {"ok": True, "action": "hibernate", "mode": "hibernate",
+                    "via": "systemd-hibernate",
+                    "message": "正在休眠，会话将保存到磁盘交换区…"}
+        if caps.get("suspend") and _power_spawn_agent("ploxos-power-sleep", "mem"):
+            return {"ok": True, "action": action, "mode": "suspend", "via": "acpi-suspend",
+                    "message": ("正在进入休眠（挂起到内存），按电源键或点击即可唤醒…"
+                                if action == "hibernate" else "正在进入睡眠，按任意键或点击唤醒…")}
+        # Live 环境无磁盘交换且 ACPI 挂起不可用：退化为锁屏 + 熄屏的软件深度休眠。
+        return {"ok": True, "action": action, "mode": "soft", "via": "soft-sleep",
+                "message": "当前环境不支持系统挂起，已切换为锁屏息屏休眠，点击任意位置唤醒"}
     if action not in ("reboot", "poweroff"):
         return {"ok": False, "error": "unknown action"}
     state = "unknown"
@@ -1604,7 +2310,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.26", "pretty": "ploxOS v4.26 (Aurora)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.43", "pretty": "ploxOS v4.43 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -1787,11 +2493,12 @@ AUTH_FAILS = {}
 AUTH_AVATAR_COLORS = ["#5b6cff", "#12a594", "#e0673f", "#9b5de5", "#2f80ed", "#d9488b"]
 AUTH_OPEN_GET = {
     "/api/health", "/api/desk", "/api/stats", "/api/weather", "/api/time",
-    "/api/ai/status", "/api/guard/status", "/api/audio", "/api/media/stream",
+    "/api/ai/status", "/api/guard/status", "/api/audio", "/api/media/stream", "/api/power/capabilities",
 }
 AUTH_OPEN_ANY = {
     "/api/auth/status", "/api/auth/login", "/api/auth/unlock",
     "/api/auth/logout", "/api/auth/caps", "/api/shell/ready",
+    "/api/browser/ai", "/api/browser/ai/progress",
 }
 SHELL_READY_FLAG = "/tmp/ploxos-shell-ready"
 BOOT_LOG = "/tmp/ploxos-boot.log"
@@ -2361,6 +3068,10 @@ VAULT_OPENSSL = shutil.which("openssl") or "/usr/bin/openssl"
 VAULT_LOCK = threading.RLock()
 VAULT_STATE = {"key": None, "index": None, "last": 0.0}
 VAULT_FAILS = {"count": 0, "until": 0.0}
+VAULT_AUDIT = os.path.join(VAULT_DIR, "audit.log")
+VAULT_FAIL_FILE = os.path.join(VAULT_DIR, "fail.json")
+VAULT_JOBS = {}
+VAULT_JOBS_LOCK = threading.Lock()
 VAULT_TEXT_EXT = {".txt", ".md", ".markdown", ".json", ".csv", ".log", ".py", ".js", ".ts",
                   ".sh", ".css", ".html", ".htm", ".xml", ".yml", ".yaml", ".ini", ".conf",
                   ".cfg", ".c", ".h", ".cpp", ".java", ".toml", ".env", ".sql"}
@@ -2424,17 +3135,28 @@ def _vault_dec_bytes(cipher, password, iterations):
 
 
 def _vault_blob_encrypt(src, dst, key, iterations):
+    """兼容入口：分块流式加密（1 MB 缓冲，不把整文件读入内存）。"""
     r = _vault_pipe_pw(key)
+    p = None
     try:
         with open(src, "rb") as fin, open(dst, "wb") as fout:
             p = subprocess.Popen([VAULT_OPENSSL, "enc", "-aes-256-cbc", "-pbkdf2",
                                   "-iter", str(int(iterations)), "-salt", "-pass", f"fd:{r}"],
-                                 stdin=fin, stdout=fout, stderr=subprocess.PIPE, pass_fds=(r,))
+                                 stdin=subprocess.PIPE, stdout=fout, stderr=subprocess.PIPE, pass_fds=(r,))
+            while True:
+                chunk = fin.read(1024 * 1024)
+                if not chunk:
+                    break
+                p.stdin.write(chunk)
             try:
-                _, err = p.communicate(timeout=1800)
+                p.stdin.close()
+            except Exception:
+                pass
+            err = p.stderr.read()
+            try:
+                rc = p.wait(timeout=1800)
             except subprocess.TimeoutExpired:
-                p.kill()
-                p.communicate()
+                p.kill(); p.wait()
                 raise VaultError("加密超时", 500)
     except VaultError:
         raise
@@ -2445,6 +3167,11 @@ def _vault_blob_encrypt(src, dst, key, iterations):
             os.close(r)
         except OSError:
             pass
+        if p is not None and p.poll() is None:
+            try:
+                p.kill()
+            except Exception:
+                pass
     if p.returncode != 0:
         raise VaultError("加密失败：" + (err or b"").decode("utf-8", "replace")[:120], 500)
 
@@ -2535,6 +3262,116 @@ def _vault_write_atomic(path, data):
         except OSError:
             pass
         raise
+
+
+def _vault_audit(action, detail="", ok=True):
+    try:
+        _vault_ensure_dirs()
+        rec = {"ts": int(time.time()), "action": str(action), "detail": str(detail)[:300], "ok": bool(ok)}
+        with VAULT_LOCK:
+            with open(VAULT_AUDIT, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            try:
+                if os.path.getsize(VAULT_AUDIT) > 512 * 1024:
+                    lines = open(VAULT_AUDIT, encoding="utf-8").read().splitlines()[-1200:]
+                    with open(VAULT_AUDIT, "w", encoding="utf-8") as f:
+                        f.write("\n".join(lines) + "\n")
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _vault_fail_load():
+    try:
+        with open(VAULT_FAIL_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            VAULT_FAILS["count"] = int(d.get("count", 0))
+            VAULT_FAILS["until"] = float(d.get("until", 0))
+    except Exception:
+        pass
+
+
+def _vault_fail_save():
+    try:
+        _vault_ensure_dirs()
+        _vault_write_atomic(VAULT_FAIL_FILE, json.dumps({
+            "count": VAULT_FAILS["count"], "until": VAULT_FAILS["until"],
+            "updated": int(time.time())}).encode("utf-8"))
+    except Exception:
+        pass
+
+
+def _vault_force_idle_enabled():
+    meta = _vault_meta_load() or {}
+    return bool(meta.get("force_idle", True))
+
+
+def _vault_audit_read(limit=120):
+    out = []
+    try:
+        with open(VAULT_AUDIT, "r", encoding="utf-8") as f:
+            lines = f.read().splitlines()[-max(1, min(500, int(limit or 120))):]
+        for ln in reversed(lines):
+            try:
+                out.append(json.loads(ln))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return out
+
+
+def _vault_encrypt_stream(src, dst, key, mac_key, progress=None):
+    """单遍流式加密 + 同步计算 HMAC，可汇报真实进度。"""
+    r = _vault_pipe_pw(key)
+    p = None
+    try:
+        total = os.path.getsize(src)
+        h = hmac.new(mac_key, digestmod=hashlib.sha256)
+        with open(src, "rb") as fin, open(dst, "wb") as fout:
+            p = subprocess.Popen([VAULT_OPENSSL, "enc", "-aes-256-cbc", "-pbkdf2",
+                                  "-iter", str(VAULT_FAST_ITER), "-salt", "-pass", f"fd:{r}"],
+                                 stdin=subprocess.PIPE, stdout=fout, stderr=subprocess.PIPE,
+                                 pass_fds=(r,))
+            sent = 0
+            last = 0.0
+            while True:
+                chunk = fin.read(1024 * 1024)
+                if not chunk:
+                    break
+                h.update(chunk)
+                try:
+                    p.stdin.write(chunk)
+                except (BrokenPipeError, OSError):
+                    break
+                sent += len(chunk)
+                now = time.time()
+                if progress and now - last > 0.08:
+                    progress(sent, total)
+                    last = now
+            try:
+                p.stdin.close()
+            except Exception:
+                pass
+            err = p.stderr.read()
+            rc = p.wait(timeout=1800)
+            if progress:
+                progress(total, total)
+        if rc != 0:
+            raise VaultError("加密失败：" + (err or b"").decode("utf-8", "replace")[:120], 500)
+        return h.hexdigest()
+    finally:
+        try:
+            os.close(r)
+        except OSError:
+            pass
+        if p is not None and p.poll() is None:
+            try:
+                p.kill()
+            except Exception:
+                pass
 
 
 def _vault_meta_load():
@@ -2667,10 +3504,16 @@ def _vault_status():
     meta = _vault_meta_load()
     init = _vault_initialized()
     unlocked = _vault_is_unlocked() if init else False
+    _vault_fail_load()
+    now = time.time()
+    lock_rem = max(0, int(VAULT_FAILS.get("until", 0) - now + 0.999))
     return {"ok": True, "initialized": init, "unlocked": unlocked,
             "count": int((meta or {}).get("count", 0)),
             "bytes": int((meta or {}).get("bytes", 0)),
             "autolock": _vault_autolock_seconds() if init else VAULT_DEFAULT_AUTOLOCK,
+            "force_idle": bool((meta or {}).get("force_idle", True)),
+            "fails": int(VAULT_FAILS.get("count", 0)),
+            "lockout_remaining": lock_rem,
             "dir": VAULT_DIR,
             "cipher": "AES-256-CBC + PBKDF2 + HMAC-SHA256"}
 
@@ -2712,7 +3555,7 @@ def _vault_shred_unlink(path):
         pass
 
 
-def _vault_add_file(path, name, move):
+def _vault_add_file(path, name, move, job=None):
     if os.path.islink(path):
         raise VaultError("不支持符号链接：" + name)
     if not os.path.isfile(path):
@@ -2729,12 +3572,24 @@ def _vault_add_file(path, name, move):
     tmp = os.path.join(VAULT_BLOBS, "." + vid + ".part")
     dst = _vault_blob_path(vid)
     mac_key = _vault_mac_key(mk)
+
+    def prog(sent, total):
+        if job:
+            with VAULT_JOBS_LOCK:
+                j = VAULT_JOBS.get(job)
+                if j:
+                    base = int(j.get("done") or 0)
+                    all_total = int(j.get("total") or 0)
+                    live = base + int(sent)
+                    j["file"] = name
+                    j["file_sent"] = int(sent)
+                    j["file_total"] = int(total)
+                    j["live_done"] = live
+                    if all_total > 0:
+                        j["pct"] = min(99, int(live * 100 / all_total))
+
     try:
-        mac = _vault_hmac_file(path, mac_key)
-    except OSError:
-        raise VaultError("无法读取文件：" + name)
-    try:
-        _vault_blob_encrypt(path, tmp, _vault_key(mk, "blob-key-v1"), VAULT_FAST_ITER)
+        mac = _vault_encrypt_stream(path, tmp, _vault_key(mk, "blob-key-v1"), mac_key, prog)
         os.replace(tmp, dst)
     except Exception:
         try:
@@ -2757,10 +3612,21 @@ def _vault_add_file(path, name, move):
     _vault_update_counts(idx)
     if move:
         _vault_shred_unlink(path)
+    if job:
+        with VAULT_JOBS_LOCK:
+            j = VAULT_JOBS.get(job)
+            if j:
+                j["done"] += int(size)
+                j["live_done"] = j["done"]
+                all_total = int(j.get("total") or 0)
+                if all_total > 0:
+                    j["pct"] = min(99, int(j["done"] * 100 / all_total))
+                j["files_done"] += 1
+                j["file"] = name
+                j["file_sent"] = 0
     return item
 
-
-def _vault_add_path(path, move=True):
+def _vault_add_path(path, move=True, job=None):
     path = os.path.normpath(str(path or ""))
     if not human_ok(path) or not os.path.exists(path):
         raise VaultError("文件不存在：" + path)
@@ -2782,11 +3648,11 @@ def _vault_add_path(path, move=True):
         added = []
         for f in files:
             rel = os.path.relpath(f, base).replace(os.sep, "/")
-            added.append(_vault_add_file(f, rel, move))
+            added.append(_vault_add_file(f, rel, move, job))
         if move:
             shutil.rmtree(path, ignore_errors=True)
         return added
-    return [_vault_add_file(path, os.path.basename(path), move)]
+    return [_vault_add_file(path, os.path.basename(path), move, job)]
 
 
 def _vault_api_setup(password):
@@ -2813,6 +3679,7 @@ def _vault_api_setup(password):
         VAULT_STATE["key"] = mk
         VAULT_STATE["index"] = idx
         _vault_touch()
+        _vault_audit("setup", "创建保密箱")
         return {"ok": True, "initialized": True, "unlocked": True, "items": []}
 
 
@@ -2820,26 +3687,42 @@ def _vault_api_unlock(password):
     password = str(password or "")
     if not _vault_initialized():
         raise VaultError("保密箱尚未创建", 409)
+    _vault_fail_load()
     now = time.time()
     if VAULT_FAILS["until"] > now:
-        raise VaultError("尝试次数过多，请 %d 秒后再试" % int(VAULT_FAILS["until"] - now + 0.9), 429)
+        rem = int(VAULT_FAILS["until"] - now + 0.999)
+        raise VaultError("尝试次数过多，请 %d 秒后再试" % rem, 429)
     try:
         mk, idx = _vault_open(password)
     except VaultError as e:
         VAULT_FAILS["count"] += 1
-        if VAULT_FAILS["count"] >= 5:
+        c = VAULT_FAILS["count"]
+        _vault_audit("unlock", "口令错误（连续第 %d 次）" % c, False)
+        if c >= 5:
+            if c >= 12:
+                lock_s = 600
+            elif c >= 8:
+                lock_s = 120
+            else:
+                lock_s = 30
+            VAULT_FAILS["until"] = now + lock_s
             VAULT_FAILS["count"] = 0
-            VAULT_FAILS["until"] = now + 30
-            raise VaultError("口令连续错误 5 次，已锁定 30 秒", 429)
+            _vault_fail_save()
+            _vault_audit("lockout", "连续错误触发 %d 秒锁定" % lock_s, False)
+            raise VaultError("口令连续错误过多，已锁定 %d 秒" % lock_s, 429)
+        _vault_fail_save()
+        e.message = "口令不正确（还可尝试 %d 次后临时锁定）" % (5 - c)
         raise e
     with VAULT_LOCK:
         VAULT_FAILS["count"] = 0
+        VAULT_FAILS["until"] = 0
+        _vault_fail_save()
         VAULT_STATE["key"] = mk
         VAULT_STATE["index"] = idx
         _vault_touch()
+        _vault_audit("unlock", "解锁成功")
         return {"ok": True, "unlocked": True, "items": _vault_public_items(idx),
                 "autolock": _vault_autolock_seconds()}
-
 
 def _vault_api_list():
     with VAULT_LOCK:
@@ -2867,6 +3750,7 @@ def _vault_api_password(old, new):
         meta["changed"] = int(time.time())
         _vault_meta_save(meta)
         _vault_touch()
+        _vault_audit("password", "修改保密箱口令")
         return {"ok": True}
 
 
@@ -2901,10 +3785,87 @@ def _vault_api_autolock(minutes):
         _vault_meta_save(meta)
         if VAULT_STATE["key"] is not None:
             _vault_touch()
+        _vault_audit("autolock", "自动锁定设为 %d 分钟" % minutes)
         return {"ok": True, "autolock": minutes * 60}
 
 
-def _vault_api_add(paths, move=True):
+def _vault_api_force_idle(enabled):
+    with VAULT_LOCK:
+        meta = _vault_meta_load()
+        if not meta:
+            raise VaultError("保密箱尚未创建", 409)
+        meta["force_idle"] = bool(enabled)
+        _vault_meta_save(meta)
+        _vault_audit("force_idle", "空闲强制锁定：" + ("开启" if enabled else "关闭"))
+        return {"ok": True, "force_idle": bool(enabled)}
+
+
+def _vault_api_job(jid):
+    with VAULT_JOBS_LOCK:
+        j = VAULT_JOBS.get(str(jid or ""))
+        return dict(j) if j else {"ok": False, "error": "任务不存在或已过期"}
+
+
+def _vault_api_add_start(paths, move=True):
+    if not paths:
+        raise VaultError("没有选择要移入的文件")
+    with VAULT_LOCK:
+        _idx, _mk = _vault_require_unlocked()
+        _vault_touch()
+    total = 0
+    file_total = 0
+    for p in paths[:500]:
+        p = os.path.normpath(str(p or ""))
+        if not os.path.exists(p):
+            continue
+        if os.path.isdir(p):
+            for root, dirs, names in os.walk(p):
+                dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+                for n in names:
+                    try:
+                        total += os.path.getsize(os.path.join(root, n))
+                        file_total += 1
+                    except OSError:
+                        pass
+        elif os.path.isfile(p):
+            try:
+                total += os.path.getsize(p)
+                file_total += 1
+            except OSError:
+                pass
+    jid = secrets.token_hex(6)
+    with VAULT_JOBS_LOCK:
+        # 只保留最近 20 个任务
+        if len(VAULT_JOBS) > 20:
+            for k in list(VAULT_JOBS.keys())[:len(VAULT_JOBS) - 15]:
+                VAULT_JOBS.pop(k, None)
+        VAULT_JOBS[jid] = {"ok": True, "id": jid, "running": True, "mode": "add", "total": total,
+                           "done": 0, "file": "", "file_sent": 0, "file_total": 0,
+                           "files_total": file_total, "files_done": 0,
+                           "pct": 0, "result": None, "error": "", "started": time.time()}
+
+    def run():
+        try:
+            res = _vault_api_add(paths, move, job=jid, async_mode=True)
+            with VAULT_JOBS_LOCK:
+                j = VAULT_JOBS.get(jid)
+                if j:
+                    j.update({"running": False, "done": total, "files_done": j["files_total"],
+                              "pct": 100, "result": res})
+            _vault_audit("add", "移入 %d 个文件（%d 字节，%s）" % (res.get("count", 0), total, "移动" if move else "复制"))
+        except Exception as e:
+            msg = getattr(e, "message", str(e))
+            with VAULT_JOBS_LOCK:
+                j = VAULT_JOBS.get(jid)
+                if j:
+                    j.update({"running": False, "error": msg})
+            _vault_audit("add", "移入失败：" + msg, False)
+
+    threading.Thread(target=run, daemon=True, name="plox-vault-add").start()
+    return {"ok": True, "running": True, "job": _vault_api_job(jid)}
+
+
+def _vault_api_add(paths, move=True, job=None, async_mode=False):
     if not paths:
         raise VaultError("没有选择要移入的文件")
     with VAULT_LOCK:
@@ -2912,17 +3873,18 @@ def _vault_api_add(paths, move=True):
         added, errors = [], []
         for p in paths[:500]:
             try:
-                added.extend(_vault_add_path(p, move))
+                added.extend(_vault_add_path(p, move, job))
             except VaultError as e:
                 errors.append(e.message)
             except Exception as e:
                 errors.append("移入失败：" + str(e))
         _vault_touch()
+        if not async_mode and added:
+            _vault_audit("add", "移入 %d 个文件（%s）" % (len(added), "移动" if move else "复制"))
         if not added:
             raise VaultError(errors[0] if errors else "没有可移入的文件")
         return {"ok": True, "added": added, "count": len(added), "errors": errors,
                 "items": _vault_public_items(idx)}
-
 
 def _vault_safe_parts(name):
     parts = [p for p in str(name or "").replace("\\", "/").split("/") if p not in ("", ".", "..")]
@@ -2974,6 +3936,7 @@ def _vault_api_extract(vid, dest):
                 pass
             raise
         _vault_touch()
+        _vault_audit("extract", "提取：" + str(item.get("name") or ""))
         return {"ok": True, "path": target, "name": item.get("name"), "size": int(item.get("size") or 0)}
 
 
@@ -2986,6 +3949,7 @@ def _vault_api_delete(vid):
         _vault_update_counts(idx)
         _vault_shred_unlink(_vault_blob_path(vid))
         _vault_touch()
+        _vault_audit("delete", "删除：" + str(item.get("name") or ""))
         return {"ok": True, "deleted": item.get("name"), "items": _vault_public_items(idx)}
 
 
@@ -3001,6 +3965,7 @@ def _vault_api_rename(vid, name):
         item["kind"] = _vault_kind(name)
         _vault_index_save(idx, mk)
         _vault_touch()
+        _vault_audit("rename", "重命名：" + str(item.get("name") or ""))
         return {"ok": True, "items": _vault_public_items(idx)}
 
 
@@ -3050,6 +4015,201 @@ def _vault_api_raw(vid):
         if ctype.startswith("text/"):
             ctype += "; charset=utf-8"
         return data, ctype
+
+
+# ---------- v4.28：Web 桌面窗口状态上报 / 原生任务栏命令队列 ----------
+WM_STATE = {"wins": [], "viewport": {}, "wm": {}, "ts": 0.0}
+WM_CMD_QUEUE = []
+WM_CMD_SEQ = 0
+WM_LOCK = threading.Lock()
+
+
+def wm_report(payload):
+    global WM_STATE
+    try:
+        wins = payload.get("wins") if isinstance(payload, dict) else []
+        clean = []
+        if isinstance(wins, list):
+            for w in wins[:80]:
+                if not isinstance(w, dict):
+                    continue
+                rect = w.get("rect") if isinstance(w.get("rect"), dict) else {}
+                clean.append({
+                    "id": str(w.get("id") or "")[:60], "app_id": str(w.get("app_id") or "")[:40],
+                    "name": str(w.get("name") or "")[:80],
+                    "title": str(w.get("title") or "")[:160], "icon": str(w.get("icon") or "apps")[:30],
+                    "cls": str(w.get("cls") or "g-apps")[:30], "min": bool(w.get("min")),
+                    "focused": bool(w.get("focused")), "mode": str(w.get("mode") or "auto")[:12],
+                    "topmost": bool(w.get("topmost")), "bottommost": bool(w.get("bottommost")),
+                    "rect": {k: int(rect.get(k, 0) or 0) for k in ("x", "y", "w", "h")},
+                })
+        with WM_LOCK:
+            WM_STATE = {"wins": clean, "viewport": payload.get("viewport") or {},
+                        "wm": payload.get("wm") or {}, "ts": time.time()}
+        return {"ok": True, "count": len(clean)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:120]}
+
+
+def wm_cmd_push(cmd, wid=""):
+    global WM_CMD_SEQ
+    cmd = str(cmd or "").strip()[:20]
+    if cmd not in ("focus", "toggle", "min", "close", "tile"):
+        return {"ok": False, "error": "未知命令"}
+    with WM_LOCK:
+        WM_CMD_SEQ += 1
+        rec = {"seq": WM_CMD_SEQ, "cmd": cmd, "id": str(wid or "")[:60], "ts": time.time()}
+        WM_CMD_QUEUE.append(rec)
+        if len(WM_CMD_QUEUE) > 200:
+            del WM_CMD_QUEUE[:len(WM_CMD_QUEUE) - 150]
+        return {"ok": True, "seq": WM_CMD_SEQ}
+
+
+# ---------- v4.31：原生 X11 / Wine 窗口纳入任务栏与窗口管理 ----------
+_WM_NATIVE_CACHE = {"ts": 0.0, "wins": [], "err": ""}
+_WM_NATIVE_LOCK = threading.Lock()
+_WM_SKIP_TOKENS = ("nova-shell", "nova-taskbar", "nova-dock", "nova-session", "ploxos-panic",
+                   "任务栏", "novaos 桌面", "novaos", "desktop")
+
+
+def _wm_x_env():
+    env = dict(os.environ)
+    env.setdefault("DISPLAY", ":0")
+    return env
+
+
+def _wm_wid_norm(w):
+    try:
+        return "0x%08x" % int(str(w).strip(), 16)
+    except Exception:
+        return str(w or "").strip().lower()
+
+
+def _wm_native_windows(max_age=0.45):
+    now = time.time()
+    with _WM_NATIVE_LOCK:
+        if now - _WM_NATIVE_CACHE["ts"] < max_age:
+            return list(_WM_NATIVE_CACHE["wins"])
+    env = _wm_x_env()
+    wmctrl = shutil.which("wmctrl") or "/usr/bin/wmctrl"
+    xprop = shutil.which("xprop") or "/usr/bin/xprop"
+    out_wins = []
+    err = ""
+    try:
+        if not os.path.exists(wmctrl):
+            raise FileNotFoundError("wmctrl")
+        raw = subprocess.run([wmctrl, "-lxG"], capture_output=True, text=True,
+                             timeout=0.8, env=env).stdout
+        active = ""
+        try:
+            ap = subprocess.run([xprop, "-root", "-notype", "_NET_ACTIVE_WINDOW"],
+                                capture_output=True, text=True, timeout=0.5, env=env).stdout
+            m = re.search(r"0x[0-9a-fA-F]+", ap)
+            if m:
+                active = _wm_wid_norm(m.group(0))
+        except Exception:
+            pass
+        for line in raw.splitlines():
+            p = line.split(None, 8)
+            if len(p) < 8:
+                continue
+            wid, cls = p[0], p[6]
+            title = p[8].strip() if len(p) > 8 else ""
+            try:
+                x, y, w, h = (int(v) for v in p[2:6])
+            except Exception:
+                continue
+            low = (cls + " " + title).lower()
+            if any(tok in low for tok in _WM_SKIP_TOKENS):
+                continue
+            if title.strip().lower() in ("novaos", "桌面", "desktop"):
+                continue
+            try:
+                xp = subprocess.run([xprop, "-id", wid, "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE"],
+                                    capture_output=True, text=True, timeout=0.5, env=env).stdout
+            except Exception:
+                xp = ""
+            if "_NET_WM_WINDOW_TYPE_DOCK" in xp or "_NET_WM_WINDOW_TYPE_DESKTOP" in xp:
+                continue
+            if w <= 20 or h <= 20:
+                continue
+            appkey = cls.split(".")[0].strip().lower() or "app"
+            is_wine = any(k in low for k in ("wine", "weixin", "wechat", "7zfm", "7zg", "gimp",
+                                             "notepad", "explorer", "cmd.exe")) or cls.lower().endswith(".wine")
+            if is_wine:
+                icon, klass = "wine", "g-wine"
+                # 每个 exe 独立分组；任务栏会按 name 前缀匹配 wine 图标
+                name = "wine-" + re.sub(r"[^a-z0-9_-]", "", appkey)[:24]
+                if name == "wine-":
+                    name = "wine-app"
+            else:
+                icon, klass = "apps", "g-apps"
+                if any(k in appkey for k in ("netsurf", "firefox", "chromium", "chrome", "browser")):
+                    icon, klass = "globe", "g-browser"
+                elif any(k in appkey for k in ("pcmanfm", "nautilus", "files", "thunar")):
+                    icon, klass = "folder", "g-files"
+                elif any(k in appkey for k in ("code", "editor", "mousepad", "gedit")):
+                    icon, klass = "code", "g-editor"
+                elif "gimp" in appkey:
+                    icon, klass = "image", "g-image"
+                name = re.sub(r"[^a-z0-9_-]", "", appkey)[:24] or "app"
+            norm = _wm_wid_norm(wid)
+            out_wins.append({
+                "id": "x11:" + norm, "name": name,
+                "title": (title or cls or appkey)[:160],
+                "icon": icon, "cls": klass,
+                "min": "_NET_WM_STATE_HIDDEN" in xp,
+                "focused": bool(active and norm == active),
+                "mode": "auto", "topmost": False, "bottommost": False,
+                "rect": {"x": x, "y": y, "w": w, "h": h},
+                "native": True, "wid": norm, "class": cls,
+            })
+    except Exception as e:
+        err = str(e)[:120]
+        with _WM_NATIVE_LOCK:
+            out_wins = list(_WM_NATIVE_CACHE["wins"])
+    with _WM_NATIVE_LOCK:
+        _WM_NATIVE_CACHE.update(ts=time.time(), wins=out_wins, err=err)
+    return list(out_wins)
+
+
+def wm_native_cmd(cmd, wid):
+    wid = _wm_wid_norm(wid)
+    if not re.fullmatch(r"0x[0-9a-f]{4,12}", wid):
+        return {"ok": False, "error": "无效窗口 ID"}
+    env = _wm_x_env()
+    wmctrl = shutil.which("wmctrl") or "/usr/bin/wmctrl"
+    try:
+        if cmd in ("focus", "toggle"):
+            r = subprocess.run([wmctrl, "-i", "-a", wid], capture_output=True, text=True,
+                               timeout=1.2, env=env)
+            if r.returncode != 0:
+                subprocess.run([wmctrl, "-i", "-R", wid], capture_output=True, text=True,
+                               timeout=1.2, env=env)
+        elif cmd == "min":
+            hidden = False
+            try:
+                xp = subprocess.run([shutil.which("xprop") or "xprop", "-id", wid, "_NET_WM_STATE"],
+                                    capture_output=True, text=True, timeout=0.6, env=env).stdout
+                hidden = "_NET_WM_STATE_HIDDEN" in xp
+            except Exception:
+                pass
+            if hidden:
+                subprocess.run([wmctrl, "-i", "-a", wid], capture_output=True, text=True,
+                               timeout=1.2, env=env)
+            else:
+                subprocess.run([wmctrl, "-i", "-r", wid, "-b", "add,hidden"],
+                               capture_output=True, text=True, timeout=1.2, env=env)
+        elif cmd == "close":
+            subprocess.run([wmctrl, "-i", "-c", wid], capture_output=True, text=True,
+                           timeout=1.2, env=env)
+        else:
+            return {"ok": False, "error": "原生窗口不支持该命令"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:120]}
+    with _WM_NATIVE_LOCK:
+        _WM_NATIVE_CACHE["ts"] = 0.0
+    return {"ok": True, "native": True}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -3132,12 +4292,141 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return None
 
+    # ---------- v4.28 扩展路由 ----------
+    def _extras_get(self, path, parsed):
+        if plox_extras is None:
+            return self._json({"ok": False, "error": "扩展模块未加载"}, 500)
+        try:
+            q = parse_qs(parsed.query)
+            if path == "/api/monitor/sample":
+                return self._json(plox_extras.monitor_sample())
+            if path == "/api/monitor/logs":
+                try:
+                    _log_lines = int(q.get("lines", ["180"])[0])
+                except Exception:
+                    _log_lines = 180
+                return self._json(plox_extras.monitor_logs(q.get("source", ["server"])[0],
+                                                           max(1, min(_log_lines, 2000))))
+            if path == "/api/state/fast":
+                return self._json(plox_extras.fast_state())
+            if path == "/api/power/capabilities":
+                return self._json(power_capabilities())
+            if path == "/api/power/policy":
+                return self._json(plox_extras.power_status())
+            if path == "/api/extras/update/check":
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.43")))
+            if path == "/api/extras/bluetooth":
+                return self._json(plox_extras.bluetooth_full())
+            if path == "/api/extras/printer":
+                return self._json(plox_extras.printer_status())
+            if path == "/api/extras/tablet":
+                return self._json(plox_extras.tablet_status())
+            if path == "/api/extras/sandbox":
+                return self._json(plox_extras.sandbox_get())
+            if path == "/api/extras/session":
+                return self._json(plox_extras.session_get())
+            if path == "/api/extras/lock-wallpaper":
+                return self._json(plox_extras.lock_wallpaper_get())
+            if path == "/api/wm/state":
+                with WM_LOCK:
+                    web_wins = list(WM_STATE["wins"])
+                    viewport = WM_STATE["viewport"]
+                    wm_meta = WM_STATE["wm"]
+                    ts = WM_STATE["ts"]
+                native_wins = _wm_native_windows()
+                # 原生窗口如果已被用户最小化，仍保留在状态里（任务栏需要显示并支持恢复）；
+                # 自动铺屏逻辑由 tile_windows 自己跳过 hidden 窗口。
+                return self._json({"ok": True, "wins": web_wins + native_wins,
+                                   "native_count": len(native_wins),
+                                   "viewport": viewport, "wm": wm_meta,
+                                   "ts": ts, "server_ts": time.time()})
+            if path == "/api/wm/cmd":
+                try:
+                    since = int(q.get("since", ["0"])[0])
+                except Exception:
+                    since = 0
+                with WM_LOCK:
+                    cmds = [c for c in WM_CMD_QUEUE if c["seq"] > since][-60:]
+                    seq = WM_CMD_SEQ
+                return self._json({"ok": True, "cmds": cmds, "seq": seq})
+            if path == "/api/extras/backups":
+                items = []
+                d = os.path.join(HOME, "Downloads")
+                try:
+                    for n in sorted(os.listdir(d), reverse=True):
+                        if n.startswith("ploxOS-config-") and n.endswith(".zip"):
+                            fp = os.path.join(d, n)
+                            items.append({"name": n, "path": fp, "size": os.path.getsize(fp),
+                                          "mtime": int(os.path.getmtime(fp))})
+                except Exception:
+                    pass
+                return self._json({"ok": True, "backups": items[:20], "dir": d})
+            if path == "/api/compat/state":
+                return self._json(compat_component_state())
+            if path == "/api/compat/component/progress":
+                return self._json({"ok": True, "job": dict(WINE_COMP_JOB)})
+            if path == "/api/compat/prefixes":
+                return self._json({"ok": True, "prefixes": compat_prefix_list(),
+                                   "arch_i386": _wine_arch_i386(),
+                                   "backup_dir": os.path.join(APP_ROOT, "prefix-backups")})
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)[:200]}, 500)
+        return self._json({"ok": False, "error": "not found"}, 404)
+
+    def _extras_post(self, path, data):
+        if plox_extras is None:
+            return self._json({"ok": False, "error": "扩展模块未加载"}, 500)
+        try:
+            if path == "/api/wm/report":
+                return self._json(wm_report(data))
+            if path == "/api/wm/cmd":
+                wid = str(data.get("id", "") or "")
+                if wid.startswith("x11:"):
+                    return self._json(wm_native_cmd(data.get("cmd", ""), wid[4:]))
+                return self._json(wm_cmd_push(data.get("cmd", ""), wid))
+            if path == "/api/extras/reclaim":
+                return self._json(plox_extras.memory_reclaim())
+            if path == "/api/power/policy":
+                return self._json(plox_extras.power_policy_set(data))
+            if path == "/api/extras/backup/export":
+                return self._json(plox_extras.backup_export(data.get("ui")))
+            if path == "/api/extras/backup/import":
+                return self._json(plox_extras.backup_import(data.get("path", "")))
+            if path == "/api/extras/bluetooth/scan":
+                return self._json(plox_extras.bluetooth_scan(data.get("seconds", 5)))
+            if path == "/api/extras/bluetooth/action":
+                return self._json(plox_extras.bluetooth_action(
+                    data.get("action", ""), data.get("mac", ""), data.get("value")))
+            if path == "/api/extras/printer/install":
+                return self._json(plox_extras.printer_install())
+            if path == "/api/extras/printer/add":
+                return self._json(plox_extras.printer_add(data))
+            if path == "/api/extras/printer/remove":
+                return self._json(plox_extras.printer_remove(data.get("name", "")))
+            if path == "/api/extras/printer/action":
+                return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
+            if path == "/api/extras/sandbox":
+                return self._json(plox_extras.sandbox_set(data.get("permissions") or data.get("apps") or {}))
+            if path == "/api/extras/session":
+                return self._json(plox_extras.session_set(data))
+            if path == "/api/extras/lock-wallpaper":
+                return self._json(plox_extras.lock_wallpaper_set(data))
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)[:200]}, 500)
+        return self._json({"ok": False, "error": "not found"}, 404)
+
     # ---------- routes ----------
     # ---------- 保密箱路由（v4.21） ----------
     def _vault_get(self, path, parsed):
         try:
             if path == "/api/vault/status":
                 return self._json(_vault_status())
+            if path == "/api/vault/audit":
+                q = parse_qs(parsed.query)
+                return self._json({"ok": True, "entries": _vault_audit_read(q.get("limit", ["120"])[0])})
+            if path == "/api/vault/job":
+                q = parse_qs(parsed.query)
+                return self._json(_vault_api_job(q.get("id", [""])[0]))
             if path == "/api/vault/list":
                 return self._json(_vault_api_list())
             if path == "/api/vault/preview":
@@ -3194,7 +4483,13 @@ class Handler(BaseHTTPRequestHandler):
                 paths = data.get("paths")
                 if not isinstance(paths, list):
                     paths = [data.get("path")] if data.get("path") else []
-                r = _vault_api_add([str(p) for p in paths if p], bool(data.get("move", True)))
+                plist = [str(p) for p in paths if p]
+                if data.get("async"):
+                    r = _vault_api_add_start(plist, bool(data.get("move", True)))
+                else:
+                    r = _vault_api_add(plist, bool(data.get("move", True)))
+            elif path == "/api/vault/force-idle":
+                r = _vault_api_force_idle(bool(data.get("enabled", True)))
             elif path == "/api/vault/extract":
                 r = _vault_api_extract(data.get("id"), data.get("dest"))
             elif path == "/api/vault/delete":
@@ -3245,6 +4540,8 @@ class Handler(BaseHTTPRequestHandler):
                 r = plox_transfer.refresh()
             elif path == "/api/transfer/received/delete":
                 r = plox_transfer.delete_received(data.get("name"))
+            elif path == "/api/transfer/settings":
+                r = plox_transfer.update_settings(data)
             else:
                 return self._json({"ok": False, "error": "not found"}, 404)
             return self._json(r)
@@ -3273,6 +4570,12 @@ class Handler(BaseHTTPRequestHandler):
         if blocked:
             return self._json(blocked[1], blocked[0])
 
+        if path.startswith("/api/extras/") or path.startswith("/api/monitor/") or path.startswith("/api/wm/") or path == "/api/state/fast" or path == "/api/power/policy" or path == "/api/power/capabilities":
+            return self._extras_get(path, parsed)
+        if path.startswith("/api/compat/"):
+            if path in ("/api/compat/wine-progress",):
+                return self._json(compat_wine_progress())
+            return self._extras_get(path, parsed)
         if path.startswith("/api/transfer/"):
             return self._transfer_get(path, parsed)
         if path.startswith("/api/vault/"):
@@ -3305,6 +4608,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "ts": time.time(), "pid": os.getpid()})
         if path == "/api/ai/status":
             return self._json(ai_status())
+        if path == "/api/browser/ai/progress":
+            q = parse_qs(parsed.query)
+            return self._json(browser_ai_progress((q.get("job_id", [""])[0] or "").strip()[:96]))
         if path == "/api/guard/status":
             return self._json(guard_status())
         if path == "/api/stats":
@@ -3327,7 +4633,11 @@ class Handler(BaseHTTPRequestHandler):
             PENDING_PANEL.clear()
             return self._json({"ok": True, "panel": panel})
         if path == "/api/apps":
-            return self._json({"custom": desktop_apps(APP_ROOT), "system": desktop_apps("/usr/share/applications", limit=40)})
+            q = parse_qs(parsed.query)
+            if q.get("fresh", ["0"])[0] in ("1", "true", "yes"):
+                _APPS_CACHE.clear()
+            return self._json({"custom": desktop_apps(APP_ROOT, limit=200),
+                               "system": desktop_apps("/usr/share/applications", limit=200)})
         if path == "/api/data":
             return self._json(data_partition())
         if path == "/api/install/disks":
@@ -3387,6 +4697,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/media/stream":
             q = parse_qs(parsed.query)
             return self._stream_media(q.get("path", [""])[0])
+        if path == "/api/ppt/read":
+            q = parse_qs(parsed.query)
+            return self._json(ppt_read(unquote(q.get("path", [""])[0])))
+        if path == "/api/ppt/media":
+            q = parse_qs(parsed.query)
+            data, ctype = ppt_media(unquote(q.get("path", [""])[0]), unquote(q.get("item", [""])[0]))
+            if data is None:
+                return self._send(404, "not found", "text/plain; charset=utf-8")
+            return self._send(200, data, ctype, cache=True)
         return self._send(404, json.dumps({"error": "not found"}), "application/json")
 
     def do_POST(self):
@@ -3421,6 +4740,8 @@ class Handler(BaseHTTPRequestHandler):
             boot_mark("first_paint")
             return self._json({"ok": True})
 
+        if path.startswith("/api/extras/") or path.startswith("/api/wm/") or path == "/api/power/policy":
+            return self._extras_post(path, data)
         if path.startswith("/api/transfer/"):
             return self._transfer_post(path, data)
         if path.startswith("/api/vault/"):
@@ -3450,7 +4771,11 @@ class Handler(BaseHTTPRequestHandler):
                     if v.get("uid") == sess.get("uid"):
                         v["locked"] = True
             _auth_gate_flag(True)
-            _vault_lock()
+            try:
+                if _vault_force_idle_enabled():
+                    _vault_lock()
+            except Exception:
+                _vault_lock()
             return self._json({"ok": True, "locked": True})
         if path == "/api/auth/logout":
             token = _auth_token_from_cookie(self.headers.get("Cookie"))
@@ -3531,6 +4856,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(run_command(str(data.get("cmd", "")), data.get("cwd") or HOME))
         if path == "/api/desk/switch":
             return self._json(desk_switch(data.get("to"), data.get("delta")))
+        if path == "/api/desk/default":
+            return self._json(desk_default_set(data.get("desktop", data.get("default", 0))))
         if path == "/api/fs/open":
             return self._json(open_with_app(data.get("path", "")))
         if path == "/api/fs/delete":
@@ -3563,6 +4890,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(calc(str(data.get("expr", ""))))
         if path == "/api/ai/chat":
             return self._json(ai_chat(data))
+        if path == "/api/browser/ai":
+            return self._json(browser_ai_summarize(data))
         if path == "/api/guard":
             return self._json(guard_command(str(data.get("action", ""))))
         if path == "/api/panic":
@@ -3575,15 +4904,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": str(e)}, 500)
         if path == "/api/power":
             action = data.get("action")
-            if action in ("reboot", "poweroff"):
+            if action in ("reboot", "poweroff", "suspend", "sleep", "hibernate", "hotstart"):
                 res = system_power(action)
                 return self._json(res)
             return self._json({"ok": False, "error": "unknown action"}, 400)
         if path == "/api/launch":
             app = data.get("app")
             if app == "browser":
-                subprocess.Popen(["firefox-esr", "--new-instance"], start_new_session=True)
-                return self._json({"ok": True})
+                url = str(data.get("url") or "").strip()
+                cmd = ["/usr/bin/plox-browser"]
+                if url:
+                    cmd.append(url)
+                try:
+                    subprocess.Popen(cmd, start_new_session=True)
+                    return self._json({"ok": True, "browser": "plox-browser"})
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)[:120]}, 500)
             return self._json({"ok": False}, 400)
         if path == "/api/panel":
             pid = (data.get("id") or "").strip()
@@ -3666,7 +5002,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/disk/eject":
             return self._json(disk_eject(data.get("device", "")))
         if path == "/api/app":
-            return self._json(launch_exec(data.get("exec", "")))
+            return self._json(launch_exec(data.get("exec", ""), data.get("app", "")))
         if path == "/api/pkg/install":
             return self._json(pkg_install(data.get("name", "")))
         if path == "/api/pkg/install-deb":
@@ -3696,7 +5032,27 @@ class Handler(BaseHTTPRequestHandler):
             if act == "wine-check":
                 return self._json(compat_wine_check())
             if act in ("run-appimage", "run-win"):
-                return self._json(compat_run(act, data.get("path", "")))
+                return self._json(compat_run(act, data.get("path", ""), data.get("prefix"), bool(data.get("force")), data.get("name", "")))
+            if act == "register-app":
+                return self._json(compat_wine_register(data.get("prefix", "default"), data.get("path", ""), data.get("name", "")))
+            if act == "scan-apps":
+                return self._json(compat_wine_scan(data.get("prefix")))
+            if act == "unregister-app":
+                return self._json(compat_wine_unregister(data.get("id", "")))
+            if act == "pe-info":
+                return self._json(compat_pe_info(data.get("path", "")))
+            if act == "install-component":
+                return self._json(compat_install_component(data.get("component", ""), data.get("prefix", "default")))
+            if act == "prefix-create":
+                return self._json(compat_prefix_create(data.get("name", "")))
+            if act == "prefix-init":
+                return self._json(compat_prefix_init(data.get("name", "default")))
+            if act == "prefix-backup":
+                return self._json(compat_prefix_backup(data.get("name", "default")))
+            if act == "prefix-reset":
+                return self._json(compat_prefix_reset(data.get("name", "default")))
+            if act == "prefix-delete":
+                return self._json(compat_prefix_delete(data.get("name", "")))
             return self._json({"ok": False, "error": "unknown action"}, 400)
         return self._send(404, "{}", "application/json")
 
@@ -3788,13 +5144,22 @@ class Handler(BaseHTTPRequestHandler):
                 with _GZIP_LOCK:
                     body = _GZIP_CACHE.get(key)
                 if body is None:
+                    pre = full + ".gz"
+                    try:
+                        pst = os.stat(pre)
+                        if pst.st_size > 0 and pst.st_mtime >= st.st_mtime:
+                            with open(pre, "rb") as pf:
+                                body = pf.read()
+                    except OSError:
+                        body = None
+                if body is None:
                     with open(full, "rb") as f:
                         raw = f.read()
                     body = gzip.compress(raw, compresslevel=1)
-                    with _GZIP_LOCK:
-                        if len(_GZIP_CACHE) > 24:
-                            _GZIP_CACHE.clear()
-                        _GZIP_CACHE[key] = body
+                with _GZIP_LOCK:
+                    if len(_GZIP_CACHE) > 24:
+                        _GZIP_CACHE.clear()
+                    _GZIP_CACHE[key] = body
                 encoding = "gzip"
             else:
                 with open(full, "rb") as f:
@@ -3886,6 +5251,35 @@ def ensure_desktop_dir():
 
 
 _DESK_CACHE = {"at": 0.0, "data": None}
+DESK_DEFAULT_CFG = os.path.join(HOME, ".config", "ploxos", "desktop.json")
+
+
+def desk_default_get():
+    """读取默认桌面：0=主页（小组件），1=桌面（文件图标）。"""
+    try:
+        with open(DESK_DEFAULT_CFG, "r", encoding="utf-8") as f:
+            v = int((json.load(f) or {}).get("default_desktop", 0))
+        return 1 if v == 1 else 0
+    except Exception:
+        return 0
+
+
+def desk_default_set(value):
+    """保存默认桌面并立即切换，开机时 nova-session 也会按该配置进入。"""
+    to = 1 if str(value) in ("1", "desk", "桌面", "true", "True") else 0
+    try:
+        os.makedirs(os.path.dirname(DESK_DEFAULT_CFG), exist_ok=True)
+        tmp = DESK_DEFAULT_CFG + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"default_desktop": to}, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, DESK_DEFAULT_CFG)
+    except Exception as e:
+        return {"ok": False, "error": "保存失败：" + str(e)[:120]}
+    r = desk_switch(to=to)
+    if r.get("ok"):
+        r["default"] = to
+        return r
+    return {"ok": False, "error": r.get("error") or "切换失败", "default": to}
 
 
 def desk_info(force=False):
@@ -3908,7 +5302,8 @@ def desk_info(force=False):
         total = max(total, int(parts[0]) + 1)
         if "*" in line:
             cur = int(parts[0])
-    data = {"current": cur, "total": total, "names": DESK_NAMES}
+    data = {"current": cur, "total": total, "names": DESK_NAMES,
+            "default": desk_default_get()}
     _DESK_CACHE.update(at=now, data=dict(data))
     return data
 
@@ -3922,8 +5317,9 @@ def desk_switch(to=None, delta=None):
     try:
         subprocess.run(["wmctrl", "-s", str(to)], timeout=4,
                        env=dict(os.environ, DISPLAY=":0"), check=False)
-        _DESK_CACHE.update(at=time.time(), data={"current": to, "total": total, "names": DESK_NAMES})
-        return {"ok": True, "current": to, "total": total}
+        _DESK_CACHE.update(at=time.time(), data={"current": to, "total": total,
+                                                  "names": DESK_NAMES, "default": desk_default_get()})
+        return {"ok": True, "current": to, "total": total, "default": desk_default_get()}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -4094,6 +5490,7 @@ def data_partition():
 def parse_desktop(fp):
     name = exec_ = icon_name = comment = ""
     nodisplay = False
+    wine_app = False
     ind = False
     try:
         with open(fp, "r", encoding="utf-8", errors="ignore") as f:
@@ -4110,12 +5507,15 @@ def parse_desktop(fp):
                 elif k == "Icon": icon_name = v
                 elif k == "Comment": comment = v
                 elif k == "NoDisplay": nodisplay = v.strip().lower() == "true"
+                elif k == "X-PloxOS-Wine" and v.strip().lower() == "true": wine_app = True
     except Exception:
         return None
     if not name or not exec_ or nodisplay:
         return None
+    if "/wine-apps/" in fp.replace("\\", "/"):
+        wine_app = True
     return {"id": os.path.basename(fp)[:-8], "name": name, "exec": exec_,
-            "icon": icon_name, "desc": comment or "", "path": fp}
+            "icon": icon_name, "desc": comment or "", "path": fp, "wine": wine_app}
 
 
 _APPS_CACHE = {}
@@ -4263,6 +5663,9 @@ def tile_windows():
                                 capture_output=True, text=True, timeout=2, env=env).stdout
             if "_NET_WM_WINDOW_TYPE_DOCK" in xp or "_NET_WM_STATE_BELOW" in xp:
                 continue
+            # v4.31：最小化窗口不进入自动铺屏队列，避免布局出现空洞/错位
+            if "_NET_WM_STATE_HIDDEN" in xp:
+                continue
         except Exception:
             pass
         wins.append(wid)
@@ -4272,26 +5675,32 @@ def tile_windows():
     cols = n if n <= 3 else (2 if n <= 4 else 3)
     rows = (n + cols - 1) // cols
     pad, gap, top = 28, 16, 58
-    bottom = 48 + 10              # 任务栏占位，平铺不得侵入
-    avail_h = H - top - bottom
-    avail_w = W - pad * 2
-    w = min(920, (avail_w - gap * (cols - 1)) // cols)
-    h = min(600, (avail_h - gap * (rows - 1)) // rows)
-    total_w = cols * w + gap * (cols - 1)
+    bottom = 52 + 10              # 任务栏占位，平铺不得侵入
+    avail_h = max(120, H - top - bottom)
+    avail_w = max(160, W - pad * 2)
+    # v4.31：按当前工作区动态铺满，不再固定 920×600 导致大屏留白/小屏溢出
+    w = (avail_w - gap * (cols - 1)) // cols
+    h = (avail_h - gap * (rows - 1)) // rows
+    gap_x = gap
+    total_w = cols * w + gap_x * (cols - 1)
     x0 = max(pad, (W - total_w) // 2)
     for i, wid in enumerate(wins):
         r, c = divmod(i, cols)
-        _place_id(wid, x0 + c * (w + gap), top + r * (h + gap), w, h, env, tries=2)
+        _place_id(wid, x0 + c * (w + gap_x), top + r * (h + gap), w, h, env, tries=2)
     return {"ok": True, "count": n}
 
 
-def launch_exec(cmd):
-    """尽快拉起应用：不再在启动前同步跑 wmctrl（旧逻辑最多阻塞 5 秒），
-    窗口位置交给 Openbox 的 Smart 放置，避免 2.5 秒后的轮询抖动。"""
+def launch_exec(cmd, app_id=""):
+    """尽快拉起应用；v4.28 支持按应用沙箱权限包装（如禁止联网）。"""
     cmd = (cmd or "").strip()
     if not cmd:
         return {"ok": False, "error": "empty"}
     cmd = re.sub(r"%[fFuUdDnNickvm]", "", cmd).strip()
+    if app_id and plox_extras is not None:
+        try:
+            cmd = plox_extras.sandbox_wrap_command(cmd, app_id)
+        except Exception:
+            pass
     env = dict(os.environ)
     env.setdefault("DISPLAY", ":0")
     try:
@@ -4306,7 +5715,7 @@ def launch_exec(cmd):
 # 精选目录：只收录在 Debian 12 / bookworm 里真实存在的包，名称与源保持一致。
 MARKET_CATALOG = [
     {"pkg": "firefox-esr", "name": "Firefox ESR", "cat": "网络", "icon": "globe", "cls": "g-browser",
-     "desc": "Debian 官方长期支持版浏览器，默认隐私保护。", "size": "约 80 MB"},
+     "desc": "完整功能的 Firefox ESR，按需安装；系统已内置 ploxOS 浏览器（Vega）与 NetSurf 轻量内核。", "size": "约 80 MB"},
     {"pkg": "thunderbird", "name": "Thunderbird", "cat": "网络", "icon": "mail", "cls": "g-mail",
      "desc": "完整的桌面邮件与日历客户端（比 Claws 更重）。", "size": "约 60 MB"},
     {"pkg": "filezilla", "name": "FileZilla", "cat": "网络", "icon": "cloud", "cls": "g-browser",
@@ -4315,6 +5724,17 @@ MARKET_CATALOG = [
      "desc": "远程桌面客户端，支持 RDP / VNC / SSH。", "size": "约 12 MB"},
     {"pkg": "transmission-gtk", "name": "Transmission", "cat": "网络", "icon": "up", "cls": "g-install",
      "desc": "轻量 BT 下载器，界面简洁。", "size": "约 6 MB"},
+
+    {"pkg": "chromium", "name": "Chromium 浏览器", "cat": "网络", "icon": "globe", "cls": "g-browser",
+     "desc": "开源 Chromium 桌面浏览器，兼容 Chrome 扩展。", "size": "约 95 MB"},
+    {"pkg": "telegram-desktop", "name": "Telegram Desktop", "cat": "网络", "icon": "mail", "cls": "g-mail",
+     "desc": "轻量跨平台即时通讯客户端，支持云同步与大文件。", "size": "约 45 MB"},
+    {"pkg": "keepassxc", "name": "KeePassXC", "cat": "网络", "icon": "lock", "cls": "g-vault",
+     "desc": "离线密码管理器，本地加密保存账号与密钥。", "size": "约 12 MB"},
+    {"pkg": "qbittorrent", "name": "qBittorrent", "cat": "网络", "icon": "up", "cls": "g-install",
+     "desc": "功能完整的 BT / 磁力下载客户端，支持 RSS 与限速。", "size": "约 10 MB"},
+    {"pkg": "wireshark", "name": "Wireshark", "cat": "网络", "icon": "globe", "cls": "g-net",
+     "desc": "图形化网络抓包与协议分析工具，调试网络必备。", "size": "约 30 MB"},
 
     {"pkg": "libreoffice-writer", "name": "LibreOffice 文字", "cat": "办公", "icon": "doc", "cls": "g-doc",
      "desc": "完整文字处理，兼容 docx / odt。", "size": "约 120 MB"},
@@ -4327,6 +5747,17 @@ MARKET_CATALOG = [
     {"pkg": "calibre", "name": "Calibre", "cat": "办公", "icon": "note", "cls": "g-editor",
      "desc": "电子书管理与格式转换。", "size": "约 90 MB"},
 
+    {"pkg": "libreoffice-draw", "name": "LibreOffice 绘图", "cat": "办公", "icon": "edit", "cls": "g-editor",
+     "desc": "矢量图形、流程图与示意图绘制，兼容 odg / svg。", "size": "约 20 MB"},
+    {"pkg": "libreoffice-math", "name": "LibreOffice 公式", "cat": "办公", "icon": "calc", "cls": "g-calc",
+     "desc": "可视化数学公式编辑器，可插入 Writer / Impress。", "size": "约 15 MB"},
+    {"pkg": "evolution", "name": "Evolution 邮件", "cat": "办公", "icon": "mail", "cls": "g-mail",
+     "desc": "GNOME 邮件、日历、任务与联系人一体化客户端。", "size": "约 35 MB"},
+    {"pkg": "gnumeric", "name": "Gnumeric 表格", "cat": "办公", "icon": "sheet", "cls": "g-sheet",
+     "desc": "轻量精准的电子表格，兼容 xlsx / ods / csv。", "size": "约 12 MB"},
+    {"pkg": "texstudio", "name": "TeXstudio", "cat": "办公", "icon": "doc", "cls": "g-doc",
+     "desc": "LaTeX 论文写作与排版 IDE，带实时预览。", "size": "约 40 MB"},
+
     {"pkg": "gimp", "name": "GIMP", "cat": "图形", "icon": "image", "cls": "g-image",
      "desc": "位图编辑与修图，替代 Photoshop 的自由软件。", "size": "约 120 MB"},
     {"pkg": "inkscape", "name": "Inkscape", "cat": "图形", "icon": "edit", "cls": "g-editor",
@@ -4337,6 +5768,25 @@ MARKET_CATALOG = [
      "desc": "命令行图像处理套件（convert / magick）。", "size": "约 8 MB"},
     {"pkg": "simple-scan", "name": "Simple Scan", "cat": "图形", "icon": "pdf", "cls": "g-pdf",
      "desc": "扫描仪前端，输出 PDF 或图片。", "size": "约 5 MB"},
+
+    {"pkg": "blender", "name": "Blender", "cat": "图形", "icon": "video", "cls": "g-video",
+     "desc": "开源 3D 建模、动画、渲染与视频合成套件。", "size": "约 210 MB"},
+    {"pkg": "darktable", "name": "darktable", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "RAW 照片管理与非破坏性后期处理软件。", "size": "约 65 MB"},
+    {"pkg": "rawtherapee", "name": "RawTherapee", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "专业 RAW 显影与高动态范围照片处理。", "size": "约 55 MB"},
+    {"pkg": "shotwell", "name": "Shotwell 照片", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "轻量照片管理、浏览、简单修图与导入相机。", "size": "约 14 MB"},
+    {"pkg": "digikam", "name": "digiKam", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "大型照片库管理，支持标签、人脸与批量处理。", "size": "约 85 MB"},
+    {"pkg": "gwenview", "name": "Gwenview", "cat": "图形", "icon": "image", "cls": "g-image",
+     "desc": "KDE 图片查看器，支持大图、缩放与幻灯片。", "size": "约 15 MB"},
+    {"pkg": "kolourpaint", "name": "KolourPaint", "cat": "图形", "icon": "edit", "cls": "g-editor",
+     "desc": "类似画图板的轻量位图绘图工具。", "size": "约 8 MB"},
+    {"pkg": "xournalpp", "name": "Xournal++", "cat": "图形", "icon": "edit", "cls": "g-editor",
+     "desc": "手写笔记、PDF 批注与手绘板压感绘图。", "size": "约 16 MB"},
+    {"pkg": "freecad", "name": "FreeCAD", "cat": "图形", "icon": "grid", "cls": "g-apps",
+     "desc": "参数化 3D CAD 建模，适合机械与结构设计。", "size": "约 180 MB"},
 
     {"pkg": "vlc", "name": "VLC", "cat": "影音", "icon": "video", "cls": "g-video",
      "desc": "几乎什么格式都能播的多媒体播放器。", "size": "约 50 MB"},
@@ -4349,6 +5799,21 @@ MARKET_CATALOG = [
     {"pkg": "rhythmbox", "name": "Rhythmbox", "cat": "影音", "icon": "music", "cls": "g-music",
      "desc": "音乐库管理与播放。", "size": "约 12 MB"},
 
+    {"pkg": "kdenlive", "name": "Kdenlive", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "专业开源视频剪辑，多轨时间线与丰富特效。", "size": "约 90 MB"},
+    {"pkg": "handbrake", "name": "HandBrake", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "视频转码与压缩工具，支持批量与硬件编码。", "size": "约 25 MB"},
+    {"pkg": "cheese", "name": "Cheese 相机", "cat": "影音", "icon": "camera", "cls": "g-image",
+     "desc": "摄像头预览、拍照与录像，带趣味滤镜。", "size": "约 6 MB"},
+    {"pkg": "pavucontrol", "name": "PulseAudio 音量", "cat": "影音", "icon": "volume", "cls": "g-music",
+     "desc": "按应用精细调节输出设备、音量与音频流。", "size": "约 2 MB"},
+    {"pkg": "strawberry", "name": "Strawberry", "cat": "影音", "icon": "music", "cls": "g-music",
+     "desc": "音频播放与音乐库管理，支持无损与均衡器。", "size": "约 18 MB"},
+    {"pkg": "smplayer", "name": "SMPlayer", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "支持字幕、倍速与记忆播放位置的播放器。", "size": "约 12 MB"},
+    {"pkg": "celluloid", "name": "Celluloid", "cat": "影音", "icon": "video", "cls": "g-video",
+     "desc": "MPV 图形前端，简洁现代，支持硬件解码。", "size": "约 8 MB"},
+
     {"pkg": "geany", "name": "Geany", "cat": "开发", "icon": "edit", "cls": "g-editor",
      "desc": "轻量 IDE，语法高亮与编译执行。", "size": "约 12 MB"},
     {"pkg": "git", "name": "Git", "cat": "开发", "icon": "terminal", "cls": "g-term",
@@ -4359,6 +5824,25 @@ MARKET_CATALOG = [
      "desc": "图形化文件与目录差异比较。", "size": "约 6 MB"},
     {"pkg": "sqlitebrowser", "name": "DB Browser", "cat": "开发", "icon": "sheet", "cls": "g-sheet",
      "desc": "SQLite 数据库可视化编辑。", "size": "约 10 MB"},
+
+    {"pkg": "neovim", "name": "Neovim", "cat": "开发", "icon": "terminal", "cls": "g-term",
+     "desc": "现代 Vim 分支，异步插件与 Lua 配置。", "size": "约 12 MB"},
+    {"pkg": "emacs", "name": "GNU Emacs", "cat": "开发", "icon": "edit", "cls": "g-editor",
+     "desc": "可扩展文本编辑器与工作环境。", "size": "约 45 MB"},
+    {"pkg": "bluefish", "name": "Bluefish", "cat": "开发", "icon": "edit", "cls": "g-editor",
+     "desc": "轻量网页与代码编辑器，支持 HTML / CSS / PHP。", "size": "约 6 MB"},
+    {"pkg": "codeblocks", "name": "Code::Blocks", "cat": "开发", "icon": "edit", "cls": "g-editor",
+     "desc": "C / C++ 集成开发环境，轻量且支持调试。", "size": "约 25 MB"},
+    {"pkg": "tilix", "name": "Tilix 终端", "cat": "开发", "icon": "terminal", "cls": "g-term",
+     "desc": "支持分屏、标签与布局的现代终端模拟器。", "size": "约 6 MB"},
+    {"pkg": "gitg", "name": "gitg", "cat": "开发", "icon": "grid", "cls": "g-apps",
+     "desc": "图形化 Git 提交历史与分支浏览工具。", "size": "约 5 MB"},
+    {"pkg": "httpie", "name": "HTTPie", "cat": "开发", "icon": "cloud", "cls": "g-net",
+     "desc": "友好的命令行 HTTP / API 调试客户端。", "size": "约 2 MB"},
+    {"pkg": "nodejs", "name": "Node.js", "cat": "开发", "icon": "terminal", "cls": "g-term",
+     "desc": "JavaScript 服务端运行时与 npm 生态基础。", "size": "约 28 MB"},
+    {"pkg": "kicad", "name": "KiCad", "cat": "开发", "icon": "cpu", "cls": "g-term",
+     "desc": "开源电子设计自动化（EDA）与 PCB 绘制套件。", "size": "约 150 MB"},
 
     {"pkg": "htop", "name": "htop", "cat": "系统", "icon": "cpu", "cls": "g-settings",
      "desc": "交互式进程与资源查看器。", "size": "约 1 MB"},
@@ -4371,15 +5855,54 @@ MARKET_CATALOG = [
     {"pkg": "synaptic", "name": "Synaptic", "cat": "系统", "icon": "apps", "cls": "g-apps",
      "desc": "经典图形包管理器，可看依赖树。", "size": "约 8 MB"},
 
+    {"pkg": "timeshift", "name": "Timeshift 备份", "cat": "系统", "icon": "restart", "cls": "g-install",
+     "desc": "系统快照与还原，误操作后可回滚。", "size": "约 10 MB"},
+    {"pkg": "gnome-system-monitor", "name": "系统监视器", "cat": "系统", "icon": "cpu", "cls": "g-settings",
+     "desc": "图形化查看 CPU、内存、进程与磁盘/网络曲线。", "size": "约 4 MB"},
+    {"pkg": "baobab", "name": "磁盘占用分析", "cat": "系统", "icon": "disk", "cls": "g-install",
+     "desc": "树状图/环形图分析目录空间占用。", "size": "约 3 MB"},
+    {"pkg": "ncdu", "name": "ncdu", "cat": "系统", "icon": "disk", "cls": "g-install",
+     "desc": "终端磁盘占用扫描与清理向导。", "size": "约 1 MB"},
+    {"pkg": "iotop", "name": "iotop", "cat": "系统", "icon": "cpu", "cls": "g-settings",
+     "desc": "实时查看各进程磁盘读写 IO。", "size": "约 1 MB"},
+    {"pkg": "neofetch", "name": "Neofetch", "cat": "系统", "icon": "terminal", "cls": "g-term",
+     "desc": "终端展示系统信息与 ASCII 标志。", "size": "约 1 MB"},
+    {"pkg": "xfce4-terminal", "name": "Xfce 终端", "cat": "系统", "icon": "terminal", "cls": "g-term",
+     "desc": "轻量经典终端，支持标签与下拉模式。", "size": "约 5 MB"},
+
     {"pkg": "gnome-mines", "name": "扫雷", "cat": "游戏", "icon": "grid", "cls": "g-apps",
      "desc": "GNOME 扫雷小游戏。", "size": "约 3 MB"},
     {"pkg": "gnome-sudoku", "name": "数独", "cat": "游戏", "icon": "grid", "cls": "g-calc",
      "desc": "GNOME 数独。", "size": "约 3 MB"},
     {"pkg": "aisleriot", "name": "纸牌", "cat": "游戏", "icon": "grid", "cls": "g-apps",
      "desc": "经典纸牌游戏合集。", "size": "约 4 MB"},
+
+    {"pkg": "gnome-chess", "name": "国际象棋", "cat": "游戏", "icon": "grid", "cls": "g-apps",
+     "desc": "GNOME 国际象棋，可与电脑对弈。", "size": "约 3 MB"},
+    {"pkg": "gnome-mahjongg", "name": "麻将连连看", "cat": "游戏", "icon": "grid", "cls": "g-apps",
+     "desc": "经典消除配对麻将牌小游戏。", "size": "约 3 MB"},
+    {"pkg": "gnome-nibbles", "name": "贪吃蛇", "cat": "游戏", "icon": "grid", "cls": "g-apps",
+     "desc": "经典贪吃蛇操控小游戏。", "size": "约 2 MB"},
+    {"pkg": "quadrapassel", "name": "俄罗斯方块", "cat": "游戏", "icon": "grid", "cls": "g-calc",
+     "desc": "GNOME 俄罗斯方块，支持键盘与手柄。", "size": "约 2 MB"},
+    {"pkg": "swell-foop", "name": "彩色消除", "cat": "游戏", "icon": "grid", "cls": "g-calc",
+     "desc": "轻松有趣的彩色方块消除游戏。", "size": "约 2 MB"},
+
+    {"pkg": "stellarium", "name": "Stellarium 星空", "cat": "教育", "icon": "globe", "cls": "g-browser",
+     "desc": "实时星空模拟，观察行星、星座与日食。", "size": "约 140 MB"},
+    {"pkg": "kstars", "name": "KStars 天文馆", "cat": "教育", "icon": "globe", "cls": "g-browser",
+     "desc": "KDE 天文模拟与望远镜控制，适合天文教学。", "size": "约 85 MB"},
+    {"pkg": "gcompris-qt", "name": "GCompris 少儿学习", "cat": "教育", "icon": "grid", "cls": "g-browser",
+     "desc": "面向儿童的综合互动学习套件。", "size": "约 60 MB"},
+    {"pkg": "tuxpaint", "name": "Tux Paint 儿童画板", "cat": "教育", "icon": "edit", "cls": "g-editor",
+     "desc": "适合孩子的趣味绘图工具与印章素材。", "size": "约 25 MB"},
+    {"pkg": "tuxmath", "name": "TuxMath 算术", "cat": "教育", "icon": "calc", "cls": "g-calc",
+     "desc": "以游戏方式练习四则运算与心算。", "size": "约 8 MB"},
+    {"pkg": "tuxtype", "name": "TuxType 打字", "cat": "教育", "icon": "note", "cls": "g-editor",
+     "desc": "趣味打字练习与指法训练。", "size": "约 10 MB"},
 ]
 
-MARKET_CATS = ["全部", "办公", "网络", "图形", "影音", "开发", "系统", "游戏"]
+MARKET_CATS = ["全部", "办公", "网络", "图形", "影音", "开发", "系统", "游戏", "教育"]
 MARKET_LOCK = threading.Lock()
 MARKET_JOB = {"running": False, "ok": None, "pkg": "", "action": "", "stage": "", "pct": 0,
               "log": "", "start": 0.0, "done": 0, "total": 0}
@@ -4527,6 +6050,12 @@ def _market_worker(pkg, action):
             MARKET_JOB.update(stage="重新安装 " + pkg, pct=10)
             ok, _ = _market_run(["sudo", "-n", "apt-get", "install", "-y",
                                  "--no-install-recommends", pkg])
+    # 应用市场通过 apt 安装后会在 /usr/share/applications 写入 desktop 入口，
+    # 必须清掉桌面入口缓存，应用中心才能立即看到新安装的应用。
+    try:
+        _APPS_CACHE.clear()
+    except Exception:
+        pass
     MARKET_JOB.update(running=False, ok=ok, pct=100 if ok else MARKET_JOB["pct"],
                       stage=("完成" if ok else "失败"))
     _market_log("完成。" if ok else "失败，请查看上面的输出。")
@@ -4660,6 +6189,9 @@ def _rewrite_desktops(target):
 # ---------------- compatibility layer ----------------
 WINE_JOB = {"running": False, "ok": None, "start": 0.0, "log": ""}
 WINE_LOG = "/tmp/nova-wine-install.log"
+WINE_RUN_LOG = "/tmp/nova-wine-run.log"
+WINE_APPS_DIR = os.path.join(APP_ROOT, "wine-apps")
+WINE_DLLOVERRIDES = "mscoree,mshtml=;winemenubuilder.exe=d"
 
 
 def _wine_version(pw):
@@ -4673,30 +6205,157 @@ def _wine_version(pw):
     return False, ""
 
 
+def _compat_wine_bin():
+    """返回当前实际可用的 Wine 启动器：优先持久化 /opt/nova-apps/wine，其次镜像内置 /opt/wine-staging。"""
+    pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
+    if os.path.exists(pw):
+        return pw
+    return shutil.which("wine64") or shutil.which("wine") or ""
+
+
+def _compat_wine_env():
+    """让 Wine / winetricks 在镜像内置 Wine 与持久化 Wine 两种布局下都能找到同一套库。"""
+    env = dict(os.environ)
+    wb = _compat_wine_bin()
+    if wb:
+        real = os.path.realpath(wb)
+        for d in (os.path.dirname(wb), os.path.dirname(real), "/opt/wine-staging/bin"):
+            if os.path.isdir(d) and d not in env.get("PATH", "").split(":"):
+                env["PATH"] = d + ":" + env.get("PATH", "")
+    env.setdefault("DISPLAY", ":0")
+    env["WINEDEBUG"] = env.get("WINEDEBUG") or "-all"
+    # v4.39：默认禁用 Wine 自带的 mono/gecko 弹窗与 winemenubuilder 桌面污染，避免首次启动卡在安装提示。
+    env.setdefault("WINEDLLOVERRIDES", WINE_DLLOVERRIDES)
+    return env
+
+
+def _wine_run_log_tail(lines=12):
+    try:
+        with open(WINE_RUN_LOG, "r", encoding="utf-8", errors="ignore") as f:
+            data = f.read()[-3000:]
+        return "\n".join(data.strip().splitlines()[-lines:])
+    except Exception:
+        return ""
+
+
+def _wine_prefix_ready(path):
+    return os.path.isfile(os.path.join(path, "system.reg"))
+
+
+_WINE_INIT_GUARD = threading.Lock()
+_WINE_INIT_LOCKS = {}
+
+
+def _wine_init_lock(path):
+    with _WINE_INIT_GUARD:
+        return _WINE_INIT_LOCKS.setdefault(path, threading.Lock())
+
+
+def _wine_kill_group(proc):
+    try:
+        pgid = os.getpgid(proc.pid)
+        os.killpg(pgid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+        os.killpg(pgid, signal.SIGKILL)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _wine_prefix_init(path, timeout=120):
+    """初始化或补全 Wine 前缀；返回 (ready, log)。v4.39：不经过管道，超时按进程组清理，避免子进程占用管道把请求挂死。"""
+    if not _compat_ensure_dir(path):
+        return False, "无法创建 Wine 前缀目录：" + path
+    if _wine_prefix_ready(path):
+        return True, "Wine 前缀已就绪"
+    lock = _wine_init_lock(os.path.abspath(path))
+    if not lock.acquire(timeout=2):
+        return _wine_prefix_ready(path), "Wine 前缀正在由另一个任务初始化，请稍候"
+    try:
+        if _wine_prefix_ready(path):
+            return True, "Wine 前缀已就绪"
+        env = _compat_wine_env()
+        env["WINEPREFIX"] = path
+        env.pop("WINEARCH", None)
+        wb = shutil.which("wineboot") or "/usr/bin/wineboot"
+        fd, log_path = tempfile.mkstemp(prefix="plox-wine-init-", suffix=".log")
+        out = ""
+        timed_out = False
+        try:
+            with os.fdopen(fd, "wb") as lf:
+                proc = subprocess.Popen([wb, "-u"], env=env, stdin=subprocess.DEVNULL, stdout=lf,
+                                        stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+                try:
+                    proc.wait(timeout=max(5, int(timeout)))
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    _wine_kill_group(proc)
+            try:
+                with open(log_path, "rb") as rf:
+                    out = rf.read()[-1800:].decode("utf-8", "ignore")
+            except Exception:
+                out = ""
+            if timed_out:
+                out = ("wineboot 超时（%ss），已清理本次初始化进程组\n" % timeout + out[-800:]).strip()
+        except Exception as e:
+            out = "wineboot 启动失败：" + str(e)[:200]
+        finally:
+            try:
+                os.unlink(log_path)
+            except Exception:
+                pass
+        for _ in range(8):
+            if _wine_prefix_ready(path):
+                break
+            time.sleep(0.25)
+        return _wine_prefix_ready(path), out
+    finally:
+        try:
+            lock.release()
+        except Exception:
+            pass
+
+
+def compat_prefix_init(name="default"):
+    pname = _compat_prefix_safe(name or "default")
+    if not pname:
+        return {"ok": False, "error": "前缀名称无效"}
+    path = _compat_prefix_path(pname)
+    ready, log = _wine_prefix_init(path, timeout=180)
+    return {"ok": bool(ready), "name": pname, "path": path, "initialized": bool(ready),
+            "log": (log or "")[-1800:], "prefixes": compat_prefix_list()}
+
+
 def compat_status():
     apps = []
     if os.path.isdir(APP_ROOT):
         apps = sorted(x for x in os.listdir(APP_ROOT)
-                      if not x.startswith(".") and x not in ("wine", "wine-prefix"))
-    pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
+                      if not x.startswith(".") and x not in ("wine", "wine-prefix", "wine-apps",
+                                                             "prefixes", "prefix-backups", "wine-libs"))
+    pw = _compat_wine_bin()
     prefix = os.path.join(APP_ROOT, "wine-prefix")
     installed, version, detail = False, "", ""
+    path = pw
     if os.path.exists(pw):
         installed, version = _wine_version(pw)
-        detail = "启动器存在但无法运行" if not installed else ""
-        path = os.path.join(APP_ROOT, "wine")
-    else:
-        w = shutil.which("wine64") or shutil.which("wine") or ""
-        path = w
-        if w:
-            installed, version = _wine_version(w)
+        detail = "" if installed else "启动器存在但无法运行"
     return {"ok": True, "apps": apps, "app_count": len(apps),
             "wine_installed": bool(installed), "wine_version": version,
             "wine_detail": detail, "wine_path": path or "",
             "wine_running": WINE_JOB["running"],
             "prefix": prefix, "prefix_exists": os.path.isdir(prefix),
+            "prefixes": compat_prefix_list(), "arch_i386": _wine_arch_i386(),
+            "wine_apps": compat_wine_apps(), "apps_dir": WINE_APPS_DIR,
+            "components": [dict(c, installed=(c["id"] in set(next((p["components"] for p in compat_prefix_list() if p["default"]), []))))
+                           for c in WINE_COMPONENTS],
             "persist": os.path.isdir("/run/novaos-data") or os.path.isdir("/data"),
             "display": os.environ.get("DISPLAY", ":0"),
+            "run_log": _wine_run_log_tail(4),
             "apps_root": APP_ROOT}
 
 
@@ -4733,28 +6392,631 @@ def compat_wine_progress():
 
 
 def compat_wine_check():
-    pw = os.path.join(APP_ROOT, "wine", "usr", "bin", "wine")
-    if not os.path.exists(pw):
+    pw = _compat_wine_bin()
+    if not pw:
         return {"ok": False, "log": "未安装 Wine 启动器"}
     ok, ver = _wine_version(pw)
     prefix = os.path.join(APP_ROOT, "wine-prefix")
-    lines = ["wine --version → " + (ver or "失败"),
-             "前缀目录：" + prefix + ("（存在）" if os.path.isdir(prefix) else "（尚未初始化，首次运行程序时生成）")]
-    return {"ok": ok, "log": "\n".join(lines)}
+    prefixes = compat_prefix_list()
+    comp_count = sum(len(p.get("components") or []) for p in prefixes)
+    i386 = _wine_arch_i386()
+    lines = ["Wine 启动器：" + pw,
+             "wine --version → " + (ver or "失败"),
+             "i386 32 位运行库：" + ("已启用" if i386 else "未启用（32 位程序会提示）"),
+             "默认前缀：" + prefix + ("（已初始化）" if _wine_prefix_ready(prefix) else ("（目录存在，待初始化）" if os.path.isdir(prefix) else "（尚未创建）")),
+             "隔离前缀：%d 个，已安装组件 %d 项" % (len(prefixes), comp_count),
+             "Windows 应用入口：" + WINE_APPS_DIR + ("（%d 个）" % len(compat_wine_apps())),
+             "默认 DLL 覆盖：" + WINE_DLLOVERRIDES,
+             "运行日志：" + WINE_RUN_LOG]
+    tail = _wine_run_log_tail(6)
+    if tail:
+        lines += ["最近运行日志：", tail]
+    return {"ok": ok, "log": "\n".join(lines), "version": ver, "i386": i386,
+            "prefixes": prefixes, "run_log": tail}
 
 
-def compat_run(kind, path):
-    path = (path or "").strip()
-    if not path or not os.path.exists(path):
-        return {"ok": False, "error": "文件不存在"}
-    sub = "appimage" if kind == "run-appimage" else "win"
-    env = dict(os.environ); env.setdefault("DISPLAY", ":0")
+WINE_COMP_JOB = {"running": False, "ok": None, "component": "", "log": "", "prefix": ""}
+WINE_COMPONENTS = [
+    {"id": "corefonts", "name": "微软核心字体", "desc": "Arial / Times New Roman / Courier New / Verdana 等 11 种字体", "size": "约 5 MB"},
+    {"id": "vcrun6", "name": "Visual C++ 6.0 运行库", "desc": "老程序常见的 msvcp60 / mfc42 依赖", "size": "约 3 MB"},
+    {"id": "vcrun2019", "name": "VC++ 2015-2022 运行库", "desc": "现代 Windows 程序常用运行库", "size": "约 30 MB"},
+    {"id": "dotnet48", "name": ".NET Framework 4.8", "desc": "部分 .NET 桌面程序需要（体积较大）", "size": "约 120 MB"},
+]
+WINE_COMPONENT_VERBS = {"corefonts": "corefonts", "vcrun6": "vcrun6", "vcrun2019": "vcrun2019", "dotnet48": "dotnet48"}
+
+
+def _wine_arch_i386():
     try:
-        subprocess.Popen(["/usr/bin/nova-compat", sub, path], start_new_session=True, env=env,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return {"ok": True}
+        code, out = sh(["dpkg", "--print-foreign-architectures"], timeout=5)
+        return "i386" in (out or "")
+    except Exception:
+        return False
+
+
+def _compat_prefixes_dir():
+    return os.path.join(APP_ROOT, "prefixes")
+
+
+def _compat_prefix_safe(name):
+    name = str(name or "").strip()
+    if name == "default":
+        return name
+    if not re.match(r"^[A-Za-z0-9_-]{1,32}$", name):
+        return ""
+    return name
+
+
+def _compat_prefix_path(name):
+    name = _compat_prefix_safe(name)
+    if not name:
+        return ""
+    if name == "default":
+        return os.path.join(APP_ROOT, "wine-prefix")
+    return os.path.join(_compat_prefixes_dir(), name)
+
+
+def _dir_size(path):
+    total = 0
+    try:
+        for root, dirs, names in os.walk(path):
+            for n in names:
+                try:
+                    total += os.path.getsize(os.path.join(root, n))
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    return total
+
+
+def compat_prefix_list():
+    out = []
+    default = os.path.join(APP_ROOT, "wine-prefix")
+    candidates = [("default", default)]
+    pd = _compat_prefixes_dir()
+    try:
+        if os.path.isdir(pd):
+            for n in sorted(os.listdir(pd)):
+                if n.startswith("."):
+                    continue
+                pth = os.path.join(pd, n)
+                if os.path.isdir(pth):
+                    candidates.append((n, pth))
+    except Exception:
+        pass
+    for name, pth in candidates:
+        if os.path.isdir(pth):
+            comps = []
+            cdir = os.path.join(pth, ".ploxos-components")
+            if os.path.isdir(cdir):
+                comps = sorted(os.listdir(cdir))
+            out.append({"name": name, "path": pth, "exists": True,
+                        "initialized": os.path.isfile(os.path.join(pth, "system.reg")),
+                        "size": _dir_size(pth), "components": comps,
+                        "default": name == "default"})
+    return out
+
+
+def _compat_ensure_dir(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        if os.access(path, os.W_OK):
+            return True
+    except Exception:
+        pass
+    code, _ = sh(["sudo", "-n", "mkdir", "-p", path], timeout=10)
+    if code == 0:
+        sh(["sudo", "-n", "chown", "-R", "%d:%d" % (os.getuid(), os.getgid()), path], timeout=15)
+    return os.path.isdir(path) and os.access(path, os.W_OK)
+
+
+def compat_prefix_create(name):
+    name = _compat_prefix_safe(name)
+    if not name:
+        return {"ok": False, "error": "前缀名称只能包含字母、数字、_、-，最多 32 位"}
+    path = _compat_prefix_path(name)
+    if os.path.isdir(path) and os.path.isfile(os.path.join(path, "system.reg")):
+        return {"ok": True, "name": name, "path": path, "message": "前缀已存在"}
+    if not _compat_ensure_dir(path):
+        return {"ok": False, "error": "无法创建前缀目录（检查 /opt/nova-apps 权限）"}
+    # 后台初始化 wineboot；前缀首次运行也会自动初始化（v4.39：统一用 _wine_prefix_init，带就绪检测）
+    def _init():
+        try:
+            ready, log = _wine_prefix_init(path, timeout=240)
+            with open("/tmp/nova-wine-prefix-init.log", "a", encoding="utf-8") as lf:
+                lf.write("[%s] prefix=%s ready=%s\n%s\n" % (time.strftime("%F %T"), name, ready, (log or "")[-600:]))
+        except Exception:
+            pass
+    threading.Thread(target=_init, daemon=True).start()
+    return {"ok": True, "name": name, "path": path, "initializing": True,
+            "prefixes": compat_prefix_list()}
+
+
+def compat_prefix_backup(name):
+    path = _compat_prefix_path(name)
+    if not path or not os.path.isdir(path):
+        return {"ok": False, "error": "前缀不存在"}
+    bdir = os.path.join(APP_ROOT, "prefix-backups")
+    if not _compat_ensure_dir(bdir):
+        return {"ok": False, "error": "无法创建备份目录"}
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    zname = "ploxos-wine-%s-%s.zip" % (name or "prefix", stamp)
+    zpath = os.path.join(bdir, zname)
+    try:
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+            for root, dirs, names in os.walk(path):
+                dirs[:] = [d for d in dirs if d not in ("dosdevices",)]
+                for n in names:
+                    fp = os.path.join(root, n)
+                    rel = os.path.relpath(fp, path)
+                    z.write(fp, rel)
+        return {"ok": True, "name": name, "path": zpath, "file": zname,
+                "size": os.path.getsize(zpath), "dir": bdir}
+    except Exception as e:
+        return {"ok": False, "error": "备份失败：" + str(e)[:160]}
+
+
+def compat_prefix_reset(name):
+    path = _compat_prefix_path(name)
+    if not path:
+        return {"ok": False, "error": "前缀名称无效"}
+    if not _compat_ensure_dir(path):
+        return {"ok": False, "error": "无法访问前缀目录"}
+    try:
+        for n in os.listdir(path):
+            fp = os.path.join(path, n)
+            if os.path.isdir(fp) and not os.path.islink(fp):
+                shutil.rmtree(fp, ignore_errors=True)
+            else:
+                try:
+                    os.remove(fp)
+                except OSError:
+                    pass
+        return {"ok": True, "name": name, "path": path, "prefixes": compat_prefix_list(),
+                "message": "前缀已清空，下次运行 Windows 程序时自动重建"}
+    except Exception as e:
+        return {"ok": False, "error": "重置失败：" + str(e)[:160]}
+
+
+def compat_prefix_delete(name):
+    name = _compat_prefix_safe(name)
+    if not name or name == "default":
+        return {"ok": False, "error": "不能删除默认前缀"}
+    path = _compat_prefix_path(name)
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    return {"ok": True, "prefixes": compat_prefix_list()}
+
+
+def _pe_arch(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(2)
+            if head != b"MZ":
+                return None
+            f.seek(0x3c)
+            off = int.from_bytes(f.read(4), "little")
+            f.seek(off)
+            if f.read(4) != b"PE\x00\x00":
+                return None
+            machine = int.from_bytes(f.read(2), "little")
+        return {0x14c: "x86", 0x8664: "x64", 0xaa64: "arm64", 0x1c0: "arm"}.get(machine, "unknown")
+    except Exception:
+        return None
+
+
+WINE_FRIENDLY_NAMES = {
+    "weixin": "微信", "wechatappex": "微信小程序", "wechat": "微信",
+    "qq": "QQ", "dingtalk": "钉钉", "wemeetapp": "腾讯会议", "feishu": "飞书",
+    "7zfm": "7-Zip 文件管理器", "7zg": "7-Zip 图形界面",
+    "gimp-2.10": "GIMP 2.10", "gimp-2.8": "GIMP 2.8",
+    "notepad": "记事本", "notepad++": "Notepad++",
+    "winword": "Microsoft Word", "excel": "Microsoft Excel", "powerpnt": "Microsoft PowerPoint",
+    "msedge": "Microsoft Edge", "chrome": "Google Chrome", "firefox": "Firefox",
+    "explorer": "Windows 资源管理器", "cmd": "命令提示符", "calc": "计算器",
+    "mspaint": "画图", "mstsc": "远程桌面连接", "putty": "PuTTY", "code": "Visual Studio Code",
+}
+_WINE_EXE_BLOCK = ("unins", "uninst", "setup", "install", "update", "crash", "report", "reporter",
+                   "helper", "service", "register", "regsvr", "repair", "bootstrap", "elevat",
+                   "feedback", "bug", "vcredist", "dxsetup", "vc_redist", "createdump", "launcher")
+
+
+def _wine_friendly_name(exe_path, given=""):
+    given = (given or "").strip()
+    if given:
+        return given[:60]
+    stem = os.path.splitext(os.path.basename(exe_path))[0]
+    low = stem.lower()
+    if low in WINE_FRIENDLY_NAMES:
+        return WINE_FRIENDLY_NAMES[low]
+    for key, label in WINE_FRIENDLY_NAMES.items():
+        if len(key) >= 4 and (low.startswith(key + "-") or low.startswith(key + "_")):
+            return label
+    return stem.replace("_", " ").strip()[:48] or "Windows 应用"
+
+
+def _wine_slug(text):
+    s = re.sub(r"[^a-zA-Z0-9]+", "-", text or "").strip("-").lower()
+    return s[:28] or "app"
+
+
+def _wine_exe_abs(exe, prefix_path):
+    exe = (exe or "").strip().strip('"').strip("'")
+    if not exe:
+        return ""
+    if re.match(r"^[A-Za-z]:[\\/]", exe):
+        rel = exe[2:].replace("\\", "/").lstrip("/")
+        cand = os.path.join(prefix_path, "drive_c", rel)
+        return os.path.normpath(cand) if os.path.isfile(cand) else ""
+    if not os.path.isabs(exe):
+        for base in (os.path.join(prefix_path, "drive_c"), prefix_path, APP_ROOT):
+            cand = os.path.normpath(os.path.join(base, exe))
+            if os.path.isfile(cand):
+                return cand
+        return ""
+    return os.path.normpath(exe) if os.path.isfile(exe) else ""
+
+
+def compat_wine_apps():
+    if not os.path.isdir(WINE_APPS_DIR):
+        return []
+    return sorted(desktop_apps(WINE_APPS_DIR), key=lambda a: a.get("name", "").lower())
+
+
+def compat_wine_register(prefix_name="default", exe="", name=""):
+    """把一个 Windows 可执行程序注册为 ploxOS 桌面应用（wrapper + .desktop）。"""
+    pname = _compat_prefix_safe(prefix_name or "default") or "default"
+    ppath = _compat_prefix_path(pname)
+    if not ppath or not os.path.isdir(ppath):
+        return {"ok": False, "error": "Wine 前缀不存在：" + pname}
+    exe_abs = _wine_exe_abs(exe, ppath)
+    if not exe_abs:
+        return {"ok": False, "error": "找不到 Windows 程序文件"}
+    if not exe_abs.lower().endswith((".exe", ".com", ".bat", ".cmd")):
+        return {"ok": False, "error": "仅支持 .exe / .com / .bat / .cmd 程序"}
+    if not _compat_ensure_dir(WINE_APPS_DIR):
+        return {"ok": False, "error": "无法创建 Wine 应用目录：" + WINE_APPS_DIR}
+    label = _wine_friendly_name(exe_abs, name)
+    key = "%s-%s" % (_wine_slug(os.path.splitext(os.path.basename(exe_abs))[0]),
+                     hashlib.sha1((pname + "|" + exe_abs).encode("utf-8")).hexdigest()[:6])
+    app_id = "nova-wine-" + key
+    wrapper = os.path.join(WINE_APPS_DIR, app_id + ".sh")
+    desktop = os.path.join(WINE_APPS_DIR, app_id + ".desktop")
+    q = exe_abs.replace("'", "'\\''")
+    qdir = os.path.dirname(exe_abs).replace("'", "'\\''")
+    script = ("#!/bin/sh\n"
+              "# ploxOS Wine app launcher (auto generated by compat_wine_register v4.39)\n"
+              "export WINEPREFIX='%s'\n"
+              "export WINEDEBUG=\"${WINEDEBUG:--all}\"\n"
+              "export WINEDLLOVERRIDES=\"${WINEDLLOVERRIDES:-%s}\"\n"
+              "export DISPLAY=\"${DISPLAY:-:0}\"\n"
+              "cd '%s' 2>/dev/null || true\n"
+              "exec /usr/bin/nova-compat win '%s' \"$@\"\n") % (ppath, WINE_DLLOVERRIDES, qdir, q)
+    try:
+        tmp1 = wrapper + ".tmp"
+        with open(tmp1, "w", encoding="utf-8") as f:
+            f.write(script)
+        os.chmod(tmp1, 0o755)
+        os.replace(tmp1, wrapper)
+        icon_line = "wine"
+        desc = "Windows 应用 · Wine 前缀 %s" % pname
+        tmp2 = desktop + ".tmp"
+        with open(tmp2, "w", encoding="utf-8") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\n"
+                    "Icon=%s\nTerminal=false\nCategories=Wine;Utility;\nStartupNotify=true\n"
+                    "X-PloxOS-Wine=true\nX-PloxOS-Prefix=%s\nX-PloxOS-Exe=%s\n"
+                    % (label.replace("\n", " "), desc, wrapper, icon_line, pname, exe_abs))
+        os.replace(tmp2, desktop)
+        _APPS_CACHE.clear()
+    except Exception as e:
+        return {"ok": False, "error": "写入 Wine 应用入口失败：%s" % e}
+    return {"ok": True, "app": {"id": app_id, "name": label, "exec": wrapper, "icon": "wine",
+                                "desc": desc, "path": desktop, "wine": True},
+            "prefix": pname, "exe": exe_abs, "apps": compat_wine_apps()}
+
+
+def compat_wine_unregister(app_id):
+    app_id = (app_id or "").strip()
+    if not re.fullmatch(r"nova-wine-[a-z0-9-]{1,80}", app_id):
+        return {"ok": False, "error": "无效的 Wine 应用 ID"}
+    desktop = os.path.join(WINE_APPS_DIR, app_id + ".desktop")
+    wrapper = os.path.join(WINE_APPS_DIR, app_id + ".sh")
+    removed = False
+    for fp in (desktop, wrapper):
+        try:
+            if os.path.isfile(fp):
+                os.remove(fp)
+                removed = True
+        except Exception:
+            try:
+                sh(["sudo", "-n", "rm", "-f", fp], timeout=10)
+                removed = True
+            except Exception:
+                pass
+    _APPS_CACHE.clear()
+    return {"ok": True, "removed": removed, "apps": compat_wine_apps()}
+
+
+WINE_APPS_SCAN_CACHE = {"ts": 0.0, "items": []}
+
+
+def compat_wine_scan(prefix_name=None):
+    """扫描 Wine 前缀中已安装的 Windows 程序，并批量注册到应用中心。"""
+    now = time.time()
+    prefixes = compat_prefix_list()
+    if prefix_name:
+        pn = _compat_prefix_safe(prefix_name) or "default"
+        prefixes = [p for p in prefixes if p["name"] == pn]
+    registered, existing, items = [], [], []
+    for p in prefixes:
+        if not p.get("initialized"):
+            continue
+        ppath = p["path"]
+        bases = [os.path.join(ppath, "drive_c", "Program Files"),
+                 os.path.join(ppath, "drive_c", "Program Files (x86)"),
+                 os.path.join(ppath, "drive_c", "users")]
+        cands = []
+        seen = set()
+        for base in bases:
+            if not os.path.isdir(base):
+                continue
+            for root, dirs, files in os.walk(base):
+                rel = os.path.relpath(root, base)
+                depth = 0 if rel == "." else rel.count(os.sep) + 1
+                if depth >= 4:
+                    dirs[:] = []
+                    continue
+                dirs[:] = [d for d in dirs if d.lower() not in
+                           ("cache", "caches", "temp", "tmp", "logs", "log", "locales", "resources",
+                            "plugins", "crashpad", "crashreports", "webview2", "node_modules")]
+                for fn in files:
+                    low = fn.lower()
+                    if not low.endswith((".exe", ".com")):
+                        continue
+                    stem = os.path.splitext(low)[0]
+                    if any(b in stem for b in _WINE_EXE_BLOCK):
+                        continue
+                    full = os.path.join(root, fn)
+                    real = os.path.realpath(full)
+                    if real in seen:
+                        continue
+                    seen.add(real)
+                    try:
+                        if os.path.getsize(full) < 32768 or os.path.getsize(full) > 800 * 1024 * 1024:
+                            continue
+                    except OSError:
+                        continue
+                    friendly = stem in WINE_FRIENDLY_NAMES or any(
+                        len(k) >= 4 and (stem.startswith(k + "-") or stem.startswith(k + "_"))
+                        for k in WINE_FRIENDLY_NAMES)
+                    if friendly:
+                        score = 10
+                    elif depth <= 1:
+                        score = 5
+                    elif depth == 2 and ("program files" in base.lower()):
+                        score = 2
+                    else:
+                        continue
+                    cands.append((score, len(rel.split(os.sep)), full, fn))
+        cands.sort(key=lambda x: (-x[0], x[1], x[2].lower()))
+        for score, _dep, full, fn in cands[:10]:
+            prev = next((a for a in compat_wine_apps()
+                         if _desktop_exe(a.get("path", "")) == full), None)
+            if prev:
+                existing.append(prev["name"])
+                continue
+            r = compat_wine_register(p["name"], full)
+            if r.get("ok"):
+                registered.append(r["app"]["name"])
+                items.append(r["app"])
+    result = {"ok": True, "registered": registered, "existing": existing,
+              "found": len(registered) + len(existing), "items": items,
+              "apps": compat_wine_apps()}
+    WINE_APPS_SCAN_CACHE.update(ts=now, items=items)
+    return result
+
+
+def _desktop_exe(fp):
+    try:
+        with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("X-PloxOS-Exe="):
+                    return line.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    return ""
+
+
+def compat_pe_info(path):
+    path = (path or "").strip()
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "文件不存在"}
+    arch = _pe_arch(path)
+    i386 = _wine_arch_i386()
+    warn = ""
+    if arch == "x86" and not i386:
+        warn = "这是 32 位（x86）Windows 程序，但系统未启用 i386 架构库；请在终端执行：sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install -y wine32:i386"
+    return {"ok": True, "arch": arch or "unknown", "i386_enabled": i386,
+            "need_i386": arch == "x86" and not i386, "warning": warn,
+            "name": os.path.basename(path)}
+
+
+def compat_install_component(cid, prefix_name="default"):
+    cid = str(cid or "")
+    if cid not in WINE_COMPONENT_VERBS:
+        return {"ok": False, "error": "未知组件"}
+    name = _compat_prefix_safe(prefix_name or "default")
+    if not name:
+        return {"ok": False, "error": "前缀名称无效"}
+    if WINE_COMP_JOB["running"]:
+        return {"ok": True, "running": True, "job": dict(WINE_COMP_JOB)}
+    pw = _compat_wine_bin()
+    if not pw:
+        return {"ok": False, "error": "请先安装 Wine 兼容层"}
+    path = _compat_prefix_path(name)
+    if not _compat_ensure_dir(path):
+        return {"ok": False, "error": "无法创建前缀目录"}
+    WINE_COMP_JOB.update(running=True, ok=None, component=cid, prefix=name,
+                         log="准备安装组件：%s → 前缀 %s\n" % (cid, name))
+
+    def worker():
+        log = WINE_COMP_JOB["log"]
+        def add(t):
+            nonlocal log
+            log = (log + t + "\n")[-8000:]
+            WINE_COMP_JOB["log"] = log
+        try:
+            wt = shutil.which("winetricks")
+            if not wt:
+                add("未找到 winetricks，正在尝试通过 apt 安装…")
+                code, out = sh(["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive",
+                                "apt-get", "install", "-y", "--no-install-recommends", "winetricks"], timeout=300)
+                add(out[-1000:])
+                wt = shutil.which("winetricks")
+            if not wt:
+                add("无法安装 winetricks（可能离线）。可连接网络后重试，或使用系统字体替代。")
+                WINE_COMP_JOB["ok"] = False
+                return
+            if not _wine_prefix_ready(path):
+                add("正在初始化前缀 " + name + " …")
+                ready, init_log = _wine_prefix_init(path, timeout=180)
+                if init_log:
+                    add(init_log[-500:])
+                if not ready:
+                    add("前缀初始化未完成，仍尝试安装组件…")
+            env = _compat_wine_env()
+            env["WINEPREFIX"] = path
+            args = ["/usr/bin/nova-compat", "run", wt, "-q", WINE_COMPONENT_VERBS[cid]]
+            add("执行：" + " ".join(args))
+            p = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, start_new_session=True)
+            for line in p.stdout:
+                add(line.rstrip()[-300:])
+            rc = p.wait(timeout=1800)
+            if rc == 0:
+                cdir = os.path.join(path, ".ploxos-components")
+                os.makedirs(cdir, exist_ok=True)
+                open(os.path.join(cdir, cid), "w").write(str(int(time.time())))
+                add("组件安装成功：" + cid)
+                WINE_COMP_JOB["ok"] = True
+            else:
+                add("winetricks 退出码 %s，组件安装失败" % rc)
+                WINE_COMP_JOB["ok"] = False
+        except Exception as e:
+            add("安装异常：" + str(e)[:200])
+            WINE_COMP_JOB["ok"] = False
+        finally:
+            WINE_COMP_JOB["running"] = False
+
+    threading.Thread(target=worker, daemon=True, name="plox-wine-component").start()
+    return {"ok": True, "running": True, "job": dict(WINE_COMP_JOB)}
+
+
+def compat_component_state():
+    prefixes = compat_prefix_list()
+    default_comps = set()
+    for p in prefixes:
+        if p["default"]:
+            default_comps = set(p["components"])
+    comps = [dict(c, installed=(c["id"] in default_comps)) for c in WINE_COMPONENTS]
+    return {"ok": True, "components": comps, "prefixes": prefixes,
+            "arch_i386": _wine_arch_i386(), "job": dict(WINE_COMP_JOB)}
+
+
+def compat_run(kind, path, prefix_name=None, force=False, name=""):
+    path = (path or "").strip().strip('"').strip("'")
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "文件不存在"}
+    if kind == "run-appimage":
+        sub = "appimage"
+        env = dict(os.environ); env.setdefault("DISPLAY", ":0")
+        try:
+            subprocess.Popen(["/usr/bin/nova-compat", sub, path], start_new_session=True, env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+    path = os.path.abspath(os.path.expanduser(path))
+    low = path.lower()
+    if not low.endswith((".exe", ".msi", ".com", ".bat", ".cmd")):
+        return {"ok": False, "error": "请选择 .exe / .msi / .com / .bat / .cmd Windows 程序"}
+    info = compat_pe_info(path)
+    if info.get("need_i386") and not force:
+        return {"ok": False, "error": info["warning"], "pe": info, "need_i386": True}
+    pname = _compat_prefix_safe(prefix_name or "default") or "default"
+    ppath = _compat_prefix_path(pname)
+    if not _compat_ensure_dir(ppath):
+        return {"ok": False, "error": "无法访问 Wine 前缀：" + ppath}
+    # v4.39：首次运行/重置后后台初始化前缀；不阻塞界面请求，准备好后再点启动。
+    prefix_ready = _wine_prefix_ready(ppath)
+    init_warn = ""
+    init_started = False
+    if not prefix_ready:
+        threading.Thread(target=lambda: _wine_prefix_init(ppath, timeout=240), daemon=True).start()
+        init_started = True
+        for _ in range(8):
+            if _wine_prefix_ready(ppath):
+                prefix_ready = True
+                break
+            time.sleep(0.4)
+        if not prefix_ready:
+            init_warn = "Wine 前缀正在后台初始化（首次约需 10–60 秒，按上方“初始化/修复当前前缀”可查看进度）；完成后点击该应用旁的“启动”。"
+    env = _compat_wine_env()
+    env["WINEPREFIX"] = ppath
+    env["WINEDLLOVERRIDES"] = WINE_DLLOVERRIDES
+    env["WINEDEBUG"] = "-all"
+    reg = None
+    app = None
+    register_error = ""
+    # v4.31：启动前先注册 Wine 应用，让任务栏/应用中心能立即识别；.msi 安装包不注册为应用。
+    if low.endswith((".exe", ".com", ".bat", ".cmd")):
+        try:
+            reg = compat_wine_register(pname, path, name)
+        except Exception as e:
+            reg = {"ok": False, "error": str(e)}
+        if reg.get("ok"):
+            app = reg.get("app")
+        else:
+            register_error = reg.get("error", "")
+    if init_started and not prefix_ready:
+        return {"ok": True, "started": False, "prefix": pname, "pe": info, "app": app, "registered": bool(app),
+                "register_error": register_error, "path": path, "cwd": os.path.dirname(path),
+                "prefix_initialized": False, "prefix_warning": init_warn,
+                "log": WINE_RUN_LOG, "log_tail": ""}
+    try:
+        os.makedirs(os.path.dirname(WINE_RUN_LOG), exist_ok=True)
+        lf = open(WINE_RUN_LOG, "a", encoding="utf-8", errors="ignore")
+        lf.write("\n[%s] run %s | prefix=%s | cwd=%s\n" %
+                 (time.strftime("%F %T"), path, pname, os.path.dirname(path)))
+        lf.flush()
+        cwd = os.path.dirname(path) or "/"
+        proc = subprocess.Popen(["/usr/bin/nova-compat", "win", path], start_new_session=True, env=env,
+                                cwd=cwd, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT)
+        # 记录 PID，并短暂观察是否立刻异常退出（很多 GUI 安装器会 fork 后父进程退出 0，不能误判失败）
+        with open("/tmp/nova-wine-last.pid", "w") as pf:
+            pf.write(str(proc.pid))
+        exit_code = None
+        try:
+            exit_code = proc.wait(timeout=1.2)
+        except subprocess.TimeoutExpired:
+            exit_code = None
+        finally:
+            try:
+                lf.close()
+            except Exception:
+                pass
+        res = {"ok": True, "prefix": pname, "pe": info, "app": app, "registered": bool(app),
+               "register_error": register_error, "path": path, "cwd": cwd,
+               "prefix_initialized": bool(prefix_ready), "prefix_warning": init_warn,
+               "log": WINE_RUN_LOG, "log_tail": _wine_run_log_tail(8),
+               "pid": proc.pid, "exit_code": exit_code}
+        if exit_code not in (None, 0):
+            res["warning"] = "程序很快退出（退出码 %s），请查看运行日志。" % exit_code
+            res["log_tail"] = _wine_run_log_tail(12)
+        return res
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
 
 
 # ---------------- persistence ----------------
@@ -4800,13 +7062,39 @@ def _prewarm():
             with _GZIP_LOCK:
                 hit = _GZIP_CACHE.get(key)
             if hit is None:
-                with open(full, "rb") as f:
-                    raw = f.read()
-                body = gzip.compress(raw, compresslevel=1)
+                body = None
+                pre = full + ".gz"
+                try:
+                    pst = os.stat(pre)
+                    if pst.st_size > 0 and pst.st_mtime >= st.st_mtime:
+                        with open(pre, "rb") as pf:
+                            body = pf.read()
+                except OSError:
+                    body = None
+                if body is None:
+                    with open(full, "rb") as f:
+                        raw = f.read()
+                    body = gzip.compress(raw, compresslevel=1)
                 with _GZIP_LOCK:
                     _GZIP_CACHE[key] = body
         except Exception:
             pass
+
+
+def _post_listen_init():
+    """HTTP 端口先监听，互传/采样器/缓存预热后置，避免抢首屏与冷启动 CPU。"""
+    time.sleep(0.15)
+    try:
+        plox_transfer.start(home=HOME)
+    except Exception as e:
+        print("plox transfer init failed:", e, flush=True)
+    try:
+        if plox_extras is not None:
+            plox_extras.start_sampler()
+    except Exception as e:
+        print("plox extras sampler init failed:", e, flush=True)
+    time.sleep(1.0)
+    _prewarm()
 
 
 def main():
@@ -4815,15 +7103,11 @@ def main():
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
     mimetypes.add_type("image/svg+xml", ".svg")
-    try:
-        plox_transfer.start(home=HOME)
-    except Exception as e:
-        print("plox transfer init failed:", e, flush=True)
     httpd = PloxHTTPServer(BIND, Handler)
     httpd.daemon_threads = True
     print(f"nova shell server on http://{BIND[0]}:{BIND[1]}", flush=True)
     boot_mark("server_listen")
-    threading.Thread(target=_prewarm, daemon=True, name="plox-prewarm").start()
+    threading.Thread(target=_post_listen_init, daemon=True, name="plox-post-listen").start()
     httpd.serve_forever()
 
 

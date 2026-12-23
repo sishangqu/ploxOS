@@ -1,5 +1,5 @@
 /* ploxOS v2 shell — behavior */
-/* v4.26：同一份 app.js 同时服务主桌面和多窗口嵌入视图（?embed=<app>） */
+/* v4.28 Nexus：同一份 app.js 同时服务主桌面和多窗口嵌入视图（?embed=<app>） */
 const _QUERY = new URLSearchParams(location.search);
 const IS_EMBED = !!_QUERY.get('embed');
 const EMBED_APP = _QUERY.get('embed') || '';
@@ -66,9 +66,15 @@ const ICONS = {
   transfer: '<path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/>',
   fingerprint: '<path d="M12 3.4c-3.2 0-5.8 2.6-5.8 5.8v3.6M17.8 9.2c0-3.2-2.6-5.8-5.8-5.8"/><path d="M9.2 9.4c0-1.6 1.2-2.8 2.8-2.8s2.8 1.2 2.8 2.8v3.4c0 3.8-1.6 6.2-3.4 8"/><path d="M6.2 13.2v3.2c0 1.8-.6 3.2-1.4 4.2M17.8 12.8c0 4.4-1.4 7.2-3.2 9M12 9.8v4.2c0 2.4-.6 4.4-1.6 6"/><path d="M14 20.8c1-1.6 1.8-4 1.8-6.8"/>',
   camera: '<rect x="3" y="6.4" width="12.4" height="11.2" rx="3"/><path d="M15.4 10.2 21 7.2v9.6l-5.6-3z"/><circle cx="8.4" cy="12" r="2.4"/>',
+  printer: '<path d="M7 8V3.8h10V8"/><rect x="3.4" y="8" width="17.2" height="8.4" rx="2.4"/><path d="M7 13h10v7.4H7z"/><circle cx="17" cy="11.2" r=".8" fill="currentColor" stroke="none"/>',
+  code: '<path d="m8.4 7.6-4.8 4.4 4.8 4.4"/><path d="m15.6 7.6 4.8 4.4-4.8 4.4"/><path d="m13.6 5.4-3.2 13.2"/>',
   store: '<path d="M4.4 9.6 5.9 4.4h12.2l1.5 5.2"/><path d="M4.4 9.6a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0"/><path d="M5.6 12v6.2a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4V12"/><path d="M10 19.6v-4.4h4v4.4"/>',
   down: '<path d="M12 4v10.5"/><path d="M7.4 10.4 12 15l4.6-4.6"/><path d="M5 19.2h14"/>',
   up2: '<path d="M12 19V8.5"/><path d="M7.4 12.6 12 8l4.6 4.6"/><path d="M5 4.8h14"/>',
+  wine: '<path d="M7.5 3.5h9l-.8 6.1a3.9 3.9 0 0 1-7.4 0z"/><path d="M12 13.5v6"/><path d="M8.6 20h6.8"/><path d="M8.2 7h7.6"/>',
+  bt: '<path d="M7.2 7.2 16.4 16a.6.6 0 0 1 0 .8l-4.6 4v-17.6l4.6 4a.6.6 0 0 1 0 .8L7.2 16.8"/>',
+  sun: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6"/>',
+  volume: '<path d="M4 9.4h3.4L12 5.6v12.8l-4.6-3.8H4z"/><path d="M15.4 9a4.4 4.4 0 0 1 0 6"/><path d="M17.8 6.6a7.7 7.7 0 0 1 0 10.8"/>',
 };
 
 const APPS = [
@@ -79,11 +85,12 @@ const APPS = [
   { id:'apps',     name:'应用中心', icon:'apps',    cls:'g-apps',     desc:'全部应用' },
   { id:'market',   name:'应用市场', icon:'store',   cls:'g-market',   desc:'浏览、安装与卸载软件' },
   { id:'terminal', name:'终端',    icon:'terminal', cls:'g-term',     desc:'真实 Bash 会话' },
-  { id:'browser',  name:'浏览器',  icon:'globe',    cls:'g-browser',  desc:'Firefox' },
+  { id:'browser',  name:'浏览器',  icon:'globe',    cls:'g-browser',  desc:'Vega · 极光视觉与 AI 网页总结' },
   { id:'settings', name:'设置',    icon:'gear',     cls:'g-settings', desc:'外观与电源' },
   { id:'calc',     name:'计算器',  icon:'calc',     cls:'g-calc',     desc:'表达式求值' },
   { id:'editor',   name:'文本编辑', icon:'edit',    cls:'g-editor',   desc:'新建与保存文本' },
   { id:'image',    name:'图片',    icon:'image',   cls:'g-image',    desc:'查看本地图片' },
+  { id:'ppt',      name:'演示文稿', icon:'doc',     cls:'g-doc',      desc:'内置 PPTX 查看器' },
   { id:'writer',   name:'文档',    icon:'doc',     cls:'g-doc',      desc:'AbiWord 文字处理', exec:'abiword' },
   { id:'sheetapp', name:'表格',    icon:'sheet',   cls:'g-sheet',    desc:'Gnumeric 电子表格', exec:'gnumeric' },
   { id:'pdf',      name:'PDF',     icon:'pdf',     cls:'g-pdf',      desc:'Evince 阅读器', exec:'evince' },
@@ -93,6 +100,8 @@ const APPS = [
   { id:'video',    name:'视频',    icon:'video',   cls:'g-video',    desc:'本地视频播放器' },
   { id:'install',  name:'安装',    icon:'disk',    cls:'g-install',  desc:'安装到磁盘' },
   { id:'about',    name:'关于',    icon:'info',     cls:'g-about',    desc:'版本与硬件信息' },
+  { id:'printer',  name:'打印',    icon:'printer',  cls:'g-market',    desc:'CUPS 打印机与打印队列' },
+  { id:'devtools', name:'开发者',  icon:'code',     cls:'g-term',     desc:'系统监视器、日志、沙箱与会话' },
 ];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -283,8 +292,11 @@ function homeApps() {
 }
 
 function appButton(app, small) {
+  const ci = typeof customAppIcon === 'function' ? customAppIcon(app.id) : null;
+  const ico = ci ? `<span class="app-emoji">${escapeHtml(ci.emoji)}</span>` : icon(app.icon);
+  const style = ci && ci.color ? ` style="background:${escapeHtml(ci.color.bg || '')};color:${escapeHtml(ci.color.fg || '#fff')}"` : '';
   return `<button class="app" data-open="${app.id}" data-exec="${encodeURIComponent(app.exec || '')}" data-name="${app.name}">
-    <div class="app-ico ${app.cls}">${icon(app.icon)}</div>
+    <div class="app-ico ${app.cls}"${style}>${ico}</div>
     <span>${app.name}</span></button>`;
 }
 
@@ -297,14 +309,66 @@ function renderHome() {
 
 
 /* ---------------- external apps ---------------- */
-async function loadExternal() {
+// 这些是系统内部辅助入口或已经由内置应用卡片覆盖的程序，不再重复铺进应用中心。
+const SYSTEM_HIDDEN_IDS = new Set([
+  'firefox-esr', 'netsurf-gtk', 'netsurf-gtk3', 'plox-browser', 'abiword', 'gnumeric', 'claws-mail',
+  'org.gnome.Evince', 'org.gnome.Evince-previewer',
+  'gcr-prompter', 'gcr-viewer', 'notification-daemon',
+  'nm-applet', 'nm-connection-editor', 'obconf', 'openbox',
+  'onboard-settings', 'fcitx5-configtool', 'org.fcitx.Fcitx5',
+  'python3.11', 'xdg-desktop-portal-gtk'
+]);
+
+function extAppMeta(a) {
+  if (a && a.wine) return { icon: 'wine', cls: 'g-wine' };
+  const s = ((a.icon || '') + ' ' + (a.exec || '') + ' ' + (a.name || '') + ' ' + (a.id || '')).toLowerCase();
+  if (/netsurf|firefox|chrom|browser|web/.test(s)) return { icon: 'globe', cls: 'g-browser' };
+  if (/mail|thunderbird|claws/.test(s)) return { icon: 'mail', cls: 'g-mail' };
+  if (/video|vlc|mpv|obs|media/.test(s)) return { icon: 'video', cls: 'g-video' };
+  if (/music|audio|rhythm|audacity/.test(s)) return { icon: 'music', cls: 'g-music' };
+  if (/image|gimp|inkscape|krita|scan|photo|shot/.test(s)) return { icon: 'image', cls: 'g-image' };
+  if (/pdf|okular|evince|book|calibre/.test(s)) return { icon: 'pdf', cls: 'g-pdf' };
+  if (/sheet|calc|excel|gnumeric|libreoffice-calc/.test(s)) return { icon: 'sheet', cls: 'g-sheet' };
+  if (/writer|word|doc|abiword|libreoffice/.test(s)) return { icon: 'doc', cls: 'g-doc' };
+  if (/disk|gparted|partition|format/.test(s)) return { icon: 'disk', cls: 'g-install' };
+  if (/wine|compat/.test(s)) return { icon: 'wine', cls: 'g-wine' };
+  if (/term|htop|git|vim|python|sqlite|geany|code|meld/.test(s)) return { icon: 'terminal', cls: 'g-term' };
+  if (/game|mine|sudoku|card|chess/.test(s)) return { icon: 'grid', cls: 'g-apps' };
+  if (/chart|graph|calc/.test(s)) return { icon: 'calc', cls: 'g-calc' };
+  return { icon: 'grid', cls: 'g-apps' };
+}
+
+async function loadExternal(force = false) {
   try {
-    const d = await api('/api/apps');
-    EXTERNAL = (d.custom || []).map((a, i) => ({
-      id: 'ext-' + i, name: a.name, icon: 'file', cls: 'g-editor',
-      desc: a.desc || '已安装应用', exec: a.exec
-    }));
-  } catch (e) { EXTERNAL = []; }
+    const d = await api('/api/apps' + (force ? '?fresh=1' : ''));
+    const seen = new Set();
+    const mapOne = (a, source, idx) => {
+      if (!a) return null;
+      const rawId = String(a.id || ('app-' + idx));
+      const name = String(a.name || '').trim();
+      const exec = String(a.exec || '').trim();
+      if (!name || !exec) return null;
+      if (source === 'system' && SYSTEM_HIDDEN_IDS.has(rawId)) return null;
+      const exe = exec.split(/\s+/)[0].split('/').pop().toLowerCase();
+      const key = 'name:' + name.toLowerCase();
+      // Wine 应用使用独立的 wrapper 入口，按名称/ID 去重即可；不能因为都调用 wine 而互相顶掉。
+      if (seen.has(key) || (!a.wine && exe && seen.has('exe:' + exe))) return null;
+      seen.add(key);
+      if (!a.wine && exe) seen.add('exe:' + exe);
+      const meta = extAppMeta(a);
+      return {
+        id: (source === 'system' ? 'sys-' : 'ext-') + rawId.replace(/[^a-zA-Z0-9_.-]/g, '-'),
+        name, icon: meta.icon, cls: meta.cls,
+        desc: a.desc || (a.wine ? 'Windows 应用（Wine）' : (source === 'system' ? '系统已安装应用' : '已安装应用')),
+        exec, source, rawId, wine: !!a.wine
+      };
+    };
+    // custom（添加应用/数据盘应用）优先，system（Debian 包/应用市场安装）补充。
+    EXTERNAL = [
+      ...(d.custom || []).map((a, i) => mapOne(a, 'custom', i)),
+      ...(d.system || []).map((a, i) => mapOne(a, 'system', i))
+    ].filter(Boolean);
+  } catch (e) { if (!Array.isArray(EXTERNAL)) EXTERNAL = []; }
 }
 
 function extButton(app) {
@@ -316,7 +380,7 @@ async function launchExternal(exec, appId) {
   if (!exec) return;
   if (appId) rememberApp(appId);
   const r = await api('/api/app', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ exec }) }).catch(() => ({ ok: false }));
+    body: JSON.stringify({ exec, app: appId || '' }) }).catch(() => ({ ok: false }));
   toast(r.ok ? '正在启动应用…' : '启动失败');
 }
 
@@ -414,7 +478,7 @@ async function mktPollJob(after) {
   MKT.poll = null;
   if (j.job.ok !== null) {
     toast(j.job.ok ? (j.job.action === 'remove' ? '已卸载' : '操作完成') : '操作失败，详见日志');
-    if (j.job.ok) { await loadExternal(); renderHome(); }
+    if (j.job.ok) { await loadExternal(true); renderHome(); hydrate(); }
     if (after) after();
   }
 }
@@ -522,23 +586,47 @@ async function openCompat() {
   const persistNote = d.persist
     ? '已检测到持久化数据盘，Wine 重启后仍在。'
     : '未启用持久化：Wine 装在内存盘，重启会消失。先创建数据盘再安装更划算。';
+  const defPfx = (d.prefixes || []).find(x => x.default) || null;
+  const pfxReady = defPfx ? !!defPfx.initialized : false;
   $('#panelBody').innerHTML = `
     <div class="set-group">
       <div class="set-row"><span class="k">已解包应用</span><span class="v">${d.app_count} 个</span></div>
       <div class="set-row"><span class="k">应用目录</span><span class="v">${d.apps_root}</span></div>
       <div class="set-row"><span class="k">Windows 兼容层</span><span class="v" id="compatWineState">${wine}</span></div>
-      <div class="set-row"><span class="k">Wine 前缀</span><span class="v">${d.prefix_exists ? '已初始化' : '未初始化'}</span></div>
+      <div class="set-row"><span class="k">Wine 默认前缀</span><span class="v" id="compatPrefixState">${pfxReady ? '已初始化' : (d.prefix_exists ? '已创建 · 待初始化' : '未创建')}</span></div>
       <div class="set-row"><span class="k">持久化</span><span class="v">${d.persist ? '已启用' : '未启用'}</span></div>
     </div>
     <div class="store-note">兼容层给 /opt/nova-apps 下解包的程序补齐库路径，并支持 AppImage 与 Windows 程序。${persistNote}</div>
-    <div class="search" style="margin-top:12px">${icon('folder')}<input id="compatPath" placeholder="文件路径，例如 /home/nova/下载/x.AppImage 或 x.exe 或 .deb"></div>
+    <div class="search" style="margin-top:12px">${icon('folder')}<input id="compatPath" placeholder="文件路径，例如 /home/nova/下载/x.AppImage、x.exe / x.msi 或 .deb"></div>
     <div class="quick-grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
       <button id="btnWine"><i data-icon="bolt"></i><em>${d.wine_installed ? '重新安装 / 修复 Wine' : '安装 Wine（持久）'}</em></button>
       <button id="btnWineCheck"><i data-icon="shield"></i><em>Wine 自检</em></button>
-      <button id="btnRunWin"><i data-icon="terminal"></i><em>运行 EXE</em></button>
+      <button id="compatPfxInit"><i data-icon="shield"></i><em>初始化 / 修复当前前缀</em></button>
+      <button id="btnRunWin"><i data-icon="terminal"></i><em>运行 EXE / MSI</em></button>
       <button id="btnRunAppImage"><i data-icon="apps"></i><em>运行 AppImage</em></button>
       <button id="btnRunDeb"><i data-icon="plus"></i><em>安装 deb</em></button>
     </div>
+    <label class="chk-line" style="margin-top:8px"><input type="checkbox" id="compatForce"> 32 位程序缺少 i386 库时仍尝试运行</label>
+    <div class="dev-sec-title">Windows 应用（自动显示在应用中心与任务栏）<span class="dev-hint" id="wineAppsCount">${(d.wine_apps || []).length} 个</span></div>
+    <div class="wine-apps" id="compatWineApps"></div>
+    <div class="quick-grid" style="grid-template-columns:1fr 1fr;margin-top:8px">
+      <button id="btnScanWine"><i data-icon="search"></i><em>扫描当前前缀的 Windows 程序</em></button>
+      <button id="btnRegisterWine"><i data-icon="plus"></i><em>登记上方路径的 EXE</em></button>
+    </div>
+    <div class="dev-sec-title">Wine 组件安装面板 <span class="dev-hint" id="compatPfxTag">前缀：default</span></div>
+    <div class="compat-comps" id="compatComps"><div class="media-empty">读取组件状态…</div></div>
+    <div class="dev-sec-title">Wine 前缀（不同软件独立隔离）</div>
+    <div class="compat-pfx-row">
+      <select id="compatPrefixSel"></select>
+      <button class="mini" id="compatPfxNew">新建</button>
+      <button class="mini" id="compatPfxBak">备份</button>
+      <button class="mini" id="compatPfxReset">重置</button>
+      <button class="mini danger" id="compatPfxDel">删除</button>
+    </div>
+    <div class="dev-note" id="compatArchNote"></div>
+    <div class="btnbar" style="margin-top:6px"><button class="btn sm" id="compatPeBtn">检测 EXE 为 32/64 位</button></div>
+    <div class="dev-note" id="compatPeOut"></div>
+    <pre class="store-log" id="compatProg" hidden></pre>
     <pre class="store-log" id="compatLog" hidden></pre>`;
   hydrate($('#panelBody'));
   const log = () => $('#compatLog');
@@ -552,6 +640,11 @@ async function openCompat() {
     const s = await api('/api/compat').catch(() => null);
     const el = document.getElementById('compatWineState');
     if (el && s) el.textContent = s.wine_installed ? `已安装 · ${s.wine_version || ''}` : (s.wine_detail || '未安装');
+    const pfxEl = document.getElementById('compatPrefixState');
+    if (pfxEl && s) {
+      const dp = (s.prefixes || []).find(x => x.default);
+      pfxEl.textContent = dp && dp.initialized ? '已初始化' : (dp ? '已创建 · 待初始化' : '未创建');
+    }
     const btn = document.getElementById('btnWine');
     if (btn && s) {
       btn.disabled = false;
@@ -600,6 +693,16 @@ async function openCompat() {
     note(r && r.log ? r.log : '自检失败');
     refreshWineState();
   });
+  $('#compatPfxInit').addEventListener('click', async () => {
+    const name = (document.getElementById('compatPrefixSel') && document.getElementById('compatPrefixSel').value) || 'default';
+    note('正在初始化 / 修复 Wine 前缀「' + name + '」…');
+    const r = await post({ action: 'prefix-init', name });
+    note(r && r.log ? ('前缀：' + name + (r.ok ? ' 已就绪' : ' 未完成') + '\n' + r.log) : ((r && r.error) || '初始化失败'));
+    if (r && r.ok) toast('Wine 前缀已就绪：' + name);
+    await refreshWineState();
+    COMP_STATE = await api('/api/compat/state').catch(() => COMP_STATE);
+    renderComps();
+  });
   $('#btnRunAppImage').addEventListener('click', async () => {
     if (!p()) return note('先填写 AppImage 文件路径');
     const r = await post({ action: 'run-appimage', path: p() });
@@ -618,6 +721,175 @@ async function openCompat() {
     note(r && r.ok ? ('已安装：' + (r.apps || []).join('、') + '（重启后仍在）') : ('失败：' + ((r && r.error) || '未知')));
     if (r && r.ok) toast('安装完成');
   });
+
+  // ---- v4.28：Wine 组件面板、前缀隔离、PE 位数检测 ----
+  let COMP_STATE = await api('/api/compat/state').catch(() => null);
+  let compPoll = null;
+  const selPfx = () => (document.getElementById('compatPrefixSel') && document.getElementById('compatPrefixSel').value) || 'default';
+  const pfxTag = () => { const t = document.getElementById('compatPfxTag'); if (t) t.textContent = '前缀：' + selPfx(); };
+  const compProgress = async () => {
+    const r = await api('/api/compat/component/progress').catch(() => null);
+    const j = (r && r.job) || null;
+    const el = document.getElementById('compatProg');
+    if (j && el) { el.hidden = false; el.textContent = (j.log || '') + (j.running ? '\n正在安装 ' + (j.component || '') + '…' : '\n' + (j.ok ? '组件安装完成' : '组件安装失败')); el.scrollTop = el.scrollHeight; }
+    if (!j || !j.running) {
+      if (compPoll) { clearInterval(compPoll); compPoll = null; }
+      COMP_STATE = await api('/api/compat/state').catch(() => COMP_STATE);
+      if (j && j.ok) toast('Wine 组件已安装到前缀 ' + (j.prefix || 'default'));
+      renderComps();
+    }
+  };
+  const renderComps = () => {
+    const box = document.getElementById('compatComps'); if (!box) return;
+    const prefixes = (COMP_STATE && COMP_STATE.prefixes) || [];
+    const ps = document.getElementById('compatPrefixSel');
+    const curPfx = selPfx();
+    if (ps) {
+      const names = prefixes.map(p => p.name);
+      if (!names.includes('default')) names.unshift('default');
+      ps.innerHTML = names.map(n => {
+        const p = prefixes.find(x => x.name === n);
+        return `<option value="${escapeHtml(n)}" ${n === curPfx ? 'selected' : ''}>${escapeHtml(n)}${p ? ' · ' + human(p.size || 0) : ' · 新建'}</option>`;
+      }).join('');
+    }
+    pfxTag();
+    const pdata = prefixes.find(p => p.name === selPfx());
+    const installed = new Set((pdata && pdata.components) || []);
+    const comps = (COMP_STATE && COMP_STATE.components) || [];
+    box.innerHTML = comps.map(c => {
+      const isIn = installed.has(c.id);
+      return `<div class="compat-comp">
+        <div class="compat-comp-main"><b>${escapeHtml(c.name)}</b><em>${escapeHtml(c.desc || '')} · ${escapeHtml(c.size || '')}</em></div>
+        <button class="mini ${isIn ? '' : 'primary'}" data-comp="${escapeHtml(c.id)}" ${isIn ? 'disabled' : ''}>${isIn ? '已安装' : '一键安装'}</button>
+      </div>`;
+    }).join('') || '<div class="media-empty">暂无组件</div>';
+    $$('[data-comp]', box).forEach(b => b.addEventListener('click', async () => {
+      const r = await post({ action: 'install-component', component: b.dataset.comp, prefix: selPfx() });
+      if (!r) return note('组件安装请求失败');
+      if (!r.ok && !r.running) return note(r.error || '组件安装失败');
+      if (r.job && r.job.log) { const e = document.getElementById('compatProg'); e.hidden = false; e.textContent = r.job.log; }
+      if (compPoll) clearInterval(compPoll);
+      compPoll = setInterval(compProgress, 1400);
+      compProgress();
+    }));
+    const an = document.getElementById('compatArchNote');
+    if (an) an.textContent = (COMP_STATE && COMP_STATE.arch_i386) ? '已启用 i386 架构库（可运行 32 位与 64 位 Windows 程序）。' : '未启用 i386 架构库：32 位 Windows 程序会提示缺少 wine32；64 位程序可直接运行。';
+    const del = document.getElementById('compatPfxDel');
+    if (del) del.disabled = selPfx() === 'default';
+  };
+  let WINE_APPS = (d.wine_apps || []).slice();
+  const renderWineApps = (apps) => {
+    if (Array.isArray(apps)) WINE_APPS = apps;
+    const box = document.getElementById('compatWineApps'); if (!box) return;
+    const cnt = document.getElementById('wineAppsCount'); if (cnt) cnt.textContent = WINE_APPS.length + ' 个';
+    box.innerHTML = WINE_APPS.length ? WINE_APPS.map(a => `<div class="wine-app-row" data-wid="${escapeHtml(a.id)}">
+        <span class="wine-ico">${icon('wine')}</span>
+        <span class="wine-meta"><b>${escapeHtml(a.name)}</b><em>${escapeHtml(a.desc || 'Windows 应用')}</em></span>
+        <button class="mini primary" data-wine-run="${escapeHtml(a.id)}">启动</button>
+        <button class="mini" data-wine-del="${escapeHtml(a.id)}">移除</button>
+      </div>`).join('') : '<div class="media-empty">还没有登记 Windows 应用。运行一个 EXE，或点下方「扫描当前前缀」自动发现。</div>';
+    hydrate(box);
+    $$('[data-wine-run]', box).forEach(btn => btn.addEventListener('click', async () => {
+      const app = WINE_APPS.find(x => x.id === btn.dataset.wineRun); if (!app) return;
+      btn.disabled = true;
+      const r = await launchExternal(app.exec, 'ext-' + app.id);
+      btn.disabled = false;
+    }));
+    $$('[data-wine-del]', box).forEach(btn => btn.addEventListener('click', async () => {
+      const r = await post({ action: 'unregister-app', id: btn.dataset.wineDel });
+      if (r && r.ok) { renderWineApps(r.apps || []); await loadExternal(true); toast('已从应用中心移除'); }
+      else note((r && r.error) || '移除失败');
+    }));
+  };
+  const refreshWineApps = async () => {
+    const r = await post({ action: 'scan-apps', prefix: selPfx() }).catch(() => null);
+    if (r && r.ok) {
+      renderWineApps(r.apps || []);
+      await loadExternal(true);
+      const added = (r.registered || []).length;
+      if (added) { renderHome(); hydrate(); toast('已自动登记 ' + added + ' 个 Windows 应用到应用中心'); }
+      note(added ? '扫描完成：新增 ' + r.registered.join('、') + '。已显示在应用中心。' : '扫描完成：没有新的 Windows 程序（已登记的会保留）。');
+    } else {
+      const s2 = await api('/api/compat').catch(() => null);
+      if (s2) renderWineApps(s2.wine_apps || []);
+    }
+  };
+  renderWineApps(WINE_APPS);
+  document.getElementById('btnScanWine')?.addEventListener('click', refreshWineApps);
+  document.getElementById('btnRegisterWine')?.addEventListener('click', async () => {
+    if (!p()) return note('先填写 .exe 文件路径');
+    const r = await post({ action: 'register-app', path: p(), prefix: selPfx() });
+    if (r && r.ok) {
+      note('已登记 Windows 应用：' + r.app.name + '，现在可以在应用中心启动。');
+      renderWineApps(r.apps || []);
+      await loadExternal(true); renderHome(); hydrate();
+      toast('已加入应用中心：' + r.app.name);
+    } else note('登记失败：' + ((r && r.error) || '未知错误'));
+  });
+  const pfxChange = document.getElementById('compatPrefixSel');
+  if (pfxChange) pfxChange.addEventListener('change', renderComps);
+  document.getElementById('compatPfxNew')?.addEventListener('click', async () => {
+    const name = prompt('新前缀名称（字母/数字/-_，例如 game1）');
+    if (!name) return;
+    const r = await post({ action: 'prefix-create', name });
+    note(r && r.ok ? ('已创建独立前缀：' + name + '（后台初始化中，首次运行程序前会自动等待就绪）') : ((r && r.error) || '创建失败'));
+    if (r && r.ok) { COMP_STATE = await api('/api/compat/state').catch(() => COMP_STATE); if (pfxChange) pfxChange.value = name; renderComps(); }
+  });
+  document.getElementById('compatPfxBak')?.addEventListener('click', async () => {
+    const r = await post({ action: 'prefix-backup', name: selPfx() });
+    note(r && r.ok ? '前缀已备份：' + (r.path || r.backup || '') : ((r && r.error) || '备份失败'));
+  });
+  document.getElementById('compatPfxReset')?.addEventListener('click', async () => {
+    if (!confirm('重置前缀「' + selPfx() + '」？其中的 Windows 软件与组件需要重新安装，已备份不受影响。')) return;
+    const r = await post({ action: 'prefix-reset', name: selPfx() });
+    note(r && r.ok ? '前缀已重置：' + selPfx() : ((r && r.error) || '重置失败'));
+    COMP_STATE = await api('/api/compat/state').catch(() => COMP_STATE); renderComps();
+  });
+  document.getElementById('compatPfxDel')?.addEventListener('click', async () => {
+    if (selPfx() === 'default') return;
+    if (!confirm('删除前缀「' + selPfx() + '」及其中的所有 Windows 软件数据？')) return;
+    const r = await post({ action: 'prefix-delete', name: selPfx() });
+    note(r && r.ok ? '已删除前缀：' + selPfx() : ((r && r.error) || '删除失败'));
+    if (r && r.ok && pfxChange) pfxChange.value = 'default';
+    COMP_STATE = await api('/api/compat/state').catch(() => COMP_STATE); renderComps();
+  });
+  document.getElementById('compatPeBtn')?.addEventListener('click', async () => {
+    if (!p()) return note('先填写 .exe 文件路径');
+    const r = await post({ action: 'pe-info', path: p() });
+    const out = document.getElementById('compatPeOut');
+    if (!r || !r.ok) { if (out) out.textContent = '检测失败：' + ((r && r.error) || '未知错误'); return; }
+    const archTxt = r.arch === 'x64' ? '64 位 (x86-64)' : (r.arch === 'x86' ? '32 位 (x86)' : '未知架构');
+    if (out) out.textContent = `${r.name || p()}：${archTxt} · i386 库${r.i386_enabled ? '已启用' : '未启用'}` + (r.warning ? '\n' + r.warning : '');
+  });
+  renderComps();
+
+  const oldRunWin = document.getElementById('btnRunWin');
+  if (oldRunWin) {
+    const clone = oldRunWin.cloneNode(true);
+    oldRunWin.parentNode.replaceChild(clone, oldRunWin);
+    clone.addEventListener('click', async () => {
+      if (!p()) return note('先填写 .exe 文件路径');
+      const r = await post({ action: 'run-win', path: p(), prefix: selPfx(), force: !!(document.getElementById('compatForce') || {}).checked });
+      if (r && r.ok) {
+        const appTxt = r.app ? ('\n已登记应用：' + r.app.name + '（应用中心 → Windows 应用）') : (r.register_error ? ('\n登记失败：' + r.register_error) : (/\.msi$/i.test(p()) ? '\nMSI 安装包：按安装向导完成后，可再扫描前缀登记应用' : ''));
+        const warnTxt = r.prefix_warning ? ('\n提示：' + r.prefix_warning) : '';
+        const archTxt = r.pe && r.pe.arch && r.pe.arch !== 'unknown' ? ('\n架构：' + r.pe.arch) : '';
+        const tail = r.log_tail ? ('\n运行日志（' + (r.log || '/tmp/nova-wine-run.log') + '）：\n' + r.log_tail) : '';
+        const quick = r.warning ? ('\n' + r.warning) : '';
+        if (r.started === false) note('已登记应用，Wine 前缀准备中（前缀：' + (r.prefix || selPfx()) + '）：' + (r.path || p()) + archTxt + appTxt + warnTxt + quick);
+        else note('已交给 Wine 启动（前缀：' + (r.prefix || selPfx()) + '）：' + (r.path || p()) + archTxt + appTxt + warnTxt + quick + tail);
+        if (r.app) { await loadExternal(true); renderHome(); hydrate(); }
+        await refreshWineState();
+        const s3 = await api('/api/compat').catch(() => null);
+        if (s3) renderWineApps(s3.wine_apps || []);
+        if (r.app) toast('已加入应用中心：' + r.app.name + (r.started === false ? '（Wine 前缀准备中）' : ''));
+      } else note('失败：' + ((r && r.error) || '未知错误') + (r && r.pe ? '\n程序架构：' + r.pe.arch : ''));
+    });
+  }
+  if (COMP_STATE && COMP_STATE.job && COMP_STATE.job.running) {
+    compPoll = setInterval(compProgress, 1400);
+    compProgress();
+  }
 
   if (d.wine_running) {
     note('Wine 正在后台安装，显示最新进度…');
@@ -673,7 +945,7 @@ async function openPersist() {
 }
 
 /* ---------------- panel router ---------------- */
-function setPage(name) { $('#tbPage').textContent = name; }
+function setPage(name) { const el = $('#tbPage'); if (el) el.textContent = name; }
 
 function closePanel() {
   try { if (typeof SET_STACK !== 'undefined') { SET_STACK = []; settingsStopTimers(); } } catch (e) {}
@@ -691,14 +963,17 @@ function closePanel() {
 function closeApp() {
   if (IS_EMBED) { embedPost({ type: 'close-win' }); return; }
   const v = document.getElementById('mediaEl');
-  if (v && !v.paused) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+  if (v) { try { if (!v.paused) v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
   if (window.__panelJobs) window.__panelJobs = null;
+  if (typeof VIDEO_STATE !== 'undefined') { VIDEO_STATE.current = null; VIDEO_STATE.playing = false; VIDEO_STATE.progress = 0; VIDEO_STATE.index = -1; VIDEO_STATE.items = []; }
+  if (typeof VIDEO_CTL !== 'undefined') { VIDEO_CTL.el = null; VIDEO_CTL.toggle = null; VIDEO_CTL.next = null; }
   closePanel();
   const body = $('#panelBody');
   if (body) body.innerHTML = '';
   $('#panelTitle').textContent = '桌面';
   $('#panelTools').innerHTML = '';
   hydrate($('#panelTools'));
+  updateIsland();
 }
 
 const PANEL_CLOSE_HTML = `<button class="pbtn pclose" id="panelClose" title="关闭应用">${icon('close')}</button>`;
@@ -739,7 +1014,7 @@ function openAppLocal(id, opts) {
     return;
   }
   $('#panelBody').innerHTML = '';
-  if (id === 'apps') return renderAppCenter();
+  if (id === 'apps') return renderAppCenter(true);
   if (id === 'market') return openMarket();
   if (id === 'assistant') return openAssistant();
   if (id === 'files') return openFiles((opts && opts.arg) || state.cwd);
@@ -748,6 +1023,8 @@ function openAppLocal(id, opts) {
   if (id === 'terminal') return openTerminal();
   if (id === 'settings') return openSettings();
   if (id === 'devices') return openDevices();
+  if (id === 'printer') return openPrinter();
+  if (id === 'devtools') return openDevTools();
   if (id === 'music') return openMediaPlayer('music', (opts && opts.arg) || '');
   if (id === 'video') return openMediaPlayer('video', (opts && opts.arg) || '');
   if (id === 'install') return openInstall();
@@ -758,11 +1035,12 @@ function openAppLocal(id, opts) {
     return openEditor();
   }
   if (id === 'image') return openImageViewer((opts && opts.arg) || '');
+  if (id === 'ppt') return openPresentation((opts && opts.arg) || '');
   if (id === 'browser') {
     openPanel('浏览器', '');
-    $('#panelBody').innerHTML = `<div class="set-group"><div class="set-row"><span class="k">Firefox 正在启动…</span></div></div>`;
+    $('#panelBody').innerHTML = `<div class="set-group"><div class="set-row"><span class="k">ploxOS 浏览器正在启动…</span></div></div>`;
     api('/api/launch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'browser' }) });
-    toast('已启动 Firefox');
+    toast('已启动 ploxOS 浏览器');
     return;
   }
   openPanel(app.name, '');
@@ -1043,33 +1321,144 @@ async function openGuard() {
 }
 
 /* ---------------- app center ---------------- */
-function renderAppCenter() {
-  openPanel('应用中心', `<button class="pbtn" id="btnAddApp" title="添加应用">${icon('plus')}</button>`);
+let APP_CENTER_TIMER = null;
+let APP_CENTER_TOKEN = 0;
+
+function renderAppCenter(doRefresh = false) {
+  const token = ++APP_CENTER_TOKEN;
+  if (APP_CENTER_TIMER) { clearInterval(APP_CENTER_TIMER); APP_CENTER_TIMER = null; }
+  openPanel('应用中心', `<button class="pbtn" id="btnAppRefresh" title="刷新应用列表">${icon('restart')}</button><button class="pbtn" id="btnAppCustom" title="自定义图标与大小">${icon('image')}</button><button class="pbtn" id="btnAddApp" title="添加应用">${icon('plus')}</button>`);
+  const openWins = (typeof window.ploxOpenWindows === 'function' ? window.ploxOpenWindows() : []) || [];
+  const hist = (typeof window.ploxHistory === 'function' ? window.ploxHistory() : []) || [];
+  const historyOnly = hist.filter(h => !openWins.some(w => w.id === h.id)).slice(0, 6);
+  const extCards = EXTERNAL.map(a => {
+    const label = a.wine ? 'Wine' : (a.source === 'system' ? '系统' : '已安装');
+    return `<div class="appcard extapp" data-extid="${escapeHtml(a.id)}" data-exec="${encodeURIComponent(a.exec || '')}" data-name="${escapeHtml(a.name)}" data-desc="${escapeHtml(a.desc || '')}">
+      <div class="app-ico ${a.cls}">${icon(a.icon)}</div>
+      <div><h4>${escapeHtml(a.name)}<em class="app-src">${label}</em></h4><p>${escapeHtml(a.desc || '已安装应用')}</p></div>
+    </div>`;
+  }).join('');
   $('#panelBody').innerHTML = `
     <div class="search">${icon('search')}<input id="appSearch" placeholder="搜索应用"></div>
-    <div class="appcards" id="appCards">${APPS.map(a => `
-      <div class="appcard" data-open="${a.id}">
-        <div class="app-ico ${a.cls}">${icon(a.icon)}</div>
+    ${openWins.length || historyOnly.length ? `<div class="recent-split">
+      <div class="recent-col"><div class="recent-head"><b>打开中的窗口</b><span>${openWins.length}</span></div>
+        <div class="recent-list">${openWins.length ? openWins.map(w => `<button class="recent-pill" data-wm-focus="${escapeHtml(w.id)}"><b>${escapeHtml(w.title || w.name)}</b><em>${w.min ? '已最小化' : '运行中'}</em></button>`).join('') : '<em class="recent-empty">没有打开的窗口</em>'}</div></div>
+      <div class="recent-col"><div class="recent-head"><b>历史使用记录</b><span>${hist.length}</span></div>
+        <div class="recent-list">${historyOnly.length ? historyOnly.map(h => `<button class="recent-pill hist" data-open="${escapeHtml(h.id)}"><b>${escapeHtml(h.name)}</b><em>历史</em></button>`).join('') : '<em class="recent-empty">暂无历史记录</em>'}</div></div>
+    </div>` : ''}
+    <div class="appcards" id="appCards">${APPS.map(a => {
+      const ci = customAppIcon(a.id);
+      const ico = ci ? `<span class="app-emoji">${escapeHtml(ci.emoji)}</span>` : icon(a.icon);
+      const st = ci && ci.color ? ` style="background:${escapeHtml(ci.color.bg || '')};color:${escapeHtml(ci.color.fg || '#fff')}"` : '';
+      return `<div class="appcard" data-open="${a.id}" data-name="${escapeHtml(a.name)}" data-desc="${escapeHtml(a.desc)}">
+        <div class="app-ico ${a.cls}"${st}>${ico}</div>
         <div><h4>${a.name}</h4><p>${a.desc}</p></div>
-      </div>`).join('')}${EXTERNAL.map(a => `
-      <div class="appcard" data-exec="${encodeURIComponent(a.exec || '')}">
-        <div class="app-ico ${a.cls}">${icon(a.icon)}</div>
-        <div><h4>${a.name}</h4><p>${a.desc}</p></div>
-      </div>`).join('')}
-      <div class="appcard" id="cardCompat">
+      </div>`;
+    }).join('')}
+      <div class="appcard" id="cardCompat" data-name="兼容层" data-desc="Wine 组件 / 前缀隔离 / AppImage">
         <div class="app-ico g-net">${icon('bolt')}</div>
-        <div><h4>兼容层</h4><p>Wine / AppImage / 依赖修复</p></div>
-      </div></div>`;
+        <div><h4>兼容层</h4><p>Wine 组件 / 前缀隔离 / AppImage</p></div>
+      </div>
+      ${EXTERNAL.length ? `<div class="ext-head"><b>已安装应用</b><span>来自应用市场与系统 · ${EXTERNAL.length} 个</span></div>` : ''}
+      ${extCards}
+    </div>`;
+  const filterCards = q => {
+    let visibleExt = 0;
+    $$('#appCards .appcard').forEach(card => {
+      const hay = ((card.dataset.name || '') + ' ' + (card.dataset.desc || '') + ' ' + (card.textContent || '')).toLowerCase();
+      const show = !q || hay.includes(q);
+      card.style.display = show ? '' : 'none';
+      if (show && card.dataset.extid) visibleExt++;
+    });
+    $$('#appCards .ext-head').forEach(h => { h.style.display = visibleExt ? '' : 'none'; });
+  };
   $('#btnAddApp').addEventListener('click', openStore);
+  $('#btnAppCustom')?.addEventListener('click', openAppIconCustomizer);
+  $('#btnAppRefresh')?.addEventListener('click', async () => {
+    const b = $('#btnAppRefresh'); if (b) b.disabled = true;
+    await loadExternal(true);
+    if ($('#appCards')) renderAppCenter(false);
+    toast('应用列表已刷新');
+  });
   const _cc = document.getElementById('cardCompat');
   if (_cc) _cc.addEventListener('click', openCompat);
-  $('#appSearch').addEventListener('input', e => {
-    const q = e.target.value.trim().toLowerCase();
-    $$('#appCards .appcard').forEach(card => {
-      const a = APPS.find(x => x.id === card.dataset.open);
-      card.style.display = (!q || a.name.includes(q) || a.desc.toLowerCase().includes(q)) ? '' : 'none';
+  $$('[data-wm-focus]', $('#panelBody')).forEach(b => b.addEventListener('click', () => {
+    if (window.ploxWMFocus) window.ploxWMFocus(b.dataset.wmFocus);
+  }));
+  $('#appSearch').addEventListener('input', e => filterCards(e.target.value.trim().toLowerCase()));
+  // 打开时强制拉取最新 desktop 入口（应用市场刚刚安装的包无需重启即可显示）。
+  if (doRefresh) {
+    loadExternal(true).then(() => {
+      if (token === APP_CENTER_TOKEN && document.getElementById('appCards')) renderAppCenter(false);
     });
-  });
+  }
+  // 应用中心保持打开时每 4 秒检查一次已安装应用列表，覆盖在其他窗口刚安装/卸载的情况。
+  APP_CENTER_TIMER = setInterval(async () => {
+    if (token !== APP_CENTER_TOKEN || !document.getElementById('appCards') || !$('#panel').classList.contains('open')) {
+      clearInterval(APP_CENTER_TIMER); APP_CENTER_TIMER = null; return;
+    }
+    const sigBefore = EXTERNAL.map(x => x.id + '|' + x.name + '|' + x.exec).join('\n');
+    await loadExternal(true);
+    const sigAfter = EXTERNAL.map(x => x.id + '|' + x.name + '|' + x.exec).join('\n');
+    if (sigBefore !== sigAfter && token === APP_CENTER_TOKEN && document.getElementById('appCards')) renderAppCenter(false);
+  }, 4000);
+}
+
+function openAppIconCustomizer() {
+  openPanel('图标与大小', '');
+  let selected = APPS[0].id;
+  const draw = () => {
+    const map = appIconMap();
+    const cur = map[selected] || {};
+    $('#panelBody').innerHTML = `
+      <div class="defaults-note">为任意应用设置 Emoji 图标与配色，并调节主屏图标大小；修改即时生效并保存到本机。</div>
+      <div class="set-group" style="padding:12px">
+        <div class="hs-row"><span class="hs-main"><b>图标大小</b><em id="icoSizeVal">${Number(SET_PREFS.iconSize) || 76} px</em></span>
+          <input type="range" min="48" max="88" step="4" value="${Number(SET_PREFS.iconSize) || 76}" id="icoSizeRange" style="flex:1.2"></div>
+      </div>
+      <div class="set-group" style="padding:12px" id="icoPicker">
+        <div class="ico-app-grid">${APPS.map(a => {
+          const m = map[a.id] || {};
+          const ico = m.emoji || '＋';
+          const st = m.color ? ` style="background:${escapeHtml(m.color.bg || '')};color:${escapeHtml(m.color.fg || '#fff')}"` : '';
+          return `<button class="ico-app-btn ${a.id === selected ? 'sel' : ''}" data-ico-app="${a.id}">
+            <span class="ico-preview"${st}>${escapeHtml(ico)}</span><em>${escapeHtml(a.name)}</em></button>`;
+        }).join('')}</div>
+      </div>
+      <div class="set-group" style="padding:12px">
+        <div class="set-row"><span class="k">已选应用</span><span class="v">${escapeHtml((APPS.find(a => a.id === selected) || {}).name || selected)}</span></div>
+        <div class="search" style="margin:8px 0">${icon('edit')}<input id="icoEmoji" maxlength="4" placeholder="输入 Emoji 或 1~2 个字符，例如 🎵 或 A" value="${escapeHtml(cur.emoji || '')}"></div>
+        <div class="ico-color-row">${APP_ICON_COLORS.map((c, i) => `<button class="ico-color ${JSON.stringify(cur.color || '') === JSON.stringify(c) ? 'sel' : ''}" data-ico-color="${i}" style="background:${c.bg};color:${c.fg}">A</button>`).join('')}</div>
+        <div class="btnbar" style="margin-top:10px">
+          <button class="btn primary" id="icoSave">保存图标</button>
+          <button class="btn" id="icoReset">恢复默认</button>
+        </div>
+      </div>`;
+    hydrate($('#panelBody'));
+    let chosenColor = cur.color || APP_ICON_COLORS[0];
+    $('#icoSizeRange').addEventListener('input', e => {
+      SET_PREFS.iconSize = Number(e.target.value); saveSetPrefs(); applyUiPrefs();
+      const v = $('#icoSizeVal'); if (v) v.textContent = e.target.value + ' px';
+    });
+    $$('[data-ico-app]', $('#panelBody')).forEach(b => b.addEventListener('click', () => { selected = b.dataset.icoApp; draw(); }));
+    $$('[data-ico-color]', $('#panelBody')).forEach(b => b.addEventListener('click', () => {
+      chosenColor = APP_ICON_COLORS[Number(b.dataset.icoColor)] || APP_ICON_COLORS[0];
+      $$('[data-ico-color]').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+    $('#icoSave').addEventListener('click', () => {
+      const emoji = ($('#icoEmoji').value || '').trim();
+      if (!emoji) return toast('请输入 Emoji 或字符');
+      const map = appIconMap(); map[selected] = { emoji, color: chosenColor };
+      try { localStorage.setItem(APP_ICON_KEY, JSON.stringify(map)); } catch (e) {}
+      toast('图标已保存'); renderHome(); draw();
+    });
+    $('#icoReset').addEventListener('click', () => {
+      const map = appIconMap(); delete map[selected];
+      try { localStorage.setItem(APP_ICON_KEY, JSON.stringify(map)); } catch (e) {}
+      toast('已恢复默认图标'); renderHome(); draw();
+    });
+  };
+  draw();
 }
 
 /* ---------------- 文件类型与默认应用 ---------------- */
@@ -1081,15 +1470,16 @@ const FILE_KINDS = [
   { id:'pdf',    label:'PDF',         exts:['pdf'] },
   { id:'doc',    label:'文档',        exts:['odt','doc','docx','rtf','abw'] },
   { id:'sheet',  label:'表格',        exts:['csv','xls','xlsx','gnumeric','ods'] },
+  { id:'ppt',    label:'演示文稿',    exts:['pptx','ppsx','potx','ppt'] },
   { id:'archive',label:'压缩包',      exts:['zip','tar','gz','xz','7z','rar'] },
 ];
 const DEFAULT_APPS = {
   image:'image', video:'video', music:'music', text:'editor',
-  pdf:'pdf', doc:'writer', sheet:'sheetapp', archive:'system'
+  pdf:'pdf', doc:'writer', sheet:'sheetapp', ppt:'ppt', archive:'system'
 };
 const HANDLER_NAMES = {
   image:'图片查看器', video:'视频播放器', music:'音乐播放器', editor:'文本编辑',
-  pdf:'PDF（Evince）', writer:'文档（AbiWord）', sheetapp:'表格（Gnumeric）', system:'系统默认'
+  pdf:'PDF（Evince）', writer:'文档（AbiWord）', sheetapp:'表格（Gnumeric）', ppt:'演示文稿（内置）', system:'系统默认'
 };
 function loadDefaults() {
   try { return Object.assign({}, DEFAULT_APPS, JSON.parse(localStorage.getItem('nova.defaults') || '{}')); }
@@ -1107,7 +1497,7 @@ function openDefaultApps() {
   if (embedRedirect('defaults')) return;
   const cur = loadDefaults();
   openPanel('默认应用', '');
-  const options = ['image','video','music','editor','pdf','writer','sheetapp','system'];
+  const options = ['image','video','music','editor','pdf','writer','sheetapp','ppt','system'];
   $('#panelBody').innerHTML = `
     <div class="defaults-note">双击文件时，按类型选择默认应用。设置会保存在当前用户目录。</div>
     <div class="set-group defaults-list">
@@ -1148,7 +1538,7 @@ async function openFiles(path) {
     <div class="crumbs">${crumbHtml}</div>
     <div class="filelist">${data.entries.map(e => `
       <div class="frow ${e.type}" data-path="${escapeHtml(e.path)}" data-type="${e.type}">
-        ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file'))}
+        ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : (fileKind(e.name) === 'ppt' ? 'doc' : 'file')))}
         <span class="fname">${escapeHtml(e.name)}</span>
         <span class="fmeta">${e.type === 'dir' ? '文件夹' : human(e.size)}</span>
         ${e.type === 'file' ? `<button class="fbtn" data-send-path="${escapeHtml(e.path)}" title="文件互传：发送给其他设备">${icon('transfer')}</button>` : ''}
@@ -1193,12 +1583,24 @@ async function openWithSystem(path) {
 
 async function openPath(path) {
   if (IS_EMBED) { embedPost({ type: 'open-path', path }); return; }
+  if (/\.(exe|com|bat|cmd)$/i.test(path || '')) {
+    const r = await api('/api/compat', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'run-win', path }) }).catch(() => null);
+    if (r && r.ok) {
+      toast('正在通过 Wine 启动' + (r.app ? '：' + r.app.name : '') + '（已登记到应用中心）');
+      await loadExternal(true); renderHome(); hydrate();
+    } else {
+      toast('Wine 启动失败：' + ((r && (r.error || r.register_error)) || '未知错误'));
+    }
+    return;
+  }
   const kind = fileKind(path);
   const app = defaultAppFor(path) || DEFAULT_APPS[kind] || 'system';
   if (app === 'image') return openImageViewer(path);
   if (app === 'video') return openMediaPlayer('video', path);
   if (app === 'music') return openMediaPlayer('music', path);
   if (app === 'editor') return openFileInEditor(path);
+  if (app === 'ppt') return openPresentation(path);
   return openWithSystem(path);
 }
 
@@ -1213,6 +1615,92 @@ function openImageViewer(path = '') {
   }
   $('#btnImgSystem').addEventListener('click', () => openWithSystem(path));
   hydrate($('#panelTools'));
+}
+
+/* ---------------- 演示文稿查看器（PPTX 内置） ---------------- */
+let PPT_VIEW = { slides: [], idx: 0 };
+function pptEscape(s) { return escapeHtml(String(s == null ? '' : s)); }
+
+async function openPresentation(path = '') {
+  if (embedRedirect('ppt', path)) return;
+  openPanel('演示文稿', `<button class="pbtn" id="btnPptSystem" title="用系统应用打开">${icon('file')}</button>`);
+  const sysBtn = $('#btnPptSystem');
+  if (sysBtn) sysBtn.addEventListener('click', () => openWithSystem(path));
+  if (!path) {
+    $('#panelBody').innerHTML = '<div class="media-empty">在文件管理器或桌面双击 .pptx / .ppsx 演示文稿即可预览。</div>';
+    return;
+  }
+  $('#panelBody').innerHTML = '<div class="ppt-viewer" id="pptViewer"><div class="ppt-stage"><div class="ppt-loading">正在解析演示文稿…</div></div></div>';
+  const data = await api(`/api/ppt/read?path=${encodeURIComponent(path)}`).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  if (!data || !data.ok) {
+    const msg = String(data && data.error || '无法打开演示文稿');
+    $('#panelBody').innerHTML = `<div class="ppt-error"><div class="ppt-error-ico">${data && data.legacy_ppt ? 'PPT' : '!'}</div><b>${data && data.legacy_ppt ? '旧版 .ppt 格式' : '无法打开演示文稿'}</b><p>${pptEscape(msg)}</p></div>`;
+    return;
+  }
+  PPT_VIEW = { slides: data.slides || [], idx: 0, ratio: data.ratio || 16 / 9 };
+  const slides = PPT_VIEW.slides;
+  $('#panelBody').innerHTML = `
+    <div class="ppt-viewer" id="pptViewer">
+      <div class="ppt-head"><span class="ppt-name">${pptEscape(data.name || path.split('/').pop())}</span><span class="ppt-badge">${slides.length} 页</span></div>
+      <div class="ppt-stage"><div class="ppt-slide" id="pptSlide" style="aspect-ratio:${Number(PPT_VIEW.ratio) || 1.7778}"></div></div>
+      <div class="ppt-bar">
+        <button class="ppt-nav" id="pptPrev" title="上一页">‹</button>
+        <span class="ppt-counter" id="pptCounter">1 / ${slides.length}</span>
+        <button class="ppt-nav" id="pptNext" title="下一页">›</button>
+      </div>
+      <div class="ppt-thumbs" id="pptThumbs">${slides.map((s, i) => `<button class="ppt-thumb" data-i="${i}" title="${pptEscape(s.title || ('第 ' + (i + 1) + ' 页'))}">${i + 1}</button>`).join('')}</div>
+      <div class="ppt-notes" id="pptNotes" hidden></div>
+    </div>`;
+  const drawSlide = (i) => {
+    if (!slides.length) return;
+    PPT_VIEW.idx = Math.max(0, Math.min(slides.length - 1, i));
+    const s = slides[PPT_VIEW.idx];
+    const parts = [];
+    if (s.title) parts.push(`<div class="ppt-title">${pptEscape(s.title)}</div>`);
+    for (const b of (s.blocks || [])) {
+      if (b.type === 'table') {
+        const rows = b.rows || [];
+        if (rows.length) {
+          parts.push(`<div class="ppt-table-wrap"><table class="ppt-table">${rows.map((r, ri) => `<tr>${(r || []).map(c => ri === 0 ? `<th>${pptEscape(c).replace(/\n/g, '<br>')}</th>` : `<td>${pptEscape(c).replace(/\n/g, '<br>')}</td>`).join('')}</tr>`).join('')}</table></div>`);
+        }
+      } else if (b.type === 'text') {
+        const ps = (b.paragraphs || []).map(p => {
+          const lvl = Math.max(0, Math.min(4, Number(p.lvl) || 0));
+          const bullet = lvl > 0 ? '<span class="ppt-bullet">•</span>' : '';
+          return `<p class="ppt-para lvl${lvl}">${bullet}${pptEscape(p.text).replace(/\n/g, '<br>')}</p>`;
+        }).join('');
+        if (ps) parts.push(`<div class="ppt-block">${ps}</div>`);
+      }
+    }
+    if (s.images && s.images.length) {
+      parts.push(`<div class="ppt-imgs">${s.images.map(u => `<img src="${pptEscape(u)}" alt="">`).join('')}</div>`);
+    }
+    if (!parts.length) parts.push('<div class="ppt-empty">（这一页没有可提取的文字或图片）</div>');
+    const slideEl = $('#pptSlide');
+    if (slideEl) slideEl.innerHTML = parts.join('');
+    const cnt = $('#pptCounter');
+    if (cnt) cnt.textContent = `${PPT_VIEW.idx + 1} / ${slides.length}`;
+    const prev = $('#pptPrev'), next = $('#pptNext');
+    if (prev) prev.disabled = PPT_VIEW.idx <= 0;
+    if (next) next.disabled = PPT_VIEW.idx >= slides.length - 1;
+    $$('.ppt-thumb').forEach(el => el.classList.toggle('sel', Number(el.dataset.i) === PPT_VIEW.idx));
+    const notes = $('#pptNotes');
+    if (notes) {
+      if (s.notes) { notes.hidden = false; notes.innerHTML = '<b>演讲者备注</b>' + pptEscape(s.notes).replace(/\n/g, '<br>'); }
+      else { notes.hidden = true; notes.innerHTML = ''; }
+    }
+    const active = $('.ppt-thumb.sel');
+    if (active && active.scrollIntoView) { try { active.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
+  };
+  $('#pptPrev').addEventListener('click', () => drawSlide(PPT_VIEW.idx - 1));
+  $('#pptNext').addEventListener('click', () => drawSlide(PPT_VIEW.idx + 1));
+  $$('.ppt-thumb').forEach(el => el.addEventListener('click', () => drawSlide(Number(el.dataset.i))));
+  document.addEventListener('keydown', function onPptKey(e) {
+    if (!$('#pptViewer')) { document.removeEventListener('keydown', onPptKey); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); drawSlide(PPT_VIEW.idx - 1); }
+    else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); drawSlide(PPT_VIEW.idx + 1); }
+  });
+  drawSlide(0);
 }
 
 async function openFileInEditor(path) {
@@ -1278,7 +1766,36 @@ const SET_PREF_KEY = 'nova.prefs';
 const SET_PREF_DEFAULT = {
   h24: true, dateFmt: 'cn', autoUpdate: false, notify: true, batteryPct: true,
   fontScale: 1, screenTimeout: '5', developer: false, language: 'zh', themeAuto: false,
+  iconSize: 76, animWin: true, animIsland: true, animPanel: true,
+  lockNotify: false, lockWallpaper: '', lockType: 'default', refreshRate: '',
 };
+const APP_ICON_KEY = 'nova.appIcons';
+const APP_ICON_COLORS = [
+  { bg: 'linear-gradient(150deg,#8b9cff,#5b5cff)', fg: '#fff' },
+  { bg: 'linear-gradient(150deg,#5ad1c0,#12a594)', fg: '#fff' },
+  { bg: 'linear-gradient(150deg,#ffb07a,#ef7a3c)', fg: '#fff' },
+  { bg: 'linear-gradient(150deg,#f58bd0,#b44fd6)', fg: '#fff' },
+  { bg: 'linear-gradient(150deg,#5c6b7c,#26303f)', fg: '#fff' },
+  { bg: '#f2f6ff', fg: '#3b6bff' },
+];
+function appIconMap() {
+  try { const m = JSON.parse(localStorage.getItem(APP_ICON_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; }
+  catch (e) { return {}; }
+}
+function customAppIcon(id) {
+  if (!id) return null;
+  const m = appIconMap();
+  return m[id] && m[id].emoji ? m[id] : null;
+}
+function applyUiPrefs() {
+  try {
+    document.documentElement.style.setProperty('--app-icon-size', (Number(SET_PREFS.iconSize) || 76) + 'px');
+    document.documentElement.dataset.animWin = SET_PREFS.animWin === false ? '0' : '1';
+    document.documentElement.dataset.animIsland = SET_PREFS.animIsland === false ? '0' : '1';
+    document.documentElement.dataset.animPanel = SET_PREFS.animPanel === false ? '0' : '1';
+    if (SET_PREFS.refreshRate) document.documentElement.style.setProperty('--refresh-rate', String(SET_PREFS.refreshRate));
+  } catch (e) {}
+}
 let SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
 try { SET_PREFS = Object.assign(SET_PREFS, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
 function saveSetPrefs() { try { localStorage.setItem(SET_PREF_KEY, JSON.stringify(SET_PREFS)); } catch (e) {} }
@@ -1332,6 +1849,7 @@ const SET_HOME_GROUPS = [
   ]},
   { title: '显示与声音', rows: [
     { id: 'display', icon: 'image', cls: 'orange', title: '显示和亮度', sub: '深色模式、亮度、字体与缩放' },
+    { id: 'defaultdesktop', icon: 'apps', cls: 'purple', title: '默认桌面', sub: '选择开机进入主页或文件桌面' },
     { id: 'sound', icon: 'music', cls: 'pink', title: '声音和振动', sub: '音量、静音与输出设备' },
     { id: 'notify', icon: 'note', cls: 'amber', title: '通知和状态栏', sub: '通知、电量百分比与状态图标' },
   ]},
@@ -1465,6 +1983,8 @@ document.addEventListener('click', e => {
   saveSetPrefs();
   sw.classList.toggle('on', !!SET_PREFS[k]);
   if (k === 'h24') tickClock();
+  if (typeof applyUiPrefs === 'function') applyUiPrefs();
+  if (k === 'lockNotify' && typeof applyLockPreview === 'function') applyLockPreview();
 });
 
 const SET_PAGES = {};
@@ -1587,6 +2107,9 @@ SET_PAGES.display = {
   render: () => `<div class="hs-card" id="dispCard"><div class="hs-row">${sIcon('image', 'orange')}
       <span class="hs-main"><b>亮度</b><em id="dispNow">读取中…</em></span></div>
       <div class="hs-slider-row"><input type="range" min="35" max="100" value="100" id="dispRange"><span id="dispPct">100%</span></div></div>
+    ${sGroup('桌面', [
+      sRow({ go: 'defaultdesktop', icon: 'apps', cls: 'purple', title: '默认桌面', sub: '开机进入主页或文件桌面' }),
+    ])}
     ${sGroup('外观', [
       sRow({ icon: 'moon', cls: 'indigo', title: '深色模式', right: sSwitch('darkTheme', state.theme === 'dark'), noArrow: true }),
       sRow({ icon: 'apps', cls: 'blue', title: '界面缩放', right: '<span class="hs-seg" id="dispScale"><button data-scale="1">100%</button><button data-scale="1.15">115%</button><button data-scale="1.3">130%</button></span>', noArrow: true }),
@@ -1765,6 +2288,50 @@ SET_PAGES.apps = {
 
 /* ---------- 默认应用 ---------- */
 SET_PAGES.defaults = { title: '默认应用', render: () => '<div class="hs-empty">正在打开默认应用管理…</div>', bind: () => openDefaultApps() };
+
+/* ---------- 默认桌面（v4.32） ---------- */
+SET_PAGES.defaultdesktop = {
+  title: '默认桌面',
+  render: () => `<div class="hs-note">选择每次开机进入的桌面，也可以随时用 Ctrl+Alt+←/→ 切换。</div>
+    <div class="desk-pick-grid">
+      <button class="desk-pick" data-desk-pick="0">
+        <span class="dp-preview dp-home"><span class="dp-top"></span><span class="dp-card c1"></span><span class="dp-card c2"></span><span class="dp-card c3"></span><span class="dp-apps"></span></span>
+        <b>主页</b><em>时钟、天气、性能等小组件</em>
+      </button>
+      <button class="desk-pick" data-desk-pick="1">
+        <span class="dp-preview dp-desk"><span class="dp-top"></span><span class="dp-file f1"></span><span class="dp-file f2"></span><span class="dp-file f3"></span></span>
+        <b>桌面</b><em>文件与文件夹图标</em>
+      </button>
+    </div>
+    <div class="btnbar"><button class="btn primary" id="deskPickSave">设为默认桌面</button></div>
+    <div class="dev-note" id="deskPickNote"></div>`,
+  bind: async () => {
+    const d = await api('/api/desk').catch(() => null);
+    let selected = Number(d && d.default) === 1 ? 1 : 0;
+    const paint = () => {
+      $$('[data-desk-pick]').forEach(b => b.classList.toggle('on', Number(b.dataset.deskPick) === selected));
+      const n = $('#deskPickNote');
+      if (n) n.textContent = `当前默认：${selected ? '桌面（文件图标）' : '主页（小组件）'}`;
+    };
+    paint();
+    $$('[data-desk-pick]').forEach(b => b.addEventListener('click', () => {
+      selected = Number(b.dataset.deskPick) === 1 ? 1 : 0;
+      paint();
+    }));
+    $('#deskPickSave')?.addEventListener('click', async () => {
+      const r = await api('/api/desk/default', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ desktop: selected }) }).catch(() => null);
+      if (r && r.ok) {
+        if (typeof applyDesk === 'function') applyDesk(Number(r.current) || 0);
+        toast(`默认桌面已设为「${selected ? '桌面' : '主页'}」`);
+        const n = $('#deskPickNote');
+        if (n) n.textContent = `已保存，下次开机直接进入「${selected ? '桌面' : '主页'}」`;
+      } else {
+        toast((r && r.error) || '设置失败');
+      }
+    });
+  },
+};
 
 /* ---------- 日期和时间 ---------- */
 function fmtDateByPref(d) {
@@ -1964,10 +2531,12 @@ SET_PAGES.system = {
     <div class="hs-card">
       ${sRow({ go: 'guard', icon: 'shield', cls: 'green', title: '系统保护', sub: '卡死自动恢复与一键重启桌面' })}
       ${sRow({ icon: 'disk', cls: 'slate', title: '安装到磁盘', sub: '把 Live 系统写入硬盘', id: 'sysInstall' })}
+      ${sRow({ icon: 'moon', cls: 'purple', title: '休眠', sub: '锁定会话并挂起；无硬件挂起时自动深度息屏', id: 'sysHibernate' })}
+      ${sRow({ icon: 'bolt', cls: 'cyan', title: '热启动', sub: '只重启桌面壳与后端，保留内核、X 会话和已打开窗口', id: 'sysHotstart' })}
       ${sRow({ icon: 'restart', cls: 'amber', title: '重启', id: 'sysReboot' })}
       ${sRow({ icon: 'power', cls: 'red', title: '关机', id: 'sysPower' })}
     </div>
-    <div class="hs-note">主机名、内核、内存与运行时间会自动刷新。</div>`,
+    <div class="hs-note" id="sysPowerNote">主机名、内核、内存与运行时间会自动刷新。</div>`,
   bind: async () => {
     const s = await api('/api/stats').catch(() => null);
     if (!s) return;
@@ -1976,8 +2545,19 @@ SET_PAGES.system = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.used)} / ${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'restart', cls: 'cyan', title: '运行时间', right: `<span class="hs-val">${escapeHtml(s.uptime)}</span>`, noArrow: true });
     $('#sysInstall')?.addEventListener('click', openInstall);
+    $('#sysHibernate')?.addEventListener('click', () => power('hibernate'));
+    $('#sysHotstart')?.addEventListener('click', () => power('hotstart'));
     $('#sysReboot')?.addEventListener('click', () => power('reboot'));
     $('#sysPower')?.addEventListener('click', () => power('poweroff'));
+    const pc = await api('/api/power/capabilities').catch(() => null);
+    if (pc && pc.ok) {
+      const cap = [];
+      cap.push(pc.suspend ? 'ACPI 挂起可用' : 'ACPI 挂起不可用');
+      cap.push(pc.hibernate ? '磁盘休眠可用' : '无磁盘交换区（休眠自动降级为内存挂起）');
+      cap.push('热启动可用');
+      const n = $('#sysPowerNote');
+      if (n) n.textContent = '休眠能力：' + cap.join(' · ') + '。主机名、内核与内存信息会自动刷新。';
+    }
   },
 };
 
@@ -1985,7 +2565,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.26 · Aurora</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.43 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -1998,7 +2578,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.26'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.43'}</span>`, noArrow: true });
   },
 };
 
@@ -2450,9 +3030,9 @@ async function openMusicPlayer(initialPath = '') {
         <div class="now-sub" id="nowSub">/home/nova/Music · 本地媒体</div>
       </div>
       <div class="media-controls">
-        <button class="mc-btn" id="musicPrev" title="上一首">⏮</button>
+        <button class="mc-btn" id="musicPrev" title="上一首"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h2v10H2zM14 3v10L6 8z"/></svg></button>
         <button class="mc-btn mc-main" id="musicPlay" title="播放/暂停">▶</button>
-        <button class="mc-btn" id="musicNext" title="下一首">⏭</button>
+        <button class="mc-btn" id="musicNext" title="下一首"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 3h2v10h-2zM2 3v10l8-5z"/></svg></button>
       </div>
       <div class="track-progress"><i id="musicProgress"></i></div>
       <div class="playlist-head"><span>播放列表</span><span id="mediaCount"></span></div>
@@ -2503,7 +3083,7 @@ function setVideoFullscreen(on) {
   document.body.classList.toggle('video-fs-active', !!on);
   const btn = document.getElementById('videoFsBtn');
   if (btn) btn.textContent = on ? '退出全屏' : '全屏';
-  if (on) video.play().catch(() => {});
+  if (on) { setVideoPip(false); video.play().catch(() => {}); }
   if (IS_EMBED) embedPost({ type: 'video-fs', on: !!on });
 }
 
@@ -2513,6 +3093,79 @@ function toggleVideoFullscreen() {
   setVideoFullscreen(!panel.classList.contains('video-fs'));
 }
 
+const VIDEO_STATE = { current: null, playing: false, progress: 0, index: -1, items: [] };
+const VIDEO_CTL = { toggle: null, next: null, el: null };
+let VIDEO_SUB_URL = '';
+
+function srtToVtt(text) {
+  const body = String(text || '').replace(/^\uFEFF/, '').replace(/\r+/g, '');
+  if (/^WEBVTT/i.test(body)) return body;
+  const out = body
+    .replace(/\d{2}:\d{2}:\d{2},\d{3}/g, m => m.replace(',', '.'))
+    .replace(/\d{2}:\d{2},\d{3}/g, m => '00:' + m.replace(',', '.'));
+  return 'WEBVTT\n\n' + out;
+}
+
+function setVideoPip(on) {
+  const stage = document.getElementById('videoStage');
+  if (!stage) return;
+  stage.classList.toggle('pip-mode', !!on);
+  document.body.classList.toggle('video-pip-active', !!on);
+  const btn = document.getElementById('videoPipBtn');
+  if (btn) btn.textContent = on ? '退出小窗' : '画中画';
+}
+
+async function loadVideoSubtitle() {
+  const el = document.getElementById('mediaEl');
+  const inp = document.getElementById('videoSubPath');
+  if (!el || !inp) return;
+  const path = (inp.value || '').trim();
+  if (!path) { toast('请输入字幕文件路径（.srt / .vtt）'); return; }
+  try {
+    const res = await fetch('/api/fs/raw?path=' + encodeURIComponent(path));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    let text = await res.text();
+    const isVtt = /\.vtt$/i.test(path) && /^WEBVTT/i.test(text.replace(/^\uFEFF/, ''));
+    const vtt = isVtt ? text.replace(/^\uFEFF/, '') : srtToVtt(text);
+    if (VIDEO_SUB_URL) { try { URL.revokeObjectURL(VIDEO_SUB_URL); } catch (e) {} }
+    VIDEO_SUB_URL = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+    el.querySelectorAll('track[data-nova-sub]').forEach(t => t.remove());
+    const tr = document.createElement('track');
+    tr.kind = 'subtitles'; tr.label = '字幕'; tr.srclang = 'zh'; tr.default = true;
+    tr.dataset.novaSub = '1';
+    tr.src = VIDEO_SUB_URL;
+    el.appendChild(tr);
+    const enable = () => { try { tr.track.mode = 'showing'; } catch (e) {} };
+    tr.addEventListener('load', enable);
+    setTimeout(enable, 200);
+    const subBtn = document.getElementById('videoSubOff');
+    if (subBtn) subBtn.disabled = false;
+    toast('字幕已加载：' + path.split('/').pop());
+  } catch (e) {
+    toast('字幕加载失败：' + String(e && e.message || e));
+  }
+}
+
+function clearVideoSubtitle() {
+  const el = document.getElementById('mediaEl');
+  if (!el) return;
+  el.querySelectorAll('track[data-nova-sub]').forEach(t => { try { t.track.mode = 'disabled'; } catch (e) {} t.remove(); });
+  if (VIDEO_SUB_URL) { try { URL.revokeObjectURL(VIDEO_SUB_URL); } catch (e) {} VIDEO_SUB_URL = ''; }
+  const b = document.getElementById('videoSubOff'); if (b) b.disabled = true;
+  toast('字幕已关闭');
+}
+
+function syncVideoState(el, items, idx) {
+  if (!el) return;
+  const it = items[idx];
+  VIDEO_STATE.current = it || null;
+  VIDEO_STATE.playing = !el.paused && !el.ended;
+  VIDEO_STATE.index = idx;
+  VIDEO_STATE.items = items;
+  VIDEO_STATE.progress = (isFinite(el.duration) && el.duration > 0) ? el.currentTime / el.duration : 0;
+  updateIsland();
+}
+
 async function openVideoPlayer(initialPath = '') {
   openPanel('视频', '');
   $('#panelBody').innerHTML = `
@@ -2520,6 +3173,17 @@ async function openVideoPlayer(initialPath = '') {
       <div class="video-stage" id="videoStage">
         <video id="mediaEl" controls controlslist="nofullscreen" playsinline webkit-playsinline preload="metadata"></video>
         <button class="video-fs-btn" id="videoFsBtn" title="全屏">全屏</button>
+      </div>
+      <div class="video-tools">
+        <span class="vt-label">倍速</span>
+        <select id="videoSpeed" title="播放倍速">
+          <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1.0×</option>
+          <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2.0×</option>
+        </select>
+        <button class="mini" id="videoPipBtn" title="画中画小窗播放">画中画</button>
+        <input id="videoSubPath" placeholder="字幕路径 .srt / .vtt">
+        <button class="mini" id="videoSubLoad">加载字幕</button>
+        <button class="mini" id="videoSubOff" disabled>关闭字幕</button>
       </div>
       <div class="now-playing">
         <div class="now-title" id="nowName">未选择视频</div>
@@ -2533,11 +3197,13 @@ async function openVideoPlayer(initialPath = '') {
   if (initialPath && !items.some(it => it.path === initialPath)) {
     items.unshift({ name: initialPath.split('/').pop(), path: initialPath, size: 0 });
   }
+  if (!document.getElementById('mediaEl')) return;
   const box = document.getElementById('playlist');
   const count = document.getElementById('mediaCount');
   if (count) count.textContent = items.length + ' 项';
   if (!items.length) {
     box.innerHTML = '<div class="media-empty">暂无视频。把文件放进 /home/nova/Videos 后重新打开。</div>';
+    VIDEO_STATE.current = null; updateIsland();
     return;
   }
   box.innerHTML = items.map((it, i) => `
@@ -2545,19 +3211,37 @@ async function openVideoPlayer(initialPath = '') {
       <span class="track-ico">▶</span>
       <span class="track-meta"><b>${escapeHtml(it.name)}</b><em>${fmtSize(it.size)}</em></span>
     </button>`).join('');
+  const el = document.getElementById('mediaEl');
+  VIDEO_CTL.el = el;
+  VIDEO_CTL.toggle = () => { if (!el) return; if (el.paused) el.play().catch(() => {}); else el.pause(); };
+  VIDEO_CTL.next = (delta) => { if (VIDEO_STATE.items.length) play((VIDEO_STATE.index + delta + VIDEO_STATE.items.length) % VIDEO_STATE.items.length); };
   const play = (i) => {
     const it = items[i];
-    const el = document.getElementById('mediaEl');
     if (!it || !el) return;
     el.src = '/api/fs/raw?path=' + encodeURIComponent(it.path);
+    el.playbackRate = Number((document.getElementById('videoSpeed') || {}).value) || 1;
     el.play().catch(() => {});
     document.getElementById('nowName').textContent = it.name;
     document.getElementById('nowSub').textContent = it.path.replace(/\/[^/]+$/, '');
     $$('.track').forEach(x => x.classList.toggle('sel', Number(x.dataset.i) === i));
     setVideoFullscreen(false);
+    syncVideoState(el, items, i);
   };
-  box.querySelectorAll('.track').forEach(el => el.addEventListener('click', () => play(Number(el.dataset.i))));
+  const onState = () => syncVideoState(el, items, VIDEO_STATE.index);
+  ['play', 'pause', 'timeupdate', 'loadedmetadata', 'ended', 'seeked'].forEach(ev => el.addEventListener(ev, onState));
+  el.addEventListener('ended', () => {
+    if (items.length > 1) play((VIDEO_STATE.index + 1) % items.length);
+    else { VIDEO_STATE.playing = false; updateIsland(); }
+  });
+  box.querySelectorAll('.track').forEach(t => t.addEventListener('click', () => play(Number(t.dataset.i))));
   document.getElementById('videoFsBtn').addEventListener('click', toggleVideoFullscreen);
+  document.getElementById('videoSpeed').addEventListener('change', e => { if (el) el.playbackRate = Number(e.target.value) || 1; toast('播放速度：' + e.target.value + '×'); });
+  document.getElementById('videoPipBtn').addEventListener('click', () => {
+    const stage = document.getElementById('videoStage');
+    setVideoPip(!(stage && stage.classList.contains('pip-mode')));
+  });
+  document.getElementById('videoSubLoad').addEventListener('click', loadVideoSubtitle);
+  document.getElementById('videoSubOff').addEventListener('click', clearVideoSubtitle);
   const initialIdx = initialPath ? items.findIndex(it => it.path === initialPath) : 0;
   play(initialIdx >= 0 ? initialIdx : 0);
 }
@@ -2579,12 +3263,187 @@ async function openMediaPlayer(kind, initialPath = '') {
   }
 }));
 
-/* ---------------- 灵动岛 ---------------- */
+/* ---------------- 灵动岛（v4.43：丝滑变形 · 快捷面板 · 通知 · 统一媒体控制） ---------------- */
+const ISLAND_STATE = {
+  mode: '', title: '', mediaKind: '', playing: false,
+  notice: null, noticeTimer: 0, hubOpen: false, hubTimer: 0,
+  seeking: false, seekPreview: null, popTimer: 0, swapTimer: 0,
+};
+const ISLAND_WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function islandEaseMs() {
+  return (typeof SET_PREFS !== 'undefined' && SET_PREFS.animIsland === false) ? 0 : 480;
+}
+
+function islandHubClockText() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return { time: hh + ':' + mm, date: (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + ISLAND_WEEK[d.getDay()] };
+}
+
+function updateIslandHubInfo() {
+  const timeEl = document.getElementById('islandHubTime');
+  const metaEl = document.getElementById('islandHubMeta');
+  if (!timeEl && !metaEl) return;
+  const c = islandHubClockText();
+  if (timeEl) timeEl.textContent = c.time;
+  if (metaEl) {
+    const battEl = document.getElementById('tbBatt');
+    const batt = battEl && battEl.textContent ? battEl.textContent.trim() : '';
+    const battOk = batt && /\d/.test(batt) && !/^[·.\-\s]+$/.test(batt);
+    metaEl.textContent = c.date + (battOk ? ' · ' + batt : '');
+    metaEl.title = metaEl.textContent;
+  }
+}
+
+function closeIslandHub(silent) {
+  if (!ISLAND_STATE.hubOpen) return;
+  ISLAND_STATE.hubOpen = false;
+  clearTimeout(ISLAND_STATE.hubTimer);
+  ISLAND_STATE.hubTimer = 0;
+  if (!silent) updateIsland();
+}
+
+function scheduleIslandHubClose(ms) {
+  clearTimeout(ISLAND_STATE.hubTimer);
+  if (!ISLAND_STATE.hubOpen) return;
+  ISLAND_STATE.hubTimer = setTimeout(() => {
+    if (ISLAND_STATE.hubOpen && !ISLAND_STATE.seeking) {
+      ISLAND_STATE.hubOpen = false;
+      updateIsland();
+    }
+  }, (typeof ms === 'number' && ms > 0) ? ms : 7000);
+}
+
+function openIslandHub() {
+  ISLAND_STATE.notice = null;
+  clearTimeout(ISLAND_STATE.noticeTimer);
+  ISLAND_STATE.hubOpen = true;
+  updateIslandHubInfo();
+  scheduleIslandHubClose(7000);
+  updateIsland();
+}
+
+function islandToneFor(text) {
+  const t = String(text || '');
+  if (/失败|错误|无法|不能|不可|请先|请填|请输入|请输入|警告|无响应|不支持|离线|未检测|不可用|异常/.test(t)) return 'warn';
+  if (/已|完成|成功|就绪|保存|启动|加入|切换|调整|创建|生成|安装|打开/.test(t)) return 'ok';
+  return 'info';
+}
+
+function islandNotify(msg, opts) {
+  if (IS_EMBED) return;
+  const text = String(msg == null ? '' : msg).trim();
+  if (!text || !document.getElementById('dynamicIsland')) return;
+  const o = opts || {};
+  const tone = o.tone || islandToneFor(text);
+  const title = o.title || (tone === 'warn' ? '请注意' : tone === 'ok' ? '操作完成' : '系统通知');
+  const glyph = tone === 'warn' ? '!' : tone === 'ok' ? '✓' : 'i';
+  ISLAND_STATE.notice = { title, sub: text, tone, glyph };
+  if (ISLAND_STATE.hubOpen) {
+    ISLAND_STATE.hubOpen = false;
+    clearTimeout(ISLAND_STATE.hubTimer);
+  }
+  clearTimeout(ISLAND_STATE.noticeTimer);
+  const ms = (typeof o.duration === 'number' && o.duration > 0) ? o.duration
+    : Math.max(2400, Math.min(4600, 1600 + text.length * 55));
+  ISLAND_STATE.noticeTimer = setTimeout(() => {
+    ISLAND_STATE.notice = null;
+    updateIsland();
+  }, ms);
+  updateIsland();
+}
+
+function dismissIslandNotice() {
+  if (!ISLAND_STATE.notice) return;
+  clearTimeout(ISLAND_STATE.noticeTimer);
+  ISLAND_STATE.noticeTimer = 0;
+  ISLAND_STATE.notice = null;
+  updateIsland();
+}
+
+function islandProgressOf(el) {
+  if (!el || !isFinite(el.duration) || el.duration <= 0) return 0;
+  return Math.max(0, Math.min(1, (Number(el.currentTime) || 0) / el.duration));
+}
+
+function islandVideoInfo(panelOpen, panelTitle) {
+  const v = VIDEO_CTL && VIDEO_CTL.el;
+  if (!panelOpen || panelTitle !== '视频') return null;
+  if (!v || !VIDEO_STATE.current || !document.body.contains(v)) return null;
+  if (document.body.classList.contains('video-fs-active')) return null;
+  return v;
+}
+
+function collectIslandMedia(panelOpen, panelTitle) {
+  const v = islandVideoInfo(panelOpen, panelTitle);
+  if (v) {
+    return {
+      kind: 'video', el: v, name: VIDEO_STATE.current.name || '视频',
+      playing: !v.paused && !v.ended, progress: islandProgressOf(v),
+      index: Number(VIDEO_STATE.index) || 0, total: (VIDEO_STATE.items || []).length,
+    };
+  }
+  const audio = MUSIC.audio;
+  if (MUSIC.current && MUSIC.active && audio) {
+    return {
+      kind: 'music', el: audio, name: MUSIC.current.name || '音乐',
+      playing: !audio.paused && !audio.ended, progress: islandProgressOf(audio),
+      index: MUSIC.index, total: MUSIC.items ? MUSIC.items.length : 0,
+    };
+  }
+  return null;
+}
+
+function updateIslandCopy(titleText, subText, animate) {
+  const title = document.getElementById('islandTitle');
+  const sub = document.getElementById('islandSub');
+  const copy = title && title.parentElement;
+  let changed = false;
+  if (title && title.textContent !== titleText) { title.textContent = titleText; changed = true; }
+  if (sub && sub.textContent !== subText) { sub.textContent = subText; changed = true; }
+  if (animate && changed && copy) {
+    copy.classList.remove('swap-in');
+    void copy.offsetWidth;
+    copy.classList.add('swap-in');
+    clearTimeout(ISLAND_STATE.swapTimer);
+    ISLAND_STATE.swapTimer = setTimeout(() => copy.classList.remove('swap-in'), 340);
+  }
+}
+
 function updateIsland() {
   const el = document.getElementById('dynamicIsland');
   if (IS_EMBED) {
     const a = MUSIC.audio;
     const pEl = document.getElementById('panel');
+    let media = null;
+    if (MUSIC.current) {
+      media = {
+        kind: 'music',
+        name: MUSIC.current.name,
+        path: MUSIC.current.path,
+        playing: !!(a && !a.paused && !a.ended),
+        progress: (a && isFinite(a.duration) && a.duration > 0) ? (a.currentTime / a.duration) : 0,
+        currentTime: (a && isFinite(a.currentTime)) ? a.currentTime : 0,
+        duration: (a && isFinite(a.duration) && a.duration > 0) ? a.duration : 0,
+        index: Number(MUSIC.index) || 0,
+        total: (MUSIC.items || []).length,
+      };
+    } else if (VIDEO_STATE.current) {
+      const v = VIDEO_CTL.el;
+      media = {
+        kind: 'video',
+        name: VIDEO_STATE.current.name,
+        path: VIDEO_STATE.current.path,
+        playing: !!(v && !v.paused && !v.ended),
+        progress: (v && isFinite(v.duration) && v.duration > 0) ? (v.currentTime / v.duration) : 0,
+        currentTime: (v && isFinite(v.currentTime)) ? v.currentTime : 0,
+        duration: (v && isFinite(v.duration) && v.duration > 0) ? v.duration : 0,
+        index: Number(VIDEO_STATE.index) || 0,
+        total: (VIDEO_STATE.items || []).length,
+      };
+    }
     embedPost({
       type: 'embed-state',
       ai: {
@@ -2595,65 +3454,245 @@ function updateIsland() {
         using: !!(aiUsing || aiBusy),
         open: !!(pEl && pEl.classList.contains('open')),
       },
-      music: MUSIC.current ? {
-        name: MUSIC.current.name,
-        path: MUSIC.current.path,
-        playing: !!(a && !a.paused),
-        progress: (a && isFinite(a.duration) && a.duration > 0) ? (a.currentTime / a.duration) : 0,
-      } : null,
+      music: media,
+      video: EMBED_APP === 'video',
       panelOpen: !!(pEl && pEl.classList.contains('open')),
     });
     return;
   }
   if (!el) return;
-  const panelOpen = $('#panel') && $('#panel').classList.contains('open');
-  const audio = MUSIC.audio;
-  const title = document.getElementById('islandTitle');
-  const sub = document.getElementById('islandSub');
+  const panel = document.getElementById('panel');
+  const panelOpen = !!(panel && panel.classList.contains('open'));
+  const panelTitle = ((document.getElementById('panelTitle') || {}).textContent || '').trim();
   const bar = document.getElementById('islandProgress');
-  const aiPanelOpen = panelOpen && ((($('#panelTitle') && $('#panelTitle').textContent) || '').trim() === 'AI 助手');
-  const aiLoading = AI_LOAD.active && !aiModelReady;
-  const aiEyes = !aiLoading && aiModelReady && (aiUsing || aiPanelOpen);
+  const badge = document.getElementById('islandBadge');
+  const aiPanelOpen = panelOpen && panelTitle === 'AI 助手';
+  const aiLoading = !!(AI_LOAD.active && !aiModelReady);
+  const aiEyes = !aiLoading && !!aiModelReady && !!(aiUsing || aiPanelOpen);
+  const media = collectIslandMedia(panelOpen, panelTitle);
+  let mode = 'collapsed';
+  let cls = 'island collapsed';
+  let titleText = 'ploxOS';
+  let subText = '';
+  let mediaKind = '';
+  let playing = false;
+
   if (aiLoading) {
-    el.className = 'island ai expanded loading';
-    if (title) title.textContent = 'AI 助手';
-    if (sub) sub.textContent = AI_LOAD.stage + ' · ' + Math.round(AI_LOAD.progress) + '%';
-    if (bar) bar.style.width = Math.max(2, Math.min(100, AI_LOAD.progress)) + '%';
-  } else if (aiEyes) {
-    el.className = 'island ai expanded using eyes' + (aiUsing ? '' : ' appmode');
-    if (title) title.textContent = 'AI 助手';
-    if (sub) sub.textContent = aiUsing ? '思考中…' : '正在使用';
+    mode = 'ai-loading';
+    cls = 'island ai expanded loading';
+    titleText = 'AI 助手';
+    const pct = Math.max(0, Math.min(100, Number(AI_LOAD.progress) || 0));
+    subText = (AI_LOAD.stage || '加载本地模型') + ' · ' + Math.round(pct) + '%';
+    if (bar) bar.style.width = Math.max(2, pct) + '%';
+  } else if (ISLAND_STATE.notice) {
+    const n = ISLAND_STATE.notice;
+    mode = 'notice';
+    cls = 'island notice expanded tone-' + n.tone;
+    titleText = n.title;
+    subText = n.sub;
+    if (badge) badge.textContent = n.glyph;
     if (bar) bar.style.width = '0%';
-  } else if (MUSIC.current && MUSIC.active) {
-    el.className = 'island music expanded';
-    if (title) title.textContent = MUSIC.current.name;
-    if (sub) sub.textContent = audio && !audio.paused ? '正在后台播放' : '已暂停';
-    const play = document.getElementById('islandPlay');
-    if (play) play.textContent = audio && !audio.paused ? '❚❚' : '▶';
-    if (bar && audio && isFinite(audio.duration) && audio.duration > 0) {
-      bar.style.width = Math.min(100, (audio.currentTime / audio.duration) * 100) + '%';
+  } else if (aiEyes && aiUsing) {
+    mode = 'ai-thinking';
+    cls = 'island ai expanded using eyes thinking';
+    titleText = 'AI 助手';
+    subText = '思考中…';
+    if (bar) bar.style.width = '0%';
+  } else if (aiEyes) {
+    mode = 'ai';
+    cls = 'island ai expanded using eyes' + (aiPanelOpen ? ' appmode' : '');
+    titleText = 'AI 助手';
+    subText = aiPanelOpen ? '本地模型已就绪 · 点击收起' : '本地模型已就绪 · 点击打开';
+    if (bar) bar.style.width = '0%';
+  } else if (media) {
+    mode = 'media';
+    mediaKind = media.kind;
+    playing = media.playing;
+    cls = 'island media expanded ' + media.kind + (playing ? ' playing' : ' paused');
+    titleText = media.name;
+    if (media.kind === 'video') {
+      subText = playing ? '视频播放中 · 拖动进度可跳转' : '视频已暂停 · 点击打开';
+    } else {
+      subText = playing
+        ? ('正在播放' + (media.total > 1 ? ' · ' + (Math.max(0, Number(media.index) || 0) + 1) + '/' + media.total : ''))
+        : '已暂停 · 点击恢复播放';
     }
+    const play = document.getElementById('islandPlay');
+    if (play) play.textContent = playing ? '❚❚' : '▶';
+    if (bar && !ISLAND_STATE.seeking) bar.style.width = (media.progress * 100) + '%';
+  } else if (ISLAND_STATE.hubOpen) {
+    mode = 'hub';
+    cls = 'island hub expanded';
+    titleText = 'ploxOS';
+    subText = '快捷控制 · 点击收起';
+    updateIslandHubInfo();
+    if (bar) bar.style.width = '0%';
   } else if (panelOpen) {
-    el.className = 'island appmode expanded';
-    if (title) title.textContent = $('#panelTitle').textContent || 'ploxOS';
-    if (sub) sub.textContent = '正在使用';
-  } else {
-    el.className = 'island collapsed';
+    mode = 'app';
+    cls = 'island appmode expanded';
+    titleText = panelTitle || 'ploxOS';
+    subText = '正在使用 · 点击收起';
+    if (bar) bar.style.width = '0%';
   }
+
+  const changed = (mode !== ISLAND_STATE.mode) || (titleText !== ISLAND_STATE.title);
+  if (el.className !== cls) el.className = cls;
+  const hub = document.getElementById('islandHub');
+  if (hub) hub.setAttribute('aria-hidden', ISLAND_STATE.hubOpen ? 'false' : 'true');
+  updateIslandCopy(titleText, subText, changed);
+  if (changed) {
+    const popMs = islandEaseMs();
+    if (popMs > 0) {
+      el.classList.remove('island-pop');
+      void el.offsetWidth;
+      el.classList.add('island-pop');
+      clearTimeout(ISLAND_STATE.popTimer);
+      ISLAND_STATE.popTimer = setTimeout(() => el.classList.remove('island-pop'), popMs + 20);
+    }
+  }
+  ISLAND_STATE.mode = mode;
+  ISLAND_STATE.title = titleText;
+  ISLAND_STATE.mediaKind = mediaKind;
+  ISLAND_STATE.playing = playing;
+}
+
+function islandMediaTarget() {
+  if (ISLAND_STATE.mediaKind === 'video') {
+    return (VIDEO_CTL && VIDEO_CTL.el && document.body.contains(VIDEO_CTL.el)) ? VIDEO_CTL.el : null;
+  }
+  if (ISLAND_STATE.mediaKind === 'music') return MUSIC.audio || musicAudio();
+  return null;
+}
+
+function islandMediaControl(kind) {
+  const isVideo = ISLAND_STATE.mediaKind === 'video';
+  if (kind === 'toggle') {
+    if (isVideo) {
+      if (VIDEO_CTL && typeof VIDEO_CTL.toggle === 'function') VIDEO_CTL.toggle();
+      else islandMediaTarget() && (islandMediaTarget().paused ? islandMediaTarget().play() : islandMediaTarget().pause());
+    } else {
+      toggleMusic();
+    }
+  } else if (kind === 'prev' || kind === 'next') {
+    const delta = kind === 'prev' ? -1 : 1;
+    if (isVideo) {
+      if (VIDEO_CTL && typeof VIDEO_CTL.next === 'function') VIDEO_CTL.next(delta);
+    } else {
+      musicNext(delta);
+    }
+  }
+  setTimeout(updateIsland, 60);
+}
+
+function onIslandMainClick() {
+  const mode = ISLAND_STATE.mode;
+  const panelOpen = !!(document.getElementById('panel') && document.getElementById('panel').classList.contains('open'));
+  const panelTitle = ((document.getElementById('panelTitle') || {}).textContent || '').trim();
+  if (mode === 'notice') { dismissIslandNotice(); return; }
+  if (mode === 'hub') { closeIslandHub(); return; }
+  if (mode === 'ai-loading' || mode === 'ai-thinking' || mode === 'ai') {
+    if (panelOpen && panelTitle === 'AI 助手') closePanel();
+    else openApp('assistant');
+    return;
+  }
+  if (mode === 'media') {
+    if (ISLAND_STATE.mediaKind === 'video') {
+      if (panelOpen && panelTitle === '视频') toggleVideoFullscreen();
+      else openVideoPlayer(VIDEO_STATE.current ? VIDEO_STATE.current.path : '');
+    } else {
+      if (panelOpen && panelTitle === '音乐') closePanel();
+      else openMusicPlayer(MUSIC.current ? MUSIC.current.path : '');
+    }
+    return;
+  }
+  if (mode === 'app' && panelOpen) { closePanel(); return; }
+  openIslandHub();
 }
 
 (function initIsland() {
+  const el = document.getElementById('dynamicIsland');
+  const hub = document.getElementById('islandHub');
+  if (hub) hydrate(hub);
   const main = document.getElementById('islandMain');
-  if (main) main.addEventListener('click', () => {
-    if (MUSIC.current) openMusicPlayer(MUSIC.current.path);
-    else if ($('#panel').classList.contains('open')) closePanel();
-  });
+  if (main) main.addEventListener('click', e => { e.stopPropagation(); onIslandMainClick(); });
   const play = document.getElementById('islandPlay');
-  if (play) play.addEventListener('click', e => { e.stopPropagation(); toggleMusic(); });
+  if (play) play.addEventListener('click', e => { e.stopPropagation(); islandMediaControl('toggle'); });
   const prev = document.getElementById('islandPrev');
-  if (prev) prev.addEventListener('click', e => { e.stopPropagation(); musicNext(-1); });
+  if (prev) prev.addEventListener('click', e => { e.stopPropagation(); islandMediaControl('prev'); });
   const next = document.getElementById('islandNext');
-  if (next) next.addEventListener('click', e => { e.stopPropagation(); musicNext(1); });
+  if (next) next.addEventListener('click', e => { e.stopPropagation(); islandMediaControl('next'); });
+  if (hub) $$('.island-hub-act', hub).forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const act = btn.dataset.islandAct || '';
+    closeIslandHub(true);
+    if (act === 'ai') openApp('assistant');
+    else if (act === 'music') openMusicPlayer(MUSIC.current ? MUSIC.current.path : '');
+    else if (act === 'ctl') openControl(8000);
+    else if (act === 'lock') lockScreen();
+  }));
+  const track = document.getElementById('islandProgressTrack');
+  if (track) {
+    let activePointer = null;
+    const applySeek = clientX => {
+      const a = islandMediaTarget();
+      if (!a || !isFinite(a.duration) || a.duration <= 0 || ISLAND_STATE.mediaKind === 'video' && !document.body.contains(a)) return;
+      const r = track.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+      ISLAND_STATE.seekPreview = p;
+      const bar = document.getElementById('islandProgress');
+      if (bar) bar.style.width = (p * 100) + '%';
+    };
+    track.addEventListener('pointerdown', e => {
+      if (ISLAND_STATE.mode !== 'media') return;
+      const a = islandMediaTarget();
+      if (!a || !isFinite(a.duration) || a.duration <= 0) return;
+      activePointer = e.pointerId;
+      ISLAND_STATE.seeking = true;
+      try { track.setPointerCapture(e.pointerId); } catch (err) {}
+      applySeek(e.clientX);
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    track.addEventListener('pointermove', e => {
+      if (ISLAND_STATE.seeking && (activePointer == null || e.pointerId === activePointer)) applySeek(e.clientX);
+    });
+    const endSeek = e => {
+      if (!ISLAND_STATE.seeking) return;
+      if (activePointer != null && e && e.pointerId != null && e.pointerId !== activePointer) return;
+      ISLAND_STATE.seeking = false;
+      activePointer = null;
+      const a = islandMediaTarget();
+      const p = ISLAND_STATE.seekPreview;
+      if (a && p != null && isFinite(a.duration) && a.duration > 0) {
+        try { a.currentTime = p * a.duration; } catch (err) {}
+      }
+      ISLAND_STATE.seekPreview = null;
+      updateIsland();
+    };
+    track.addEventListener('pointerup', endSeek);
+    track.addEventListener('pointercancel', endSeek);
+    track.addEventListener('click', e => e.stopPropagation());
+  }
+  if (el) {
+    el.addEventListener('pointerenter', () => {
+      if (ISLAND_STATE.hubOpen) scheduleIslandHubClose(7000);
+    });
+    el.addEventListener('pointermove', () => {
+      if (ISLAND_STATE.hubOpen) scheduleIslandHubClose(7000);
+    });
+    el.addEventListener('pointerleave', () => {
+      if (ISLAND_STATE.hubOpen) scheduleIslandHubClose(1000);
+    });
+    el.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+  }
+  document.addEventListener('pointerdown', e => {
+    if (!ISLAND_STATE.hubOpen) return;
+    if (e.target && e.target.closest && e.target.closest('#dynamicIsland')) return;
+    closeIslandHub();
+  }, true);
+  setInterval(() => {
+    if (ISLAND_STATE.hubOpen && !document.hidden) updateIslandHubInfo();
+  }, 1000);
   updateIsland();
 })();
 
@@ -2853,7 +3892,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.26 · Aurora</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.43 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -2892,8 +3931,41 @@ function toggleTheme() {
 }
 
 async function power(action) {
-  const label = action === 'reboot' ? '重启' : '关机';
-  if (!confirm(`确认${label}？`)) return;
+  const labels = { reboot: '重启', poweroff: '关机', hibernate: '休眠', suspend: '睡眠', hotstart: '热启动' };
+  const label = labels[action] || action;
+  if (action === 'reboot' || action === 'poweroff') {
+    if (!confirm(`确认${label}？`)) return;
+  }
+  if (action === 'hibernate' || action === 'suspend') {
+    closeControl();
+    if (typeof lockScreen === 'function' && !AUTH.locked) {
+      try { await lockScreen(false); } catch (e) {}
+    }
+    toast(`正在准备${label}…`);
+    // 给锁屏界面一点时间完成绘制
+    await new Promise(r => setTimeout(r, 420));
+    const r = await api('/api/power', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action }) }).catch(() => null);
+    if (r && r.ok) {
+      toast(r.message || `已发送${label}命令（${r.via || 'systemd'}）`);
+      const delay = r.mode === 'soft' ? 320 : 1500;
+      setTimeout(() => { try { authScreenOff(true); } catch (e) {} }, delay);
+    } else {
+      const err = (r && r.error) || '命令未执行，请稍后重试';
+      toast(`${label}失败：${err}`);
+      console.warn('power failed', r);
+    }
+    return;
+  }
+  if (action === 'hotstart') {
+    closeControl();
+    toast('正在热启动桌面，已打开窗口会保留…');
+    const r = await api('/api/power', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action }) }).catch(() => null);
+    if (r && r.ok) toast('热启动已开始，桌面稍后自动恢复…');
+    else toast(`热启动失败：${(r && r.error) || '请稍后重试'}`);
+    return;
+  }
   toast(`正在${label}，请稍候…`);
   const r = await api('/api/power', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ action }) }).catch(() => null);
@@ -2925,6 +3997,7 @@ function toast(msg) {
   if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800);
+  try { islandNotify(msg); } catch (e) {}
 }
 
 /* ---------------- events ---------------- */
@@ -3007,36 +4080,228 @@ async function refreshUsbBadge() {
 /* ---- 浮层自动收回：控制中心、右键菜单、悬浮恢复键 ---- */
 const _ctl = document.getElementById('control');
 let _ctlTimer = null;
-function closeControl() {
-  if (_ctl) _ctl.classList.remove('open');
-  clearTimeout(_ctlTimer); _ctlTimer = null;
+let _ctlMediaTimer = null;
+function updateControlMedia() {
+  const el = document.getElementById('ctlMedia');
+  if (!el) return;
+  const m = typeof window.ploxMedia === 'function' ? window.ploxMedia() : null;
+  const name = document.getElementById('ctlMediaName');
+  const state = document.getElementById('ctlMediaState');
+  const bar = document.getElementById('ctlMediaBar');
+  const btn = document.getElementById('ctlToggle');
+  const ico = el.querySelector('.ctl-media-ico');
+  if (!m || !m.current) {
+    el.classList.add('off');
+    if (name) name.textContent = '暂无媒体播放';
+    if (state) state.textContent = '后台播放的音乐或视频会显示在这里';
+    if (bar) bar.style.width = '0%';
+    if (btn) btn.textContent = '▶';
+    if (ico) ico.textContent = '♪';
+    return;
+  }
+  el.classList.remove('off');
+  if (name) name.textContent = m.name || (m.kind === 'video' ? '视频播放' : '音乐播放');
+  if (state) state.textContent = (m.kind === 'video' ? '视频 · ' : '音乐 · ') + (m.playing ? '正在播放' : '已暂停');
+  if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, Number(m.progress) || 0)) * 100) + '%';
+  if (btn) btn.textContent = m.playing ? '❚❚' : '▶';
+  if (ico) ico.textContent = m.kind === 'video' ? '▶' : '♪';
 }
-function openControl(autoHide = 15000) {
-  if (!_ctl) return;
-  _ctl.classList.add('open');
-  loadAudio(false);
-  refreshUsbBadge();
+const _ctlBtn = document.getElementById('btnControl');
+let _ctlCloseTimer = null, _ctlOpenTimer = null, _ctlInteracting = false, _ctlPinned = false, _ctlLastMove = 0, _ctlSuppressUntil = 0, _ctlHoverBlocked = false, _ctlHoverForce = false, _ctlLastExternalHover = -1e9;
+let CTL_BT = { available: false, powered: false };
+const CTL_TTL = 10000;
+
+function _ctlIsOpen() { return !!(_ctl && _ctl.classList.contains('open')); }
+function _ctlArm(ms = CTL_TTL) {
   clearTimeout(_ctlTimer);
-  if (autoHide) _ctlTimer = setTimeout(closeControl, autoHide);
+  _ctlTimer = setTimeout(() => {
+    if (_ctlIsOpen() && !_ctlInteracting) { _ctlHoverBlocked = true; closeControl(); }
+  }, ms);
 }
-$('#btnControl').addEventListener('click', () => {
-  if (_ctl && _ctl.classList.contains('open')) closeControl();
-  else openControl();
-});
+function _ctlScheduleClose(ms = 520) {
+  clearTimeout(_ctlCloseTimer);
+  _ctlCloseTimer = setTimeout(() => {
+    if (_ctlIsOpen() && !_ctlPinned && !_ctlInteracting) closeControl();
+  }, ms);
+}
+async function refreshBtTile() {
+  const tile = document.getElementById('tileBt');
+  const st = document.getElementById('btState');
+  if (!tile || !st) return;
+  const d = await api('/api/extras/bluetooth').catch(() => null);
+  if (!d || !d.ok) { st.textContent = '不可用'; return; }
+  CTL_BT = { available: !!d.available, powered: !!d.powered };
+  tile.classList.toggle('on', !!d.powered);
+  st.textContent = d.available ? (d.powered ? '已开启' : '已关闭') : '未检测到适配器';
+}
+function closeControl() {
+  if (_ctl) { _ctl.classList.remove('open'); _ctl.setAttribute('aria-hidden', 'true'); _ctl.style.cssText = ''; }
+  if (_ctlBtn) { _ctlBtn.classList.remove('open'); _ctlBtn.setAttribute('aria-expanded', 'false'); }
+  clearTimeout(_ctlTimer); _ctlTimer = null;
+  clearTimeout(_ctlCloseTimer); _ctlCloseTimer = null;
+  clearTimeout(_ctlOpenTimer); _ctlOpenTimer = null;
+  if (_ctlMediaTimer) { clearInterval(_ctlMediaTimer); _ctlMediaTimer = null; }
+  _ctlPinned = false; _ctlInteracting = false;
+}
+function openControl(autoHide = CTL_TTL, opts = {}) {
+  if (!_ctl) return;
+  const wasOpen = _ctlIsOpen();
+  if (opts.pinned) _ctlPinned = true;
+  if (!wasOpen) {
+    // 显式按视口定位：规避 WebKitGTK 下 fixed+right 在 #stage 内定位偏移/出屏的问题
+    const vw = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 1920);
+    const cw = Math.min(396, Math.max(280, vw - 28));
+    const ctlTop = vw <= 0 ? 46 : 46;
+    _ctl.style.cssText = 'position:fixed;right:auto;left:' + Math.round(vw - cw - 16) + 'px;top:' + ctlTop +
+      'px;bottom:auto;width:' + Math.round(cw) + 'px;max-width:calc(100vw - 28px);max-height:calc(100vh - 62px);' +
+      'z-index:9999;display:flex;flex-direction:column;visibility:visible;opacity:1;transform:none;pointer-events:auto;';
+    _ctl.classList.add('open');
+    _ctl.setAttribute('aria-hidden', 'false');
+    if (_ctlBtn) { _ctlBtn.classList.add('open'); _ctlBtn.setAttribute('aria-expanded', 'true'); }
+    loadAudio(false);
+    refreshUsbBadge();
+    refreshBtTile();
+    updateControlMedia();
+    if (_ctlMediaTimer) clearInterval(_ctlMediaTimer);
+    _ctlMediaTimer = setInterval(updateControlMedia, 800);
+  }
+  _ctlArm((typeof autoHide === 'number' && autoHide > 0) ? autoHide : CTL_TTL);
+}
+if (_ctl) {
+  _ctl.addEventListener('pointerenter', () => {
+    clearTimeout(_ctlCloseTimer); _ctlCloseTimer = null;
+    if (_ctlIsOpen()) _ctlArm(CTL_TTL);
+  });
+  _ctl.addEventListener('pointerleave', () => {
+    if (!_ctlIsOpen()) return;
+    if (!_ctlPinned) _ctlScheduleClose(520);
+  });
+  _ctl.addEventListener('pointermove', () => {
+    if (!_ctlIsOpen() || _ctlInteracting) return;
+    const now = Date.now();
+    if (now - _ctlLastMove > 700) { _ctlLastMove = now; _ctlArm(CTL_TTL); }
+  });
+  _ctl.addEventListener('pointerdown', () => {
+    if (_ctlIsOpen()) { _ctlInteracting = true; clearTimeout(_ctlTimer); _ctlTimer = null; }
+  });
+}
+window.addEventListener('pointerup', () => {
+  if (_ctlInteracting) {
+    _ctlInteracting = false;
+    if (_ctlIsOpen()) _ctlArm(CTL_TTL);
+  }
+}, true);
+if (_ctlBtn) {
+  _ctlBtn.setAttribute('title', '控制中心（鼠标悬停展开）');
+  _ctlBtn.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    clearTimeout(_ctlOpenTimer); _ctlOpenTimer = null;
+    if (_ctlIsOpen() && _ctlPinned) { _ctlSuppressUntil = Date.now() + 800; closeControl(); return; }
+    openControl(12000, { pinned: true });
+  });
+}
+/* 悬停展开：WebKitGTK 下 mousemove 事件在 VNC/无焦点时不一定派发，
+   改为每 120ms 轮询原生 :hover 命中状态，稳定可靠，同时不依赖 pointerenter/leave */
+function _ctlHoverUpdate(overBtn, overCtl) {
+  if (overBtn || overCtl) {
+    if (overBtn && Date.now() < _ctlSuppressUntil) return;
+    if (overBtn && _ctlHoverBlocked) return;
+    clearTimeout(_ctlCloseTimer); _ctlCloseTimer = null;
+    if (!_ctlIsOpen()) {
+      if (!_ctlOpenTimer) {
+        _ctlOpenTimer = setTimeout(() => {
+          _ctlOpenTimer = null;
+          if (_ctlIsOpen() || _ctlHoverBlocked || Date.now() < _ctlSuppressUntil) return;
+          if (_ctlHoverForce || (function(){ try { return _ctlBtn.matches(':hover'); } catch (e) { return false; } })()) {
+            openControl(CTL_TTL, { pinned: false });
+          }
+        }, 150);
+      }
+    } else if (!overCtl && !_ctlInteracting) {
+      clearTimeout(_ctlCloseTimer); _ctlCloseTimer = null;
+    }
+  } else {
+    _ctlHoverBlocked = false;
+    _ctlHoverForce = false;
+    if (_ctlOpenTimer) { clearTimeout(_ctlOpenTimer); _ctlOpenTimer = null; }
+    if (_ctlIsOpen() && !_ctlPinned && !_ctlInteracting && !_ctlCloseTimer) _ctlScheduleClose(520);
+  }
+}
+function _ctlHoverPoll() {
+  if (!_ctlBtn || !_ctl || Date.now() - _ctlLastExternalHover < 500) return;
+  let overBtn = false, overCtl = false;
+  try { overBtn = _ctlBtn.matches(':hover'); } catch (e) {}
+  try { overCtl = _ctlIsOpen() && _ctl.matches(':hover'); } catch (e) {}
+  _ctlHoverUpdate(overBtn, overCtl);
+}
+setInterval(_ctlHoverPoll, 120);
+/* 由 nova-shell.py 用 X11 全局指针坐标每 150ms 调用：不依赖 WebKit 的鼠标移动事件 */
+function _ctlHit(el, x, y) {
+  if (!el) return false;
+  try {
+    const r = el.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) return false;
+    return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
+  } catch (e) { return false; }
+}
+window.ploxHoverAt = function(x, y) {
+  if (!_ctlBtn || !_ctl) return;
+  _ctlLastExternalHover = Date.now();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1920;
+  const overBtn = _ctlHit(_ctlBtn, x, y) || (x >= vw - 72 && x <= vw && y >= 0 && y <= 48);
+  const overCtl = _ctlIsOpen() && _ctlHit(_ctl, x, y);
+  _ctlHoverForce = overBtn || overCtl;
+  _ctlHoverUpdate(overBtn, overCtl);
+};
+if (_ctl) {
+  _ctl.addEventListener('pointerenter', () => { clearTimeout(_ctlCloseTimer); _ctlCloseTimer = null; });
+  _ctl.addEventListener('pointermove', () => {
+    if (!_ctlIsOpen() || _ctlInteracting) return;
+    const now = Date.now();
+    if (now - _ctlLastMove > 700) { _ctlLastMove = now; _ctlArm(CTL_TTL); }
+  });
+}
+const _ctlPrev = document.getElementById('ctlPrev');
+const _ctlToggle = document.getElementById('ctlToggle');
+const _ctlNext = document.getElementById('ctlNext');
+if (_ctlPrev) _ctlPrev.addEventListener('click', () => { if (window.ploxMediaCmd) window.ploxMediaCmd('prev'); else if (typeof musicNext === 'function') musicNext(-1); });
+if (_ctlToggle) _ctlToggle.addEventListener('click', () => { if (window.ploxMediaCmd) window.ploxMediaCmd('toggle'); else if (typeof toggleMusic === 'function') toggleMusic(); setTimeout(updateControlMedia, 160); });
+if (_ctlNext) _ctlNext.addEventListener('click', () => { if (window.ploxMediaCmd) window.ploxMediaCmd('next'); else if (typeof musicNext === 'function') musicNext(1); });
 $('#btnCloseCtl').addEventListener('click', closeControl);
 /* 点空白处 / 点桌面 / 切窗口都收回控制中心 */
 document.addEventListener('pointerdown', e => {
-  if (!_ctl || !_ctl.classList.contains('open')) return;
-  if (_ctl.contains(e.target) || e.target.closest('#btnControl') || e.target.closest('#tbNet')) return;
-  closeControl();
+  if (_ctlIsOpen()) {
+    if (_ctl.contains(e.target) || e.target.closest('#btnControl') || e.target.closest('#tbNet')) return;
+    closeControl();
+  }
 }, true);
 window.addEventListener('blur', closeControl);
 document.addEventListener('visibilitychange', () => { if (document.hidden) closeControl(); });
+$('#control').querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', () => setTimeout(closeControl, 0)));
 $('#tileTheme').addEventListener('click', toggleTheme);
+$('#tileLock')?.addEventListener('click', () => { closeControl(); lockScreen(false); });
+$('#tileBt')?.addEventListener('click', async () => {
+  const tile = document.getElementById('tileBt');
+  const st = document.getElementById('btState');
+  if (!CTL_BT.available) { toast('未检测到蓝牙适配器'); return; }
+  const r = await api('/api/bluetooth/power', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ on: !CTL_BT.powered }) }).catch(() => null);
+  if (r && r.ok) {
+    await refreshBtTile();
+    toast(CTL_BT.powered ? '蓝牙已开启' : '蓝牙已关闭');
+  } else {
+    toast('蓝牙切换失败：' + ((r && r.error) || '请检查适配器'));
+  }
+  if (st && !CTL_BT.available) st.textContent = '未检测到适配器';
+});
 $('#btnReboot').addEventListener('click', () => power('reboot'));
+$('#btnHibernate')?.addEventListener('click', () => power('hibernate'));
+$('#btnHotstart')?.addEventListener('click', () => power('hotstart'));
 $('#btnPower').addEventListener('click', () => power('poweroff'));
 $('#brightness').addEventListener('input', e => {
   const v = e.target.value;
+  const pct = document.getElementById('brightPct');
+  if (pct) pct.textContent = v + '%';
   document.documentElement.style.filter = v >= 90 ? 'none' : `brightness(${0.55 + v / 200})`;
 });
 const _vol = document.getElementById('volume');
@@ -3085,7 +4350,10 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-exec]');
-  if (el && !el.dataset.open) { e.preventDefault(); launchExternal(decodeURIComponent(el.dataset.exec || '')); }
+  if (el && !el.dataset.open) {
+    e.preventDefault();
+    launchExternal(decodeURIComponent(el.dataset.exec || ''), el.dataset.extid || '');
+  }
 });
 
 /* ---------------- boot (v4.24 首帧优先 + 分帧启动) ---------------- */
@@ -3096,6 +4364,7 @@ const _bootIdle = (fn, delay = 0) => setTimeout(() => {
   else fn();
 }, delay);
 if (!IS_EMBED) {
+applyUiPrefs();
 renderHome();
 tickClock();
 /* 深链：?app=files 直接打开应用（便于自动化测试与从浏览器书签启动） */
@@ -3115,6 +4384,7 @@ setInterval(tickClock, 1000);
 _bootIdle(() => loadExternal().then(() => { if (EXTERNAL.length) { renderHome(); hydrate(); } }), 1600);
 _bootIdle(() => refreshStats(true), 1700);
 setInterval(() => refreshStats(false), 15000);
+_bootIdle(() => { try { initGlobalExtras(); } catch (e) {} }, 900);
 // 首帧真正交给屏幕后通知原生任务栏按顺序滑入（顺序：桌面 → 灵动岛/顶栏 → 任务栏）
 (function signalFirstPaint() {
   const done = () => {
@@ -3156,28 +4426,121 @@ const CARDS = [
   { id: 'calendar', name: '日历',     hint: '当月月历，高亮今天' },
   { id: 'note',     name: '便签',     hint: '随手记录，自动保存在本机' },
 ];
-const CARD_KEY = 'nova.widgets';
+const CARD_KEY = 'nova.widgets.v2';
+const CARD_DEFAULT_W = { clock: 2 };
 
 function cardLayout() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(CARD_KEY) || 'null'); } catch (e) { saved = null; }
-  const on = new Map((saved || []).map(x => [x.id, x.on]));
+  const meta = new Map((saved || []).map(x => [x.id, x]));
   const order = (saved || []).map(x => x.id).filter(id => CARDS.some(c => c.id === id));
   CARDS.forEach(c => { if (!order.includes(c.id)) order.push(c.id); });
-  return order.map(id => ({ id, on: on.has(id) ? !!on.get(id) : true }));
+  return order.map(id => {
+    const m = meta.get(id) || {};
+    return { id, on: m.on !== undefined ? !!m.on : true, w: Math.max(1, Math.min(4, Number(m.w) || CARD_DEFAULT_W[id] || 1)) };
+  });
 }
 
 function saveCardLayout(layout) {
   try { localStorage.setItem(CARD_KEY, JSON.stringify(layout)); } catch (e) {}
 }
 
+let CARD_DRAG_ARMED = null;
+function bindCardHandles(box) {
+  if (box.dataset.cardBound) return;
+  box.dataset.cardBound = '1';
+  // 自由拖拽摆放（通过右上角手柄）
+  box.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.card-drag'); if (!h) return;
+    e.preventDefault();
+    CARD_DRAG_ARMED = h.closest('.card').dataset.card;
+    h.closest('.card').setAttribute('draggable', 'true');
+  });
+  box.addEventListener('dragstart', e => {
+    const card = e.target.closest('.card');
+    if (!card || !CARD_DRAG_ARMED || card.dataset.card !== CARD_DRAG_ARMED) { e.preventDefault(); return; }
+    card.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.dataset.card); } catch (err) {}
+  });
+  box.addEventListener('dragover', e => {
+    if (!CARD_DRAG_ARMED) return;
+    e.preventDefault();
+    const over = e.target.closest('.card:not(.hidden)');
+    if (!over || over.dataset.card === CARD_DRAG_ARMED) return;
+    const r = over.getBoundingClientRect();
+    const after = (e.clientX - r.left) > r.width / 2;
+    const rect = over.getBoundingClientRect();
+    box.querySelectorAll('.card').forEach(c => c.classList.remove('drop-before', 'drop-after'));
+    over.classList.add(after ? 'drop-after' : 'drop-before');
+  });
+  box.addEventListener('drop', e => {
+    e.preventDefault();
+    const target = e.target.closest('.card:not(.hidden)');
+    if (!target || !CARD_DRAG_ARMED || target.dataset.card === CARD_DRAG_ARMED) return;
+    const layout = cardLayout();
+    const from = layout.findIndex(x => x.id === CARD_DRAG_ARMED);
+    const toEl = layout.findIndex(x => x.id === target.dataset.card);
+    if (from < 0 || toEl < 0) return;
+    const r = target.getBoundingClientRect();
+    const after = (e.clientX - r.left) > r.width / 2;
+    const item = layout.splice(from, 1)[0];
+    let to = layout.findIndex(x => x.id === target.dataset.card);
+    if (after) to++;
+    layout.splice(to, 0, item);
+    saveCardLayout(layout);
+    applyCardLayout();
+  });
+  box.addEventListener('dragend', () => {
+    box.querySelectorAll('.card').forEach(c => { c.classList.remove('dragging', 'drop-before', 'drop-after'); c.removeAttribute('draggable'); });
+    CARD_DRAG_ARMED = null;
+  });
+  // 右下角拖动调整大小（1–4 列）
+  box.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.card-resize'); if (!h) return;
+    e.preventDefault(); e.stopPropagation();
+    const card = h.closest('.card');
+    const layout = cardLayout();
+    const item = layout.find(x => x.id === card.dataset.card);
+    if (!item) return;
+    const boxW = box.clientWidth || 1;
+    const colW = (boxW - 12 * 3) / 4;
+    const startX = e.clientX, startW = item.w;
+    try { h.setPointerCapture(e.pointerId); } catch (err) {}
+    const move = ev => {
+      const delta = Math.round((ev.clientX - startX) / colW);
+      item.w = Math.max(1, Math.min(4, startW + delta));
+      card.style.gridColumn = 'span ' + item.w;
+    };
+    const up = () => {
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+      h.removeEventListener('pointercancel', up);
+      saveCardLayout(cardLayout().map(x => x.id === item.id ? Object.assign({}, x, { w: item.w }) : x));
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
+    h.addEventListener('pointercancel', up);
+  });
+}
+
 function applyCardLayout() {
   const box = $('#widgets');
   if (!box) return;
+  bindCardHandles(box);
   cardLayout().forEach(item => {
     const el = box.querySelector(`[data-card="${item.id}"]`);
     if (!el) return;
     el.classList.toggle('hidden', !item.on);
+    el.style.gridColumn = 'span ' + (item.w || 1);
+    if (!el.querySelector('.card-drag')) {
+      const d = document.createElement('span');
+      d.className = 'card-drag'; d.title = '拖动摆放小组件';
+      d.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i>';
+      el.appendChild(d);
+      const rz = document.createElement('span');
+      rz.className = 'card-resize'; rz.title = '拖动调整宽度（1–4 列）';
+      el.appendChild(rz);
+    }
     box.appendChild(el);
   });
 }
@@ -3187,11 +4550,14 @@ function openCardManager() {
   const draw = () => {
     openPanel('卡片管理', `<button class="pbtn" id="cmReset" title="恢复默认">${icon('restart')}</button>`);
     $('#panelBody').innerHTML = `
-      <div class="store-note" style="margin-bottom:14px">勾选要显示的卡片，用 ↑ ↓ 调整顺序，改动立即生效并保存在本机。</div>
+      <div class="store-note" style="margin-bottom:14px">勾选要显示的卡片；在桌面可直接拖动卡片右上角手柄自由摆放，拖动右下角调整宽度（1–4 列）。这里也可用 ↑ ↓ 和 − + 调整。</div>
       ${layout.map((it, i) => {
         const meta = CARDS.find(c => c.id === it.id);
         return `<div class="cm-row" data-id="${it.id}">
           <div style="flex:1"><div class="cm-name">${meta.name}</div><div class="cm-hint">${meta.hint}</div></div>
+          <button class="cm-btn" data-resize="-1" ${(it.w || 1) <= 1 ? 'disabled' : ''}>−</button>
+          <span class="cm-w">${it.w || 1}列</span>
+          <button class="cm-btn" data-resize="1" ${(it.w || 1) >= 4 ? 'disabled' : ''}>+</button>
           <button class="cm-btn" data-move="up" ${i === 0 ? 'disabled' : ''}>↑</button>
           <button class="cm-btn" data-move="down" ${i === layout.length - 1 ? 'disabled' : ''}>↓</button>
           <button class="cm-switch ${it.on ? 'on' : ''}" data-toggle aria-label="显示"></button>
@@ -3212,6 +4578,9 @@ function openCardManager() {
     const idx = layout.findIndex(x => x.id === row.dataset.id);
     if (e.target.closest('[data-toggle]')) {
       layout[idx].on = !layout[idx].on;
+    } else if (e.target.closest('[data-resize]')) {
+      const d = Number(e.target.closest('[data-resize]').dataset.resize);
+      layout[idx].w = Math.max(1, Math.min(4, (layout[idx].w || 1) + d));
     } else if (e.target.closest('[data-move="up"]') && idx > 0) {
       [layout[idx - 1], layout[idx]] = [layout[idx], layout[idx - 1]];
     } else if (e.target.closest('[data-move="down"]') && idx < layout.length - 1) {
@@ -3232,14 +4601,10 @@ async function loadWeather() {
     if (!d || !d.ok) throw new Error('bad');
     t.textContent = Math.round(d.temp) + '°';
     $('#wCond').textContent = d.cond;
-    $('#wCity').textContent = d.city + ' · ' + d.updated;
-    $('#wWind').textContent = '风 ' + d.wind + ' km/h';
-    $('#wHum').textContent = '湿度 ' + d.hum + '%';
-    $('#wSrc').textContent = d.source === 'live' ? 'Open-Meteo 实时数据' : '离线示例（无网络时）';
+    $('#wCity').textContent = d.city;
   } catch (e) {
     t.textContent = '--°';
     $('#wCond').textContent = '暂时取不到';
-    $('#wSrc').textContent = '联网后自动刷新';
   }
 }
 
@@ -3296,6 +4661,7 @@ const deskState = {
 function deskKind(name) {
   const n = (name || '').toLowerCase();
   if (n.endsWith('.csv') || n.endsWith('.xlsx') || n.endsWith('.xls') || n.endsWith('.gnumeric')) return ['sheet', 't-sheet', 'S'];
+  if (n.endsWith('.pptx') || n.endsWith('.ppsx') || n.endsWith('.potx') || n.endsWith('.ppt')) return ['doc', 't-doc', 'PPT'];
   if (n.endsWith('.pdf')) return ['pdf', 't-pdf', 'PDF'];
   if (n.endsWith('.png') || n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.webp')) return ['image', 't-img', ''];
   if (n.endsWith('.txt') || n.endsWith('.odt') || n.endsWith('.doc') || n.endsWith('.docx') || n.endsWith('.rtf')) return ['doc', 't-doc', 'TXT'];
@@ -3684,6 +5050,7 @@ function authShow(mode) {
   hydrate(card);
   authBindCard();
   authTick();
+  try { applyLockLook(); applyLockPreview(); } catch (e) {}
 }
 
 function authUserChipsHTML() {
@@ -3876,7 +5243,11 @@ function authStartIdle() {
   clearTimeout(AUTH.idleTimer);
   AUTH.idleTimer = null;
   if (!AUTH.loggedIn || AUTH.locked) return;
-  const mins = Number(SET_PREFS.screenTimeout ?? '5');
+  let mins = Number(SET_PREFS.screenTimeout ?? '5');
+  try {
+    const pm = activeScreenOffMin();
+    if (pm !== null && pm > 0) mins = pm;
+  } catch (e) {}
   if (!mins || mins <= 0) return;
   AUTH.idleTimer = setTimeout(() => {
     if (AUTH.loggedIn && !AUTH.locked) lockScreen(true);
@@ -4392,9 +5763,12 @@ function vaultRenderUnlocked(st, data) {
       <div class="vault-toolbar">
         <label class="vault-label" for="vaultAuto">自动锁定</label>
         <select class="vault-select" id="vaultAuto">${opts.map(o => `<option value="${o.v}" ${(autoSec === o.v * 60) ? 'selected' : ''}>${escapeHtml(o.t)}</option>`).join('')}</select>
+        <button class="vault-btn sm" id="vaultAuditBtn">${icon('info')}审计日志</button>
+        <label class="vault-chk" title="锁屏/登出或系统空闲时立即锁定保密箱"><input type="checkbox" id="vaultForceIdle" ${st.force_idle ? 'checked' : ''}> 空闲强制锁定</label>
         <span class="vault-note">${icon('shield')}文件已从原目录移除并加密存放</span>
       </div>
       ${items.length ? `<div class="vault-list">${rows}</div>` : rows}
+      <div class="vault-audit" id="vaultAuditBox" hidden></div>
       <div class="vault-foot">
         <button class="vault-link" id="vaultPwBtn">修改口令</button>
         <span>加密算法 AES-256-CBC + PBKDF2 + HMAC-SHA256</span>
@@ -4419,6 +5793,31 @@ function vaultRenderUnlocked(st, data) {
     toast(m ? `已设置 ${m} 分钟无操作自动锁定` : '已关闭自动锁定');
   });
   document.getElementById('vaultPwBtn').addEventListener('click', vaultChangePw);
+  const fi = document.getElementById('vaultForceIdle');
+  if (fi) fi.addEventListener('change', async () => {
+    const r = await vaultApi('/api/vault/force-idle', { enabled: !!fi.checked });
+    if (r.ok) toast(fi.checked ? '已开启：锁屏与空闲时强制锁定保密箱' : '已关闭空闲强制锁定');
+    else { fi.checked = !fi.checked; toast(r.error || '设置失败'); }
+  });
+  const ab = document.getElementById('vaultAuditBtn');
+  if (ab) ab.addEventListener('click', async () => {
+    const box = document.getElementById('vaultAuditBox');
+    if (!box) return;
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="vault-audit-empty">正在读取审计日志…</div>';
+    const r = await vaultApi('/api/vault/audit?limit=120');
+    const entries = (r && r.entries) || [];
+    if (!entries.length) { box.innerHTML = '<div class="vault-audit-empty">暂无审计记录</div>'; return; }
+    const actName = { setup: '创建', unlock: '解锁', fail: '口令错误', lockout: '防暴力锁定', lock: '锁定', add: '移入', extract: '取出', delete: '删除', rename: '重命名', password: '修改口令', autolock: '自动锁定设置', force_idle: '强制空闲锁定设置' };
+    box.innerHTML = `<div class="vault-audit-head"><b>保密箱审计日志</b><span>${entries.length} 条 · 最新在前</span></div>` +
+      entries.map(e => {
+        const d = new Date(Number(e.ts || 0) * 1000);
+        const p = n => String(n).padStart(2, '0');
+        const ts = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+        return `<div class="vault-audit-row ${e.ok === false ? 'bad' : ''}"><span>${ts}</span><b>${escapeHtml(actName[e.action] || e.action || '')}</b><em>${escapeHtml(e.detail || '')}</em></div>`;
+      }).join('');
+  });
   $$('.vbtn[data-vact]', document.getElementById('panelBody')).forEach(b => {
     b.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -4510,13 +5909,54 @@ async function vaultDelete(it) {
   vaultRender();
 }
 
+function vaultJobOverlay(show, job) {
+  let el = document.getElementById('vaultJobMask');
+  if (!show) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'vaultJobMask';
+    el.className = 'vault-job-mask';
+    el.innerHTML = '<div class="vault-job-card"><b>正在流式加密并移入保密箱…</b><div class="vault-job-bar"><i></i></div><em id="vaultJobInfo"></em></div>';
+    document.body.appendChild(el);
+  }
+  const j = job || {};
+  const bar = el.querySelector('.vault-job-bar i');
+  const info = el.querySelector('#vaultJobInfo');
+  if (bar) bar.style.width = Math.max(0, Math.min(100, Number(j.pct) || 0)) + '%';
+  const curDone = (j.live_done != null ? Number(j.live_done) : Number(j.done) || 0);
+  if (info) info.textContent = `${j.file ? '正在处理：' + j.file + ' · ' : ''}${Number(j.pct) || 0}% · ${human(curDone)} / ${human(Number(j.total) || 0)}${(j.files_total ? ' · 文件 ' + (j.files_done || 0) + '/' + j.files_total : '')}`;
+}
+
+async function vaultPollJob(id, onProg) {
+  for (let i = 0; i < 7200; i++) {
+    await new Promise(r => setTimeout(r, 200));
+    const j = await vaultApi('/api/vault/job?id=' + encodeURIComponent(id));
+    if (!j || j.ok === false && !j.running) return { ok: false, error: (j && j.error) || '任务失败' };
+    if (onProg) onProg(j);
+    if (!j.running) {
+      if (j.error) return { ok: false, error: j.error, job: j };
+      const res = Object.assign({}, j.result || {}, { ok: true, job: j });
+      return res;
+    }
+  }
+  return { ok: false, error: '任务超时' };
+}
+
+async function vaultAddSmart(paths, move = true, onProg = null) {
+  const r = await vaultApi('/api/vault/add', { paths, move, async: true });
+  if (r && r.ok && r.job && r.job.id) return await vaultPollJob(r.job.id, onProg);
+  return r;
+}
+
 async function vaultMovePaths(paths, onDone) {
   const st = await vaultApi('/api/vault/status');
   if (!st.ok) { toast('保密箱不可用'); return; }
   if (!st.initialized) { toast('请先在保密箱中创建口令'); openApp('vault'); return; }
   if (!st.unlocked) { toast('请先解锁保密箱'); openApp('vault'); return; }
   toast('正在加密并移入…');
-  const r = await vaultApi('/api/vault/add', { paths, move: true });
+  vaultJobOverlay(true, { pct: 0, done: 0, total: 0 });
+  const r = await vaultAddSmart(paths, true, j => vaultJobOverlay(true, j));
+  vaultJobOverlay(false);
   if (!r.ok) {
     toast(r.error || '移入失败');
     if (r.status && r.status.unlocked === false) openApp('vault');
@@ -4542,7 +5982,7 @@ async function vaultRenderPicker(st) {
     const sel = VAULT_UI.pickSel.has(e.path);
     return `<div class="frow pick ${e.type} ${sel ? 'sel' : ''}" data-vpick="${escapeHtml(e.path)}" data-vtype="${e.type}">
       <span class="vcheck">${sel ? icon('shield') : ''}</span>
-      ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : 'file'))}
+      ${icon(e.type === 'dir' ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : (fileKind(e.name) === 'ppt' ? 'doc' : 'file')))}
       <span class="fname">${escapeHtml(e.name)}</span>
       <span class="fmeta">${e.type === 'dir' ? '文件夹（整个移入）' : human(e.size)}</span>
     </div>`;
@@ -4595,7 +6035,10 @@ async function vaultRenderPicker(st) {
     if (!paths.length) return;
     const g = document.getElementById('vaultPickGo');
     g.disabled = true; g.innerHTML = `${icon('lock')}正在加密…`;
-    const r = await vaultApi('/api/vault/add', { paths, move: true });
+    vaultJobOverlay(true, { pct: 0, done: 0, total: 0 });
+    const r = await vaultAddSmart(paths, true, j => vaultJobOverlay(true, j));
+    vaultJobOverlay(false);
+    g.disabled = false; g.innerHTML = `${icon('lock')}移入保密箱`;
     if (!r.ok) {
       toast(r.error || '移入失败');
       g.disabled = false;
@@ -4717,10 +6160,21 @@ async function transferRender() {
           <div id="trUrls"></div>
         </div>
       </div>
+      <details class="vault-card tr-settings" id="trSettings">
+        <summary>互传网络设置（网卡 / 固定端口 / 跨网段）</summary>
+        <div class="form-grid" style="margin-top:10px">
+          <label>指定网卡<select id="trIface"><option value="">自动（全部网卡）</option></select></label>
+          <label>传输端口<input id="trPort" type="number" min="1024" max="65535" placeholder="8799"></label>
+          <label>发现广播端口<input id="trDiscPort" type="number" min="1024" max="65535" placeholder="8798"></label>
+          <label>绑定本机 IP<input id="trBindIp" placeholder="留空自动，例如 192.168.1.20"></label>
+        </div>
+        <div class="btnbar"><button class="vault-btn primary sm" id="trSetSave">保存并应用设置</button></div>
+        <div class="dev-note">跨网段或双网卡环境可手动指定网卡与绑定 IP；大文件传输中断后会自动从断点续传，文件夹自动打包为 zip 发送。</div>
+      </details>
       <div class="vault-card">
-        <div class="tr-sec-title">${icon('up2')}<span>发送文件</span></div>
+        <div class="tr-sec-title">${icon('up2')}<span>发送文件 / 文件夹</span></div>
         <div class="tr-filepick">
-          <button class="vault-btn" id="trPick">${icon('folder')}选择文件</button>
+          <button class="vault-btn" id="trPick">${icon('folder')}选择文件 / 文件夹</button>
           <span id="trFilePath" class="tr-filepath">尚未选择文件</span>
         </div>
         <div class="vault-label">选择接收设备</div>
@@ -4795,6 +6249,19 @@ async function transferRender() {
     transferPoll();
   });
   $('#trAddr').addEventListener('keydown', e => { if (e.key === 'Enter') $('#trAddPeer').click(); });
+  $('#trSetSave').addEventListener('click', async () => {
+    const payload = {
+      port: Number(($('#trPort').value || '').trim()) || undefined,
+      disc_port: Number(($('#trDiscPort').value || '').trim()) || undefined,
+      bind_ip: ($('#trBindIp').value || '').trim(),
+      iface: $('#trIface').value || '',
+    };
+    const r = await transferApi('/api/transfer/settings', payload);
+    if (!r.ok) { $('#trErr').textContent = r.error || '保存设置失败'; return; }
+    $('#trErr').textContent = '';
+    toast('互传设置已应用' + (r.port ? ' · 端口 ' + r.port : ''));
+    transferPoll();
+  });
   $('#trOpenInbox').addEventListener('click', () => {
     const inbox = TRANSFER_UI.inbox || (TRANSFER_UI.status && TRANSFER_UI.status.inbox) || '';
     if (inbox) openFiles(inbox);
@@ -4836,7 +6303,7 @@ async function transferRender() {
     const path = TRANSFER_UI.filePath;
     const peer = (TRANSFER_UI.peers || []).find(p => p.id === TRANSFER_UI.peerId);
     const code = ($('#trPeerCode').value || '').trim();
-    if (!path) { errEl.textContent = '请先选择要发送的文件'; return; }
+    if (!path) { errEl.textContent = '请先选择要发送的文件或文件夹'; return; }
     if (!peer) { errEl.textContent = '请选择接收设备（也可以手动添加对方 IP）'; return; }
     if (!peer.online) { errEl.textContent = '该设备当前离线'; return; }
     if (!/^\d{6}$/.test(code)) { errEl.textContent = '请输入对方设备显示的 6 位数字接收码'; return; }
@@ -4874,6 +6341,19 @@ function transferRenderLocal() {
       ? urls.map(u => `<div class="tr-urlrow"><code class="tr-url">${escapeHtml(u)}</code><button class="vault-btn sm" data-tr-copy="${escapeHtml(u)}">复制</button></div>`).join('')
       : `<div class="tr-empty sm">未检测到局域网地址（当前可能离线，或只有回环网卡）</div>`;
   }
+  const sel = document.getElementById('trIface');
+  if (sel && document.activeElement !== sel) {
+    const cur = st.iface || '';
+    const ifs = st.interfaces || [];
+    sel.innerHTML = '<option value="">自动（全部网卡）</option>' + ifs.map(i =>
+      `<option value="${escapeHtml(i.name)}" ${i.name === cur ? 'selected' : ''}>${escapeHtml(i.name)} · ${escapeHtml(i.ip)}</option>`).join('');
+  }
+  const pf = document.getElementById('trPort');
+  if (pf && document.activeElement !== pf) pf.value = st.port || '';
+  const df = document.getElementById('trDiscPort');
+  if (df && document.activeElement !== df) df.value = st.disc_port || '';
+  const bf = document.getElementById('trBindIp');
+  if (bf && document.activeElement !== bf) bf.value = st.bind_ip || '';
 }
 
 function transferRenderPeers() {
@@ -4905,7 +6385,8 @@ function transferRenderJobs() {
     el.innerHTML = jobs.slice(0, 8).map(j => {
       const sending = j.state === 'sending';
       const pct = sending ? Math.max(0, Math.min(99, Number(j.progress) || 0)) : (j.state === 'done' ? 100 : Number(j.progress) || 0);
-      const stateTxt = sending ? `正在发送… ${pct}%` : (j.state === 'done' ? '已发送 ✓' : '失败：' + escapeHtml(j.error || '未知错误'));
+      const resuming = sending && ((Number(j.attempt) || 1) > 1 || Number(j.offset) > 0);
+      const stateTxt = sending ? (resuming ? `断点续传中（第 ${Number(j.attempt) || 2} 次）… ${pct}%` : `正在发送… ${pct}%`) : (j.state === 'done' ? '已发送 ✓' : '失败：' + escapeHtml(j.error || '未知错误'));
       const extra = j.state === 'done' && j.saved_as && j.saved_as !== j.name
         ? `对方保存为 ${escapeHtml(j.saved_as)}`
         : `${human(Number(j.sent) || 0)} / ${human(Number(j.size) || 0)}`;
@@ -4976,19 +6457,703 @@ async function transferRenderPicker() {
     <div class="vault-wrap tr-wrap">
       <div class="vault-prevhead">
         <button class="vault-btn sm" id="trPickCancel">${icon('back')}返回</button>
-        <b class="vault-prevname">选择要发送的文件</b>
+        <b class="vault-prevname">选择要发送的文件或文件夹</b>
+        <button class="vault-btn primary sm" id="trPickFolder">${icon('folder')}发送当前文件夹</button>
       </div>
       <div class="crumbs">${crumbHtml}</div>
       <div class="vault-note2">${icon('info')}点击文件夹进入；点击文件选中并返回发送页。</div>
       <div class="filelist">${entries}</div>
     </div>`;
   document.getElementById('trPickCancel').addEventListener('click', () => { TRANSFER_UI.view = 'main'; transferRender(); });
+  document.getElementById('trPickFolder').addEventListener('click', () => {
+    TRANSFER_UI.filePath = TRANSFER_UI.pickCwd || '/home/nova';
+    TRANSFER_UI.view = 'main';
+    transferRender();
+  });
   $$('.crumb', document.getElementById('panelBody')).forEach(c => c.addEventListener('click', () => { TRANSFER_UI.pickCwd = c.dataset.trpath; transferRenderPicker(); }));
   $$('.frow[data-trpick]', document.getElementById('panelBody')).forEach(row => row.addEventListener('click', () => {
     if (row.dataset.trtype === 'dir') { TRANSFER_UI.pickCwd = row.dataset.trpick; transferRenderPicker(); }
     else { TRANSFER_UI.filePath = row.dataset.trpick; TRANSFER_UI.view = 'main'; transferRender(); }
   }));
 }
+
+/* =====================================================================
+ * ploxOS v4.28 Nexus — 全局体验基础：高刷 rAF、锁屏壁纸/通知、节能、轻量内存回收
+ * ===================================================================== */
+let DISPLAY_HZ = 0;
+let LOCK_LOOK_TIMER = null;
+
+function detectRefreshRate() {
+  return new Promise(resolve => {
+    let n = 0, start = 0;
+    const step = ts => {
+      if (!start) start = ts;
+      n++;
+      if (ts - start >= 420) {
+        const hz = Math.max(30, Math.round(n * 1000 / (ts - start)));
+        DISPLAY_HZ = hz;
+        document.documentElement.style.setProperty('--detected-hz', String(hz));
+        resolve(hz);
+        return;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function activeScreenOffMin() {
+  const pp = (typeof POWER_POLICY !== 'undefined') ? POWER_POLICY : null;
+  if (!pp) return null;
+  const pol = pp.policy || pp;
+  const key = pp.active || 'plugged';
+  const sec = pol && pol[key] ? Number(pol[key].screenOff) : NaN;
+  return Number.isFinite(sec) ? sec : null;
+}
+
+function applyLockLook() {
+  const has = LOCK_LOOK.type === 'image' && LOCK_LOOK.wallpaper;
+  const url = has ? `url("/api/fs/raw?path=${encodeURIComponent(LOCK_LOOK.wallpaper)}")` : '';
+  const bg = has
+    ? `linear-gradient(180deg, rgba(8,11,24,.38) 0%, rgba(8,11,24,.72) 100%), ${url} center / cover no-repeat`
+    : '';
+  ['authGate', 'screenOff'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (has) { el.style.background = bg; el.classList.add('has-lock-wallpaper'); }
+    else { el.style.background = ''; el.classList.remove('has-lock-wallpaper'); }
+  });
+}
+
+function applyLockPreview() {
+  const gate = document.getElementById('authGate');
+  if (!gate) return;
+  const old = document.getElementById('lockNotifyPreview');
+  if (old) old.remove();
+  if (gate.hidden || !AUTH.locked || !SET_PREFS.lockNotify) return;
+  const el = document.createElement('div');
+  el.id = 'lockNotifyPreview';
+  el.className = 'lock-notify-preview';
+  const t = new Date();
+  const hh = String(t.getHours()).padStart(2, '0'), mm = String(t.getMinutes()).padStart(2, '0');
+  el.innerHTML = `<div class="lnp-head">${icon('lock')}<b>锁屏通知预览</b><span>${hh}:${mm}</span></div>
+    <div class="lnp-row"><b>ploxOS</b><span>屏幕已锁定 · 通知内容已隐藏，验证身份后查看</span></div>`;
+  gate.appendChild(el);
+}
+
+function startRafMediaSync() {
+  if (IS_EMBED) return;
+  let lastBar = 0;
+  const loop = ts => {
+    if (!document.hidden && ts - lastBar > 32) {
+      lastBar = ts;
+      if (ISLAND_STATE.mode === 'media' && !ISLAND_STATE.seeking) {
+        let a = null;
+        if (ISLAND_STATE.mediaKind === 'video') {
+          a = (VIDEO_CTL && VIDEO_CTL.el && document.body.contains(VIDEO_CTL.el)) ? VIDEO_CTL.el : null;
+        } else if (ISLAND_STATE.mediaKind === 'music') {
+          a = MUSIC.audio;
+        }
+        const bar = document.getElementById('islandProgress');
+        if (a && !a.paused && isFinite(a.duration) && a.duration > 0 && bar) {
+          bar.style.width = Math.min(100, (a.currentTime / a.duration) * 100) + '%';
+        }
+      }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+async function lightweightReclaim() {
+  try {
+    if (!document.getElementById('monCanvas')) {
+      DEV_HIST = { cpu: [], mem: [], rx: [], tx: [], disk: [] };
+    }
+    if (window.gc) { try { window.gc(); } catch (e) {} }
+    await api('/api/extras/reclaim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+  } catch (e) {}
+}
+
+async function refreshLockLook() {
+  try {
+    const lw = await api('/api/extras/lock-wallpaper').catch(() => null);
+    if (lw && lw.ok) { LOCK_LOOK = { wallpaper: lw.wallpaper || '', type: lw.type || 'default' }; SET_PREFS.lockWallpaper = lw.wallpaper || ''; saveSetPrefs(); applyLockLook(); }
+  } catch (e) {}
+}
+
+async function initGlobalExtras() {
+  applyUiPrefs();
+  detectRefreshRate();
+  const pp = await api('/api/power/policy').catch(() => null);
+  if (pp && pp.ok) POWER_POLICY = pp;
+  await refreshLockLook();
+  applyLockPreview();
+  startRafMediaSync();
+  if (!LOCK_LOOK_TIMER) LOCK_LOOK_TIMER = setInterval(() => { if (!document.hidden) refreshLockLook(); }, 60000);
+  // 轻量回收：每 10 分钟清理前端缓存并让后端释放空闲堆内存（不关闭任何用户窗口）
+  setInterval(() => { if (!document.hidden) lightweightReclaim(); }, 10 * 60 * 1000);
+}
+
+/* =====================================================================
+ * ploxOS v4.28 Nexus — 新应用：打印、开发者面板、设置分页扩展
+ * ===================================================================== */
+let devTimer = null;
+let DEV_TAB = 'monitor';
+let DEV_HIST = { cpu: [], mem: [], rx: [], tx: [], disk: [] };
+let POWER_POLICY = null;
+let LOCK_LOOK = { wallpaper: SET_PREFS.lockWallpaper || '', type: SET_PREFS.lockWallpaper ? 'image' : 'default' };
+
+function stopDevTimer() { if (devTimer) { clearInterval(devTimer); devTimer = null; } }
+
+async function openPrinter() {
+  if (embedRedirect('printer')) return;
+  openPanel('打印', '');
+  let poll = null;
+  const body = () => $('#panelBody');
+  const render = async () => {
+    const d = await api('/api/extras/printer').catch(() => null);
+    if (!body()) return;
+    if (!d || !d.ok) { body().innerHTML = '<div class="pkgmsg">无法读取打印服务状态</div>'; return; }
+    if (!d.available) {
+      const job = d.job || {};
+      body().innerHTML = `
+        <div class="dev-hero"><div class="dev-orb">${icon('doc')}</div>
+          <div><h3>CUPS 打印服务</h3><p>${escapeHtml(d.detail || 'CUPS 尚未安装')}</p></div></div>
+        <div class="set-group">
+          <div class="set-row"><span class="k">CUPS 打印系统</span><span class="v">${d.installed_pkg ? '已安装' : '未安装'}</span></div>
+          <div class="set-row"><span class="k">推荐驱动</span><span class="v">HP LaserJet Pro M132a (HPLIP)</span></div>
+        </div>
+        <div class="btnbar"><button class="btn primary" id="printerInstall">${icon('plus')} 安装 CUPS + HPLIP</button>
+          <button class="btn" id="printerRefresh">${icon('restart')} 刷新状态</button></div>
+        <pre class="store-log" id="printerLog" ${job.log ? '' : 'hidden'}>${escapeHtml(job.log || '')}</pre>`;
+      $('#printerInstall')?.addEventListener('click', async () => {
+        const r = await api('/api/extras/printer/install', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+        if (r && (r.running || r.ok)) startPoll(); else toast((r && r.error) || '安装启动失败');
+      });
+      $('#printerRefresh')?.addEventListener('click', render);
+      if (job.running) startPoll();
+      return;
+    }
+    const models = d.models || [];
+    body().innerHTML = `
+      <div class="set-group">
+        <div class="set-row"><span class="k">CUPS 状态</span><span class="v">${escapeHtml(d.detail || '')}</span></div>
+        <div class="set-row"><span class="k">默认打印机</span><span class="v">${escapeHtml(d.default || '未设置')}</span></div>
+        <div class="set-row"><span class="k">打印机数量</span><span class="v">${(d.printers || []).length} 台</span></div>
+      </div>
+      <div class="dev-sec-title">我的打印机</div>
+      <div class="dev-list">${(d.printers || []).length ? d.printers.map(p => `
+        <div class="dev-item">
+          <div class="dev-item-main"><b>${escapeHtml(p.name)}</b>
+            <em>${escapeHtml(p.uri || '')} · ${escapeHtml(p.state || '')}</em></div>
+          <div class="dev-item-acts">
+            <button class="mini" data-pr-act="default" data-pr-name="${escapeHtml(p.name)}">设为默认</button>
+            <button class="mini" data-pr-act="test" data-pr-name="${escapeHtml(p.name)}">测试页</button>
+            <button class="mini" data-pr-act="${p.enabled ? 'disable' : 'enable'}" data-pr-name="${escapeHtml(p.name)}">${p.enabled ? '停用' : '启用'}</button>
+            <button class="mini" data-pr-act="cancel" data-pr-name="${escapeHtml(p.name)}">取消队列</button>
+            <button class="mini danger" data-pr-remove="${escapeHtml(p.name)}">移除</button>
+          </div>
+        </div>`).join('') : '<div class="media-empty">尚未添加打印机</div>'}</div>
+      <div class="dev-sec-title">添加打印机</div>
+      <div class="form-grid">
+        <label>名称<input id="prName" placeholder="例如 hp-m132a" value="hp-m132a"></label>
+        <label>连接地址<input id="prUri" placeholder="ipp://192.168.1.50/ipp/print 或 hp:/usb/..."></label>
+        <label>驱动型号<select id="prModel">${models.map(m => `<option value="${escapeHtml(m.model)}">${escapeHtml(m.name)}</option>`).join('')}</select></label>
+        <label class="chk-line"><input type="checkbox" id="prDefault" checked> 设为默认打印机</label>
+      </div>
+      <div class="btnbar"><button class="btn primary" id="prAdd">${icon('plus')} 添加打印机</button>
+        <button class="btn" id="prRefresh">${icon('restart')} 刷新</button></div>
+      <div class="dev-sec-title">打印队列</div>
+      <div class="dev-list">${(d.jobs || []).length ? d.jobs.map(j => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(j.id || '')}</b><em>${escapeHtml(j.text || '')}</em></div></div>`).join('') : '<div class="media-empty">队列为空</div>'}</div>
+      <pre class="store-log" id="printerLog" hidden></pre>`;
+    const log = t => { const l = $('#printerLog'); if (l) { l.hidden = false; l.textContent = t; } };
+    $('#prRefresh')?.addEventListener('click', render);
+    $('#prAdd')?.addEventListener('click', async () => {
+      const r = await api('/api/extras/printer/add', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: $('#prName').value.trim(), uri: $('#prUri').value.trim(), model: $('#prModel').value, default: $('#prDefault').checked }) }).catch(() => null);
+      if (r && r.ok) { toast('打印机已添加'); render(); } else toast((r && r.error) || '添加失败');
+    });
+    $$('[data-pr-act]', body()).forEach(b => b.addEventListener('click', async () => {
+      const r = await api('/api/extras/printer/action', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: b.dataset.prAct, name: b.dataset.prName }) }).catch(() => null);
+      if (r && r.log) log(r.log);
+      toast(r && r.ok ? '操作完成' : ((r && r.error) || '操作失败'));
+      render();
+    }));
+    $$('[data-pr-remove]', body()).forEach(b => b.addEventListener('click', async () => {
+      const r = await api('/api/extras/printer/remove', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: b.dataset.prRemove }) }).catch(() => null);
+      toast(r && r.ok ? '已移除打印机' : ((r && r.error) || '移除失败'));
+      render();
+    }));
+  };
+  const startPoll = () => {
+    if (poll) return;
+    poll = setInterval(async () => {
+      if (!document.getElementById('printerLog') && !document.getElementById('prAdd')) { clearInterval(poll); poll = null; return; }
+      const d = await api('/api/extras/printer').catch(() => null);
+      if (!d) return;
+      const job = d.job || {};
+      const l = $('#printerLog');
+      if (l && job.log) { l.hidden = false; l.textContent = job.log; l.scrollTop = l.scrollHeight; }
+      if (!job.running) { clearInterval(poll); poll = null; await render(); }
+    }, 1500);
+  };
+  render();
+}
+
+function devSpark(canvas, series) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(140,160,200,.18)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, H * i / 4); ctx.lineTo(W, H * i / 4); ctx.stroke(); }
+  series.forEach((sr, si) => {
+    const arr = sr.data.slice(-120); if (arr.length < 2) return;
+    const max = sr.max || Math.max(1, ...arr);
+    ctx.strokeStyle = sr.color; ctx.lineWidth = 1.6; ctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = (i / 119) * W;
+      const y = H - Math.min(1, v / max) * (H - 10) - 4;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+}
+
+function openDevTools(initialTab) {
+  if (embedRedirect('devtools')) return;
+  DEV_TAB = initialTab || DEV_TAB || 'monitor';
+  const draw = () => {
+    stopDevTimer();
+    openPanel('开发者', '');
+    $$('.pbtn', $('#panel')).forEach(b => { if (b.dataset.devTab) b.remove(); });
+    const tabs = [['monitor', '监视器'], ['logs', '日志'], ['sandbox', '沙箱'], ['session', '会话'], ['tablet', '手绘板']];
+    const root = $('#panelBody');
+    root.innerHTML = `
+      <div class="dev-tabs">${tabs.map(([id, name]) => `<button class="dev-tab ${DEV_TAB === id ? 'on' : ''}" data-dev-tab="${id}">${name}</button>`).join('')}</div>
+      <div id="devBody"></div>`;
+    $$('[data-dev-tab]', root).forEach(b => b.addEventListener('click', () => { DEV_TAB = b.dataset.devTab; draw(); }));
+    if (DEV_TAB === 'monitor') devRenderMonitor();
+    else if (DEV_TAB === 'logs') devRenderLogs();
+    else if (DEV_TAB === 'sandbox') devRenderSandbox();
+    else if (DEV_TAB === 'session') devRenderSession();
+    else if (DEV_TAB === 'tablet') devRenderTablet();
+  };
+  draw();
+}
+
+async function devRenderMonitor() {
+  const box = $('#devBody'); if (!box) return;
+  box.innerHTML = `
+    <div class="mon-cards" id="monCards">
+      <div class="mon-card"><span>CPU</span><b id="monCpu">--</b><em id="monLoad">load --</em></div>
+      <div class="mon-card"><span>内存</span><b id="monMem">--</b><em id="monMemSub">--</em></div>
+      <div class="mon-card"><span>网络 ↓/↑</span><b id="monNet">--</b><em id="monNetSub">--</em></div>
+      <div class="mon-card"><span>磁盘 IO</span><b id="monDisk">--</b><em id="monDiskSub">--</em></div>
+    </div>
+    <div class="mon-chart-wrap"><canvas id="monCanvas" width="720" height="170"></canvas>
+      <div class="mon-legend"><span style="color:#6ea8ff">CPU</span><span style="color:#56d5b2">内存</span><span style="color:#ffb056">网络</span></div></div>
+    <div class="set-group">
+      <div class="set-row"><span class="k">运行时间 / 进程数</span><span class="v" id="monMeta">--</span></div>
+      <div class="set-row"><span class="k">共享内存快路径</span><span class="v" id="monShm">--</span></div>
+    </div>
+    <div class="dev-sec-title">占用内存最高的进程</div>
+    <div class="dev-list" id="monProcs"><div class="media-empty">读取中…</div></div>`;
+  DEV_HIST = { cpu: [], mem: [], rx: [], tx: [], disk: [] };
+  const tick = async () => {
+    if (!document.getElementById('monCanvas')) { stopDevTimer(); return; }
+    // 优先使用共享内存快路径，减少后端 HTTP 轮询压力
+    const r = await api('/api/state/fast').catch(() => null);
+    const s = (r && r.monitor) || await api('/api/monitor/sample').catch(() => null);
+    if (!s || !s.ok || !document.getElementById('monCanvas')) return;
+    const cpu = Number(s.cpu) || 0, mem = Number((s.mem || {}).percent) || 0;
+    const rx = Number((s.net || {}).rx_bps) || 0, tx = Number((s.net || {}).tx_bps) || 0;
+    const dr = Number((s.disk_io || {}).read_bps) || 0, dw = Number((s.disk_io || {}).write_bps) || 0;
+    DEV_HIST.cpu.push(cpu); DEV_HIST.mem.push(mem); DEV_HIST.rx.push(rx); DEV_HIST.tx.push(tx); DEV_HIST.disk.push(dr + dw);
+    if (DEV_HIST.cpu.length > 240) ['cpu','mem','rx','tx','disk'].forEach(k => DEV_HIST[k].shift());
+    $('#monCpu').textContent = cpu.toFixed(1) + '%';
+    $('#monLoad').textContent = 'load ' + ((s.load || []).slice(0, 3).join(' ') || '--');
+    $('#monMem').textContent = mem.toFixed(1) + '%';
+    $('#monMemSub').textContent = fmtSize((s.mem || {}).used || 0) + ' / ' + fmtSize((s.mem || {}).total || 0);
+    const fsz = v => fmtSize(v) || '0 KB';
+    $('#monNet').textContent = fsz(rx) + '/s';
+    $('#monNetSub').textContent = '↑ ' + fsz(tx) + '/s';
+    $('#monDisk').textContent = fsz(dr + dw) + '/s';
+    $('#monDiskSub').textContent = '读 ' + fsz(dr) + ' · 写 ' + fsz(dw);
+    const up = Number(s.uptime) || 0;
+    const hh = Math.floor(up / 3600), mm = Math.floor((up % 3600) / 60), ss = Math.floor(up % 60);
+    $('#monMeta').textContent = `${hh}时${mm}分${ss}秒 · ${s.proc_count || 0} 进程${s.temp ? ' · ' + s.temp + '°C' : ''}`;
+    $('#monShm').textContent = r ? (r.shm ? '已启用（/dev/shm/ploxos-fast.json）· 采样 ' + (r.interval || 1) + 's' : '回退级') : '未知';
+    const maxNet = Math.max(4096, ...DEV_HIST.rx, ...DEV_HIST.tx);
+    devSpark($('#monCanvas'), [
+      { data: DEV_HIST.cpu, max: 100, color: '#6ea8ff' },
+      { data: DEV_HIST.mem, max: 100, color: '#56d5b2' },
+      { data: DEV_HIST.rx.map(v => v / maxNet * 100), max: 100, color: '#ffb056' },
+    ]);
+    const procs = s.proc || [];
+    const pl = $('#monProcs');
+    if (pl) pl.innerHTML = procs.map(p => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(p.name || '')}</b><em>PID ${p.pid || 0}</em></div><span class="dev-item-val">${fmtSize(p.rss || 0) || '0 KB'}</span></div>`).join('') || '<div class="media-empty">无数据</div>';
+  };
+  tick();
+  devTimer = setInterval(() => { if (document.hidden) return; tick(); }, 1500);
+}
+
+async function devRenderLogs() {
+  const box = $('#devBody'); if (!box) return;
+  const srcs = [['server','桌面服务'],['xorg','Xorg 显示'],['syslog','系统日志'],['kern','内核日志'],['dmesg','dmesg'],['boot','启动日志'],['guard','守护日志'],['session','会话日志'],['journal','journal']];
+  box.innerHTML = `
+    <div class="dev-log-bar">
+      <select id="logSource">${srcs.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+      <select id="logLines"><option value="80">80 行</option><option value="180" selected>180 行</option><option value="400">400 行</option></select>
+      <button class="mini" id="logRefresh">刷新</button>
+      <label class="chk-line"><input type="checkbox" id="logAuto"> 每 3 秒刷新</label>
+    </div>
+    <pre class="dev-log" id="logText">正在读取…</pre>`;
+  const load = async () => {
+    const ta = $('#logText'); if (!ta) return;
+    const q = new URLSearchParams({ source: $('#logSource').value, lines: $('#logLines').value });
+    const r = await api('/api/monitor/logs?' + q.toString()).catch(() => null);
+    if (!r) { ta.textContent = '读取失败'; return; }
+    ta.textContent = r.ok ? (r.text || '（空）') : (r.error || '读取失败');
+    ta.scrollTop = ta.scrollHeight;
+  };
+  $('#logRefresh').onclick = load;
+  $('#logSource').onchange = load;
+  $('#logLines').onchange = load;
+  $('#logAuto').onchange = e => {
+    stopDevTimer();
+    if (e.target.checked) devTimer = setInterval(() => { if (!document.getElementById('logText')) { stopDevTimer(); return; } if (!document.hidden) load(); }, 3000);
+  };
+  load();
+}
+
+async function devRenderSandbox() {
+  const box = $('#devBody'); if (!box) return;
+  const d = await api('/api/extras/sandbox').catch(() => null);
+  if (!d || !d.ok) { box.innerHTML = '<div class="pkgmsg">无法读取沙箱权限</div>'; return; }
+  const perms = d.permissions || {};
+  const note = (d.isolation || {}).note || '';
+  box.innerHTML = `
+    <div class="dev-sec-title">应用沙箱权限 <button class="mini" id="sbSave">保存全部</button></div>
+    <div class="store-note">${icon('shield')}${escapeHtml(note)} 网络隔离：${d.isolation && d.isolation.net_namespace ? '可用（network namespace）' : '当前命名空间不可用（仅应用层限制）'}</div>
+    <div class="sb-list">${APPS.filter(a => !['settings'].includes(a.id)).map(a => {
+      const c = Object.assign({}, d.default || {}, perms[a.id] || {});
+      return `<div class="sb-row" data-sb-app="${a.id}">
+        <div class="sb-app"><b>${escapeHtml(a.name)}</b><em>${a.id}</em></div>
+        <select data-sb-files><option value="none" ${c.files === 'none' ? 'selected' : ''}>禁止文件</option><option value="home" ${c.files === 'home' ? 'selected' : ''}>仅主目录</option><option value="all" ${c.files === 'all' ? 'selected' : ''}>全部文件</option></select>
+        <label class="chk-line"><input type="checkbox" data-sb-net ${c.network ? 'checked' : ''}> 网络</label>
+        <label class="chk-line"><input type="checkbox" data-sb-bg ${c.background ? 'checked' : ''}> 后台</label>
+      </div>`;
+    }).join('')}</div>`;
+  $('#sbSave').onclick = async () => {
+    const payload = {};
+    $$('.sb-row', box).forEach(row => {
+      payload[row.dataset.sbApp] = {
+        files: row.querySelector('[data-sb-files]').value,
+        network: row.querySelector('[data-sb-net]').checked,
+        background: row.querySelector('[data-sb-bg]').checked,
+      };
+    });
+    const r = await api('/api/extras/sandbox', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ permissions: payload }) }).catch(() => null);
+    toast(r && r.ok ? '沙箱权限已保存' : ((r && r.error) || '保存失败'));
+  };
+}
+
+async function devRenderSession() {
+  const box = $('#devBody'); if (!box) return;
+  const d = await api('/api/extras/session').catch(() => null);
+  if (!d) { box.innerHTML = '<div class="pkgmsg">无法读取会话配置</div>'; return; }
+  const av = d.available || {};
+  box.innerHTML = `
+    <div class="set-group">
+      <div class="set-row"><span class="k">当前配置</span><span class="v">${escapeHtml(String(d.protocol || 'x11').toUpperCase())}${d.protocol === 'wayland' ? ' · ' + escapeHtml(d.wayland_compositor || '') : ' · Openbox'}</span></div>
+      <div class="set-row"><span class="k">Wayland 合成器</span><span class="v">weston ${av.weston ? '已安装' : '未安装'} · labwc ${av.labwc ? '已安装' : '未安装'}</span></div>
+      <div class="set-row"><span class="k">Xwayland</span><span class="v">${av.Xwayland ? '已安装' : '未安装'}</span></div>
+    </div>
+    <div class="store-note">${icon('info')}X11 + Openbox 为默认稳定会话；Wayland 会话为可选备选，切换后需要重新启动图形会话。核心桌面组件（WebKit 桌面壳、任务栏、输入法）在 Xwayland 下继续工作。</div>
+    <div class="form-grid">
+      <label>显示协议<select id="sessProto">
+        <option value="x11" ${d.protocol !== 'wayland' ? 'selected' : ''}>X11 + Openbox（默认）</option>
+        <option value="wayland" ${d.protocol === 'wayland' ? 'selected' : ''}>Wayland（实验，经 Xwayland 运行）</option>
+      </select></label>
+      <label>Wayland 合成器<select id="sessComp">
+        <option value="weston" ${d.wayland_compositor === 'weston' ? 'selected' : ''}>weston</option>
+        <option value="labwc" ${d.wayland_compositor === 'labwc' ? 'selected' : ''}>labwc</option>
+      </select></label>
+    </div>
+    <div class="btnbar"><button class="btn primary" id="sessSave">保存会话配置</button></div>
+    <div class="dev-note" id="sessNote"></div>`;
+  $('#sessSave').onclick = async () => {
+    const r = await api('/api/extras/session', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ protocol: $('#sessProto').value, wayland_compositor: $('#sessComp').value }) }).catch(() => null);
+    const n = $('#sessNote'); if (n) n.textContent = r && r.ok ? '已保存；重启系统后生效（如缺少 weston/labwc 会继续使用 X11）。' : ((r && r.error) || '保存失败');
+  };
+}
+
+async function devRenderTablet() {
+  const box = $('#devBody'); if (!box) return;
+  const d = await api('/api/extras/tablet').catch(() => null);
+  if (!body_ok(d)) { box.innerHTML = '<div class="pkgmsg">无法读取外设状态</div>'; return; }
+  box.innerHTML = `
+    <div class="set-group">
+      <div class="set-row"><span class="k">手写/触控设备</span><span class="v">${d.count || 0} 个</span></div>
+      <div class="set-row"><span class="k">笔压识别</span><span class="v">${d.pressure_supported ? '已启用（evdev 压感事件）' : '未检测到'}</span></div>
+      <div class="set-row"><span class="k">xsetwacom</span><span class="v">${d.xsetwacom ? '已安装' : '未安装'}</span></div>
+    </div>
+    <div class="store-note">${icon('info')}${escapeHtml(d.detail || '')}。手绘板通过 USB HID 即插即用，X11 会以 evdev 提供压力敏感轴；缺少 xsetwacom 时可在终端 sudo apt install xinput。</div>
+    <div class="dev-list">${(d.devices || []).map(x => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(x.name || '')}</b><em>${escapeHtml(x.handlers || '')}</em></div></div>`).join('') || '<div class="media-empty">没有检测到手绘板</div>'}</div>`;
+  function body_ok(x) { return !!(x && x.ok); }
+}
+
+/* ---- 设置分页扩展 ---- */
+function extendSetPage(id, extraHtml, extraBind) {
+  const page = SET_PAGES[id];
+  if (!page) return;
+  const oldRender = page.render, oldBind = page.bind;
+  page.render = () => oldRender() + extraHtml();
+  page.bind = () => { if (oldBind) oldBind(); try { extraBind && extraBind(); } catch (e) {} };
+}
+
+function _pwrPolicyHTML(p, cur) {
+  const opt = (v, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${v}</option>`;
+  const perf = ['powersave', 'balanced', 'performance'];
+  const block = (key, title) => `
+    <div class="pp-block"><b>${title}</b>
+      <div class="form-grid">
+        <label>息屏时间（分钟）<input type="number" min="1" max="720" data-pp="${key}.screenOff" value="${p[key].screenOff}"></label>
+        <label>自动休眠（分钟）<input type="number" min="0" max="720" data-pp="${key}.sleep" value="${p[key].sleep}"></label>
+        <label>性能模式<select data-pp="${key}.performance">${perf.map(v => opt(v, p[key].performance)).join('')}</select></label>
+      </div>
+    </div>`;
+  return `${sGroup('电源策略', [
+      sRow({ icon: 'bolt', cls: 'green', title: '当前供电', sub: cur.active === 'battery' ? '正在使用电池' : '已接通电源', right: `<span class="hs-val">${cur.active === 'battery' ? '电池' : '插电'}</span>`, noArrow: true }),
+      sRow({ icon: 'cpu', cls: 'blue', title: 'CPU 调频策略', sub: cur.governor || '未读取到 cpufreq', noArrow: true }),
+    ], '插电和电池可分别设置息屏、休眠与性能模式。息屏后如已锁定会进入锁屏界面。')}
+    <div style="padding:0 2px">${block('plugged', '接通电源时')}${block('battery', '使用电池时')}</div>
+    <div class="btnbar"><button class="btn primary" id="ppSave">保存电源策略</button></div>`;
+}
+
+extendSetPage('battery', () => {
+  const base = POWER_POLICY || {};
+  const pol = base.policy || base;
+  return _pwrPolicyHTML({
+    active: base.active || 'plugged',
+    plugged: pol.plugged || { screenOff: 10, sleep: 30, performance: 'balanced' },
+    battery: pol.battery || { screenOff: 3, sleep: 15, performance: 'powersave' },
+  }, base);
+}, () => {
+  $('#ppSave')?.addEventListener('click', async () => {
+    const payload = { plugged: {}, battery: {} };
+    $$('[data-pp]').forEach(el => {
+      const [sec, key] = el.dataset.pp.split('.');
+      payload[sec][key] = key === 'performance' ? el.value : Number(el.value);
+    });
+    const r = await api('/api/power/policy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null);
+    if (r && r.ok) {
+      POWER_POLICY = { policy: r.policy, active: r.active || 'plugged', governor: r.governor, battery: r.battery };
+      const act = POWER_POLICY.active || 'plugged';
+      SET_PREFS.screenTimeout = String(payload[act].screenOff);
+      saveSetPrefs(); authStartIdle();
+      toast('电源策略已保存' + (r.governor_applied ? '，CPU 调频已应用' : '，CPU 调频需 root 权限（已尽量应用）'));
+      settingsShow('battery', false);
+    } else toast((r && r.error) || '保存失败');
+  });
+  if (!POWER_POLICY) api('/api/power/policy').then(r => { if (r && r.ok) POWER_POLICY = r; }).catch(() => {});
+});
+
+/* 显示：图标大小、刷新率检测、自定义动画开关 */
+extendSetPage('display', () => sGroup('桌面与动画', [
+  sRow({ icon: 'image', cls: 'orange', title: '应用图标大小', sub: '主屏与应用中心图标', right: `<input type="range" min="48" max="88" step="4" value="${Number(SET_PREFS.iconSize) || 76}" id="setIconSize" style="width:130px">`, noArrow: true }),
+  sRow({ icon: 'restart', cls: 'blue', title: '屏幕刷新率', sub: '动画使用 requestAnimationFrame 自动同步', right: `<select id="setHz"><option value="">自动</option><option value="60">60 Hz</option><option value="90">90 Hz</option><option value="120">120 Hz</option><option value="144">144 Hz</option></select>`, noArrow: true }),
+  sRow({ icon: 'bolt', cls: 'amber', title: '窗口动画', right: `<span class="hs-switch ${SET_PREFS.animWin !== false ? 'on' : ''}" data-pref="animWin"></span>`, noArrow: true }),
+  sRow({ icon: 'bolt', cls: 'indigo', title: '灵动岛动画', right: `<span class="hs-switch ${SET_PREFS.animIsland !== false ? 'on' : ''}" data-pref="animIsland"></span>`, noArrow: true }),
+  sRow({ icon: 'bolt', cls: 'teal', title: '面板动画', right: `<span class="hs-switch ${SET_PREFS.animPanel !== false ? 'on' : ''}" data-pref="animPanel"></span>`, noArrow: true }),
+], '三档动效（完整/精简/关闭）仍可在「辅助功能」切换；这里可单独控制窗口、灵动岛、面板动画。') + `<div class="dev-note" id="hzDetected"></div>`, () => {
+  const sz = $('#setIconSize');
+  if (sz) sz.addEventListener('input', e => { SET_PREFS.iconSize = Number(e.target.value); saveSetPrefs(); applyUiPrefs(); });
+  const hz = $('#setHz');
+  if (hz) {
+    hz.value = SET_PREFS.refreshRate || '';
+    hz.onchange = () => { SET_PREFS.refreshRate = hz.value; saveSetPrefs(); applyUiPrefs(); };
+  }
+  const det = $('#hzDetected');
+  if (det) detectRefreshRate().then(v => { if (det) det.textContent = v ? `当前显示器实测刷新率约 ${v} Hz；动画由浏览器合成器按屏幕刷新率驱动。` : ''; });
+});
+
+/* 更多连接：打印、手绘板、蓝牙入口 */
+extendSetPage('more', () => sGroup('外设与打印', [
+  sRow({ icon: 'doc', cls: 'teal', title: '打印（CUPS）', sub: 'HP LaserJet Pro M132a 等打印机、打印队列', id: 'setPrinter' }),
+  sRow({ icon: 'cpu', cls: 'indigo', title: '手绘板 / 压感', sub: '检测笔压设备与 evdev 支持', id: 'setTablet' }),
+], '打印服务与打印机管理在「打印」应用中完成；手绘板详情在「开发者 → 手绘板」。'), () => {
+  $('#setPrinter')?.addEventListener('click', () => openApp('printer'));
+  $('#setTablet')?.addEventListener('click', () => { openApp('devtools'); setTimeout(() => openDevTools('tablet'), 380); });
+});
+
+/* 隐私：沙箱入口 */
+extendSetPage('privacy', () => sGroup('应用沙箱', [
+  sRow({ icon: 'shield', cls: 'green', title: '每个应用的权限', sub: '文件访问、网络与后台运行权限', id: 'setSandbox' }),
+], '沙箱为应用层门禁 + Linux network namespace 网络隔离；内置应用在打开文件前检查文件权限，外部程序限制工作目录与网络。'), () => {
+  $('#setSandbox')?.addEventListener('click', () => { openApp('devtools'); setTimeout(() => openDevTools('sandbox'), 380); });
+});
+
+/* 安全：独立锁屏壁纸与锁屏通知预览 */
+extendSetPage('security', () => sGroup('锁屏与隐私', [
+  sRow({ icon: 'image', cls: 'purple', title: '锁屏通知预览', sub: '锁屏时显示通知数量与最后一条摘要', right: `<span class="hs-switch ${SET_PREFS.lockNotify ? 'on' : ''}" data-pref="lockNotify"></span>`, noArrow: true }),
+], '锁屏壁纸独立于桌面壁纸，不会跟随桌面壁纸变化。') +
+  `<div class="set-group" style="padding:12px">
+    <div class="hs-row"><span class="hs-main"><b>独立锁屏壁纸</b><em id="lockWpState">${LOCK_LOOK.type === 'image' && LOCK_LOOK.wallpaper ? escapeHtml(LOCK_LOOK.wallpaper) : '默认锁屏渐变'}</em></span></div>
+    <div class="search" style="margin:8px 0">${icon('image')}<input id="lockWpPath" placeholder="图片绝对路径，例如 /home/nova/Pictures/lock.jpg" value="${escapeHtml(LOCK_LOOK.wallpaper || '')}"></div>
+    <div class="btnbar"><button class="btn primary" id="lockWpSet">设为锁屏壁纸</button><button class="btn" id="lockWpClear">恢复默认</button></div>
+  </div>`, () => {
+  const apply = async (path, type) => {
+    const r = await api('/api/extras/lock-wallpaper', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wallpaper: path || '', type: type }) }).catch(() => null);
+    if (r && r.ok) { LOCK_LOOK = { wallpaper: r.wallpaper || '', type: r.type || 'default' }; SET_PREFS.lockWallpaper = r.wallpaper || ''; saveSetPrefs(); applyLockLook(); toast('锁屏壁纸已更新'); settingsShow('security', false); }
+    else toast((r && r.error) || '设置失败');
+  };
+  $('#lockWpSet')?.addEventListener('click', () => {
+    const p = ($('#lockWpPath').value || '').trim();
+    if (!p) return toast('请输入图片绝对路径');
+    apply(p, 'image');
+  });
+  $('#lockWpClear')?.addEventListener('click', () => apply('', 'default'));
+});
+
+/* 系统：配置备份与恢复 */
+extendSetPage('system', () => sGroup('配置备份与迁移', [
+  sRow({ icon: 'folder', cls: 'blue', title: '导出系统配置', sub: '设置、桌面布局、账户、保密箱口令配置打包为 zip', id: 'cfgExportBtn' }),
+  sRow({ icon: 'restart', cls: 'green', title: '从备份导入', sub: '选择 ~/Downloads 下的 ploxOS-config-*.zip 恢复', id: 'cfgImportBtn' }),
+], '重装系统后可一键导入配置与账户；保密箱文件本身不包含在配置备份中，仅备份口令与索引配置。') +
+  `<div class="dev-list" id="cfgBackups"><div class="media-empty">正在读取备份…</div></div><pre class="store-log" id="cfgLog" hidden></pre>`, () => {
+  const log = t => { const l = $('#cfgLog'); if (l) { l.hidden = false; l.textContent = t; } };
+  const renderBackups = async () => {
+    const el = $('#cfgBackups'); if (!el) return;
+    const r = await api('/api/extras/backups').catch(() => null);
+    const items = (r && r.backups) || [];
+    el.innerHTML = items.length ? items.map(b => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(b.name)}</b><em>${fmtSize(b.size)} · ${new Date(b.mtime * 1000).toLocaleString()}</em></div><button class="mini" data-cfg-import="${escapeHtml(b.path)}">导入</button></div>`).join('') : '<div class="media-empty">Downloads 中还没有配置备份</div>';
+    $$('[data-cfg-import]', el).forEach(b => b.addEventListener('click', () => doImport(b.dataset.cfgImport)));
+  };
+  const doImport = async path => {
+    const r = await api('/api/extras/backup/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) }).catch(() => null);
+    if (r && r.ok) {
+      if (r.ui) { try { Object.keys(r.ui).forEach(k => { if (k !== 'auth' && typeof r.ui[k] === 'string') localStorage.setItem(k, r.ui[k]); }); } catch (e) {} }
+      log('已恢复：' + (r.restored || []).join('、'));
+      toast('配置已导入，部分设置重启后生效');
+    } else log((r && r.error) || '导入失败');
+  };
+  $('#cfgExportBtn')?.addEventListener('click', async () => {
+    const ui = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('nova.')) ui[k] = localStorage.getItem(k); }
+    log('正在打包配置…');
+    const r = await api('/api/extras/backup/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ui }) }).catch(() => null);
+    if (r && r.ok) { log('已导出：' + r.path); toast('配置备份已生成'); renderBackups(); }
+    else log((r && r.error) || '导出失败');
+  });
+  $('#cfgImportBtn')?.addEventListener('click', () => {
+    const first = $('#cfgBackups [data-cfg-import]');
+    if (first) doImport(first.dataset.cfgImport); else toast('请先导出备份，或把 zip 放到 ~/Downloads');
+  });
+  renderBackups();
+});
+
+/* 系统更新：ploxOS 自身增量更新检测 */
+extendSetPage('update', () => sGroup('ploxOS 系统升级', [
+  sRow({ icon: 'cloud', cls: 'blue', title: '检查 ploxOS 新版本', sub: '通过官网/ GitHub 更新接口检查增量版本与更新日志', id: 'selfUpdBtn' }),
+], '系统更新会先检测 ploxOS 自身版本（v4.28 Nexus 起支持），再配合 Debian 安全包升级。') +
+  `<div id="selfUpdBox"></div>`, () => {
+  $('#selfUpdBtn')?.addEventListener('click', async () => {
+    const box = $('#selfUpdBox'); if (box) box.innerHTML = '<div class="dev-note">正在检查更新…</div>';
+    const r = await api('/api/extras/update/check').catch(() => null);
+    if (!box) return;
+    if (!r || !r.ok) { box.innerHTML = `<div class="dev-note">${escapeHtml((r && r.error) || '检查失败（可能离线）')}</div>`; return; }
+    box.innerHTML = `<div class="set-group">
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.43')}</span></div>
+      <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${r.update_available ? '· 有更新' : '· 已是最新'}</span></div>
+      ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
+    </div>
+    ${r.notes ? `<div class="store-note">${icon('info')}${escapeHtml(r.notes)}</div>` : ''}
+    <div class="btnbar"><button class="btn primary" id="selfUpdLink">打开下载页</button>${(r.downloads && r.downloads.iso) ? `<button class="btn" id="selfUpdIso">下载 ISO</button>` : ''}</div>`;
+    $('#selfUpdLink')?.addEventListener('click', () => { const u = r.url || 'https://github.com/sishangqu/ploxOS/releases'; if (window.open) window.open(u, '_blank'); else location.href = u; });
+    $('#selfUpdIso')?.addEventListener('click', () => { const u = r.downloads && r.downloads.iso; if (u) { if (window.open) window.open(u, '_blank'); else location.href = u; } });
+  });
+});
+
+/* 蓝牙完整面板覆盖 */
+SET_PAGES.bluetooth = {
+  title: '蓝牙',
+  render: () => `<div class="set-group">
+      <div class="set-row"><span class="k">蓝牙</span><span class="v" id="btFullState">正在检测…</span>
+        <button class="hs-switch" id="btFullPower" style="margin-left:8px"></button></div>
+    </div>
+    <div class="btnbar"><button class="btn primary" id="btScanBtn">${icon('search')} 扫描附近设备</button>
+      <button class="btn" id="btRefreshBtn">${icon('restart')} 刷新</button></div>
+    <div class="dev-note" id="btNote"></div>
+    <div class="dev-sec-title">已配对设备</div>
+    <div class="dev-list" id="btDevices"><div class="media-empty">读取中…</div></div>
+    <div class="dev-sec-title">音频设备（耳机 / 音箱）</div>
+    <div class="dev-list" id="btAudio"><div class="media-empty">读取中…</div></div>
+    <div class="dev-sec-title">输入设备（键盘 / 鼠标）</div>
+    <div class="dev-list" id="btInputs"><div class="media-empty">读取中…</div></div>
+    <pre class="store-log" id="btLog" hidden></pre>`,
+  bind: async () => {
+    const refresh = async () => {
+      const d = await api('/api/extras/bluetooth').catch(() => null);
+      const st = $('#btFullState'); if (!st) return;
+      const sw = $('#btFullPower'); const note = $('#btNote'); const log = $('#btLog');
+      if (!d || !d.ok) { st.textContent = '读取失败'; return; }
+      st.textContent = !d.available ? '不可用' : (d.powered ? '已开启 · ' + (d.controller || '') : '已关闭');
+      if (sw) { sw.classList.toggle('on', !!d.powered); sw.disabled = !d.available; sw.onclick = async () => {
+        const r = await api('/api/bluetooth/power', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: !d.powered }) }).catch(() => null);
+        toast(r && r.ok ? '已切换蓝牙' : ((r && r.error) || '操作失败')); refresh();
+      }; }
+      if (note) note.textContent = d.available ? (d.discovering ? '正在扫描附近设备…' : '可配对音频设备与键鼠；点击设备右侧按钮操作。') : ((d.error || '未检测到蓝牙适配器') + '（可在终端执行 sudo apt install bluez 安装工具）');
+      const list = (arr, boxId) => {
+        const el = $(boxId); if (!el) return;
+        el.innerHTML = (arr || []).length ? arr.map(x => `<div class="dev-item">
+          <div class="dev-item-main"><b>${escapeHtml(x.name || x.mac || '')}</b>
+            <em>${escapeHtml(x.mac || '')}${x.connected ? ' · 已连接' : ''}${x.paired ? ' · 已配对' : ''}${x.trusted ? ' · 已信任' : ''}${x.type && x.type !== 'unknown' ? ' · ' + escapeHtml(x.type) : ''}</em></div>
+          <div class="dev-item-acts">
+            ${!x.paired ? `<button class="mini" data-bt-act="pair" data-bt-mac="${escapeHtml(x.mac)}">配对</button>` : ''}
+            ${!x.connected ? `<button class="mini" data-bt-act="connect" data-bt-mac="${escapeHtml(x.mac)}">连接</button>` : `<button class="mini" data-bt-act="disconnect" data-bt-mac="${escapeHtml(x.mac)}">断开</button>`}
+            ${x.trusted ? '' : `<button class="mini" data-bt-act="trust" data-bt-mac="${escapeHtml(x.mac)}">信任</button>`}
+            <button class="mini danger" data-bt-act="remove" data-bt-mac="${escapeHtml(x.mac)}">移除</button>
+            <button class="mini danger" data-bt-act="block" data-bt-mac="${escapeHtml(x.mac)}">忽略</button>
+          </div></div>`).join('') : '<div class="media-empty">暂无设备</div>';
+        $$('[data-bt-act]', el).forEach(b => b.addEventListener('click', async () => {
+          const r = await api('/api/extras/bluetooth/action', { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: b.dataset.btAct, mac: b.dataset.btMac }) }).catch(() => null);
+          if (log) { log.hidden = false; log.textContent = (r && (r.log || r.error)) || '无输出'; }
+          toast(r && r.ok ? '操作完成' : ((r && r.error) || '操作失败'));
+          setTimeout(refresh, 600);
+        }));
+      };
+      list(d.devices || [], '#btDevices');
+      list(d.audio || [], '#btAudio');
+      list(d.inputs || [], '#btInputs');
+      const sr = $('#btRefreshBtn'); if (sr) sr.onclick = refresh;
+      const sb = $('#btScanBtn'); if (sb) sb.onclick = async () => {
+        sb.disabled = true;
+        if (log) { log.hidden = false; log.textContent = '正在扫描附近蓝牙设备（5 秒）…'; }
+        const r = await api('/api/extras/bluetooth/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seconds: 5 }) }).catch(() => null);
+        if (sb && sb.isConnected) sb.disabled = false;
+        if (log) { log.hidden = false; log.textContent = r && r.ok ? ('发现 ' + ((r.devices || []).length) + ' 个新设备') : ((r && r.error) || '扫描失败'); }
+        if (r && r.ok && log) log.textContent += '\n' + (r.devices || []).map(x => x.name + '  ' + x.mac).join('\n');
+        refresh();
+      };
+    };
+    refresh();
+  },
+};
+
+/* v4.28 页面卸载清理：释放定时器与临时字幕 URL，降低长时间运行内存增长 */
+window.addEventListener('pagehide', () => {
+  try { stopDevTimer(); } catch (e) {}
+  try { if (typeof transferStopPoll === 'function') transferStopPoll(); } catch (e) {}
+  try { if (VIDEO_SUB_URL) URL.revokeObjectURL(VIDEO_SUB_URL); } catch (e) {}
+});
 
 /* ---------------- v4.26：嵌入窗口（?embed=<app>）启动与消息桥 ---------------- */
 if (IS_EMBED) {
@@ -5006,12 +7171,31 @@ if (IS_EMBED) {
     if (d.ploxCmd === 'appearance') {
       if (d.theme === 'dark' || d.theme === 'light') { document.documentElement.dataset.theme = d.theme; state.theme = d.theme; }
       if (d.motion === 'full' || d.motion === 'lite' || d.motion === 'off') { document.documentElement.dataset.motion = d.motion; state.motion = d.motion; }
+      if (d.anims) { const a = String(d.anims); document.documentElement.dataset.animWin = a[0] || '1'; document.documentElement.dataset.animIsland = a[1] || '1'; document.documentElement.dataset.animPanel = a[2] || '1'; }
       return;
     }
-    if (d.ploxCmd !== 'music' || EMBED_APP !== 'music') return;
-    if (d.cmd === 'toggle') toggleMusic();
-    else if (d.cmd === 'prev') musicNext(-1);
-    else if (d.cmd === 'next') musicNext(1);
+    if (d.ploxCmd === 'media-seek') {
+      const ratio = Math.max(0, Math.min(1, Number(d.ratio) || 0));
+      if (EMBED_APP === 'music') {
+        const a = musicAudio();
+        if (a && isFinite(a.duration) && a.duration > 0) { try { a.currentTime = ratio * a.duration; } catch (e) {} }
+      } else if (EMBED_APP === 'video') {
+        const v = VIDEO_CTL.el;
+        if (v && isFinite(v.duration) && v.duration > 0) { try { v.currentTime = ratio * v.duration; } catch (e) {} }
+      }
+      updateIsland();
+      return;
+    }
+    if (d.ploxCmd !== 'music') return;
+    if (EMBED_APP === 'music') {
+      if (d.cmd === 'toggle') toggleMusic();
+      else if (d.cmd === 'prev') musicNext(-1);
+      else if (d.cmd === 'next') musicNext(1);
+    } else if (EMBED_APP === 'video') {
+      if (d.cmd === 'toggle' && VIDEO_CTL.toggle) VIDEO_CTL.toggle();
+      else if (d.cmd === 'prev' && VIDEO_CTL.next) VIDEO_CTL.next(-1);
+      else if (d.cmd === 'next' && VIDEO_CTL.next) VIDEO_CTL.next(1);
+    }
   });
   setTimeout(bootEmbedApp, 0);
 }
@@ -5019,12 +7203,14 @@ if (IS_EMBED) {
 function bootEmbedApp() {
   const app = EMBED_APP;
   const arg = EMBED_ARG;
+  applyUiPrefs();
   embedPost({ type: 'ready' });
   try {
     if (app === 'guard') { openGuard().catch(() => {}); return; }
     if (app === 'defaults') { openDefaultApps(); return; }
     if (app === 'net') { openNetworkSettings(); return; }
     if (app === 'image') { openImageViewer(arg || ''); return; }
+    if (app === 'ppt') { openPresentation(arg || ''); return; }
     if (app === 'video') { openMediaPlayer('video', arg || ''); return; }
     if (app === 'music') { openMediaPlayer('music', arg || ''); return; }
     if (app === 'editor') {

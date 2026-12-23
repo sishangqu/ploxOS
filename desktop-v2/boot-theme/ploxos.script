@@ -1,0 +1,188 @@
+# ploxOS Vega boot splash (v4.38) - aurora glow, comet ring, shimmer bar
+Window.SetBackgroundTopColor(0.018, 0.028, 0.075);
+Window.SetBackgroundBottomColor(0.035, 0.055, 0.130);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+center_x = screen_x + screen_w / 2;
+center_y = screen_y + screen_h / 2;
+
+scale = 1.0;
+if (screen_w < 1200) {
+    scale = 0.62;
+}
+
+# ---- background ----
+bg_img = Image("bg.png").Scale(screen_w, screen_h);
+bg_sprite = Sprite(bg_img);
+bg_sprite.SetPosition(screen_x, screen_y, 0);
+
+# ---- moving aurora glows ----
+glow_a_img = Image("glow_cyan.png").Scale(620 * scale, 620 * scale);
+glow_a = Sprite(glow_a_img);
+glow_a.SetOpacity(0.34);
+glow_a.SetPosition(center_x + 160 * scale, center_y - 250 * scale, 1);
+glow_b_img = Image("glow_violet.png").Scale(720 * scale, 720 * scale);
+glow_b = Sprite(glow_b_img);
+glow_b.SetOpacity(0.30);
+glow_b.SetPosition(center_x - 330 * scale, center_y + 120 * scale, 1);
+glow_c_img = Image("glow_pink.png").Scale(420 * scale, 420 * scale);
+glow_c = Sprite(glow_c_img);
+glow_c.SetOpacity(0.16);
+glow_c.SetPosition(center_x + 300 * scale, center_y + 190 * scale, 1);
+
+# ---- logo ----
+logo_img = Image("logo.png");
+logo_w = 700 * scale;
+logo_h = logo_img.GetHeight() * (logo_w / logo_img.GetWidth());
+logo_img = logo_img.Scale(logo_w, logo_h);
+logo_x = center_x - logo_w / 2;
+logo_y = center_y - 240 * scale;
+logo_sprite = Sprite(logo_img);
+logo_sprite.SetPosition(logo_x, logo_y, 3);
+logo_sprite.SetOpacity(0.0);
+
+# ---- comet ring spinner (24 frames) ----
+ring_imgs = [ Image("ring_00.png"), Image("ring_01.png"), Image("ring_02.png"),
+              Image("ring_03.png"), Image("ring_04.png"), Image("ring_05.png"),
+              Image("ring_06.png"), Image("ring_07.png"), Image("ring_08.png"),
+              Image("ring_09.png"), Image("ring_10.png"), Image("ring_11.png"),
+              Image("ring_12.png"), Image("ring_13.png"), Image("ring_14.png"),
+              Image("ring_15.png"), Image("ring_16.png"), Image("ring_17.png"),
+              Image("ring_18.png"), Image("ring_19.png"), Image("ring_20.png"),
+              Image("ring_21.png"), Image("ring_22.png"), Image("ring_23.png") ];
+ring_size = 112 * scale;
+for (i = 0; i < 24; i++) {
+    ring_imgs[i] = ring_imgs[i].Scale(ring_size, ring_size);
+}
+ring_x = center_x - ring_size / 2;
+ring_y = center_y + 8 * scale;
+ring_sprite = Sprite(ring_imgs[0]);
+ring_sprite.SetPosition(ring_x, ring_y, 4);
+ring_sprite.SetOpacity(0.0);
+
+# ---- progress bar ----
+bar_w = 560 * scale;
+bar_h = 16 * scale;
+bar_x = center_x - bar_w / 2;
+bar_y = center_y + 170 * scale;
+bar_bg_img = Image("bar_bg.png").Scale(bar_w, bar_h);
+bar_bg_sprite = Sprite(bar_bg_img);
+bar_bg_sprite.SetPosition(bar_x, bar_y, 4);
+bar_bg_sprite.SetOpacity(0.0);
+
+bar_fill_orig = Image("bar_fill.png").Scale(bar_w, bar_h);
+bar_fill_sprite = Sprite();
+bar_fill_sprite.SetPosition(bar_x, bar_y, 5);
+bar_fill_sprite.SetOpacity(0.0);
+
+shimmer_w = 130 * scale;
+shimmer_h = bar_h;
+shimmer_img = Image("shimmer.png").Scale(shimmer_w, shimmer_h);
+shimmer_sprite = Sprite(shimmer_img);
+shimmer_sprite.SetPosition(bar_x, bar_y, 6);
+shimmer_sprite.SetOpacity(0.0);
+
+# ---- status text ----
+status_img = Image("status.png");
+status_w = 500 * scale;
+status_h = status_img.GetHeight() * (status_w / status_img.GetWidth());
+status_img = status_img.Scale(status_w, status_h);
+status_sprite = Sprite(status_img);
+status_sprite.SetPosition(center_x - status_w / 2, bar_y + 34 * scale, 5);
+status_sprite.SetOpacity(0.0);
+
+# ---- animation state ----
+tick = 0;
+anim_tick = 0;
+anim_frame = 0;
+intro = 0;
+shimmer_x = 0;
+bar_progress = 0.08;
+bar_target = 0.08;
+
+fun clamp01(v) {
+    if (v < 0.0) { return 0.0; }
+    if (v > 1.0) { return 1.0; }
+    return v;
+}
+
+fun refresh_callback () {
+    tick++;
+    if (intro < 26) {
+        intro++;
+        op = intro / 26.0;
+        logo_sprite.SetOpacity(op);
+        ring_sprite.SetOpacity(op);
+        bar_bg_sprite.SetOpacity(op);
+        bar_fill_sprite.SetOpacity(op);
+        shimmer_sprite.SetOpacity(op * 0.9);
+        status_sprite.SetOpacity(op);
+    }
+    # drifting aurora glows
+    if (tick % 2 == 0) {
+        t = tick * 0.018;
+        glow_a.SetPosition(center_x + (140 + Math.Sin(t) * 150) * scale,
+                           center_y + (-250 + Math.Cos(t * 0.8) * 55) * scale, 1);
+        glow_a.SetOpacity(0.26 + 0.12 * Math.Sin(t * 1.3));
+        glow_b.SetPosition(center_x + (-330 + Math.Cos(t * 0.7) * 120) * scale,
+                           center_y + (120 + Math.Sin(t * 0.9) * 70) * scale, 1);
+        glow_b.SetOpacity(0.22 + 0.10 * Math.Sin(t * 1.1 + 1.2));
+        glow_c.SetPosition(center_x + (300 + Math.Sin(t * 1.2 + 2.0) * 90) * scale,
+                           center_y + (190 + Math.Cos(t * 1.0) * 45) * scale, 1);
+        glow_c.SetOpacity(0.12 + 0.06 * Math.Sin(t * 1.4 + 2.4));
+    }
+    # spinner frames
+    anim_tick++;
+    if (anim_tick >= 2) {
+        anim_tick = 0;
+        anim_frame++;
+        if (anim_frame >= 24) {
+            anim_frame = 0;
+        }
+        ring_sprite.SetImage(ring_imgs[anim_frame]);
+    }
+    # progress smooth & shimmer
+    if (intro >= 26) {
+        diff = bar_target - bar_progress;
+        if (diff > 0.002) {
+            bar_progress = bar_progress + diff * 0.06;
+            p = clamp01(bar_progress);
+            if (p < 0.05) { p = 0.05; }
+            fw = bar_w * p;
+            if (fw < 12) { fw = 12; }
+            bar_fill_sprite.SetImage(bar_fill_orig.Scale(fw, bar_h));
+            bar_fill_sprite.SetPosition(bar_x, bar_y, 5);
+        }
+        if (tick % 2 == 0) {
+            range_w = bar_w - shimmer_w - 4;
+            if (range_w < 8) { range_w = 8; }
+            shimmer_x = shimmer_x + 7 * scale;
+            if (shimmer_x > range_w) {
+                shimmer_x = 0;
+            }
+            shimmer_sprite.SetPosition(bar_x + 2 + shimmer_x, bar_y, 6);
+        }
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun update_initial_bar () {
+    p = clamp01(bar_target);
+    if (p < 0.05) { p = 0.05; }
+    fw = bar_w * p;
+    if (fw < 12) { fw = 12; }
+    bar_fill_sprite.SetImage(bar_fill_orig.Scale(fw, bar_h));
+    bar_fill_sprite.SetPosition(bar_x, bar_y, 5);
+}
+fun boot_progress_callback (progress, time) {
+    if (progress > 0.0) {
+        if (progress < 0.05) { progress = 0.05; }
+        if (progress > 1.0) { progress = 1.0; }
+        bar_target = progress;
+    }
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+update_initial_bar();

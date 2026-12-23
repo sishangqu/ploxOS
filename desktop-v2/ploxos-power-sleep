@@ -1,0 +1,29 @@
+#!/bin/sh
+# ploxOS v4.43 Vega: sleep / hibernate helper (runs as root via sudo -n)
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MODE="${1:-mem}"
+LOG=/tmp/ploxos-power-sleep.log
+{
+  echo "[$(date '+%F %T')] power-sleep mode=$MODE"
+  sync
+  sleep 0.8
+  if [ "$MODE" = "disk" ]; then
+    if [ -f /swapfile ] && ! grep -q '^/swapfile ' /proc/swaps 2>/dev/null; then
+      swapon /swapfile >>"$LOG" 2>&1 || true
+    fi
+    if systemctl hibernate >>"$LOG" 2>&1; then
+      echo "hibernate via systemd ok" >>"$LOG"
+    else
+      echo "systemd hibernate failed, trying /sys/power/state disk" >>"$LOG"
+      echo disk > /sys/power/state 2>>"$LOG" || true
+    fi
+  else
+    if systemctl suspend >>"$LOG" 2>&1; then
+      echo "suspend via systemd ok" >>"$LOG"
+    else
+      echo "systemd suspend failed, trying /sys/power/state mem" >>"$LOG"
+      echo mem > /sys/power/state 2>>"$LOG" || true
+    fi
+  fi
+} >>"$LOG" 2>&1 &
+exit 0
