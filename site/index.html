@@ -604,16 +604,16 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-left">
             <div class="dl-badge"><i></i><span>v4.43 Vega · 稳定版 · 2026-12-23</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。解压后得到 <code>ploxOS-v4.43-amd64.iso</code>，可写入 U 盘启动，也可直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。由于 GitHub Release 单文件上限 2 GB，镜像以两卷提供：两卷下载到同一目录后执行 <code>cat ploxOS-v4.43-amd64.zip.001 ploxOS-v4.43-amd64.zip.002 &gt; ploxOS-v4.43-amd64.zip</code> 合并，解压得到 <code>ploxOS-v4.43-amd64.iso</code>，可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="/download">
-                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 ISO 压缩包 · 2.5 GB</span>
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.43/ploxOS-v4.43-amd64.zip.001" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases" target="_blank" rel="noopener">
-                <svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub Releases</span>
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.43/ploxOS-v4.43-amd64.zip.002" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 2/2 · 1.12 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.43-amd64.zip · 2,675,591,362 bytes · zip SHA256 校验见右侧</span></div>
+            <div class="dl-file"><span>ploxOS-v4.43-amd64.zip.001 + .002 · 合并后 2,675,591,362 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Releases</a></span></div>
             <div class="dl-alt">
               <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.43.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
@@ -627,7 +627,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载并核对上方 zip SHA256，解压得到 <code>ploxOS-v4.43-amd64.iso</code>（2,675,591,168 字节）。</span></div>
+              <div class="step"><span>下载两卷到同一目录，执行 <code>cat ploxOS-v4.43-amd64.zip.001 ploxOS-v4.43-amd64.zip.002 &gt; ploxOS-v4.43-amd64.zip</code>（Windows 用 <code>copy /b</code> 或 7-Zip 打开 .001），核对 zip SHA256 后解压得到 <code>ploxOS-v4.43-amd64.iso</code>（2,675,591,168 字节）。</span></div>
               <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.43-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
               <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.43-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
@@ -651,7 +651,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.43 的 zip 压缩包约 2.5 GB（2,675,591,362 字节），解压后得到可引导 ISO。可以直接用 QEMU 等虚拟机加载 ISO 体验，也可以写入 U 盘在实体机上启动，再安装到硬盘。</span></p>
+          <p><span>v4.43 的 zip 压缩包约 2.5 GB（2,675,591,362 字节），因 GitHub 单文件上限 2 GB 分为两卷下载：<code>ploxOS-v4.43-amd64.zip.001</code>（1.37 GiB）和 <code>.002</code>（1.12 GiB）；两卷合并后解压得到可引导 ISO，可以直接用 QEMU 等虚拟机加载体验，也可以写入 U 盘在实体机上启动，再安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>本地 AI 助手需要联网吗？</span></summary>
