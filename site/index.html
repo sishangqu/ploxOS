@@ -613,7 +613,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-left">
             <div class="dl-badge"><i></i><span>v4.49 Vega · 稳定版 · 2026-12-25</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。Slim 重打包后镜像已压至 <b>1.96 GiB</b>（zip 2,102,717,683 字节），低于 GitHub 单文件 2 GiB 上限，可直接下载单个 <code>ploxOS-v4.49-amd64.zip</code>；下方同时保留 <code>.zip.001/.002</code> 分卷供旧版应用内更新器使用。解压得到 <code>ploxOS-v4.49-amd64.iso</code>（2,109,396,992 字节），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。Slim 重打包后镜像已压至 <b>1.96 GiB</b>（zip 2,102,717,683 字节），低于 GitHub 单文件 2 GiB 上限，可直接下载单个 <code>ploxOS-v4.49-amd64.zip</code>；下方同时保留 <code>.zip.001/.002</code> 分卷供旧版应用内更新器使用。解压得到 <code>ploxOS-v4.49-amd64-slim.iso</code>（2,109,396,992 字节），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
               <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载完整 zip · 1.96 GiB</span>
@@ -636,9 +636,9 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载单个 <code>ploxOS-v4.49-amd64.zip</code>（1.96 GiB），核对右侧 zip SHA256 后解压得到 <code>ploxOS-v4.49-amd64.iso</code>（2,109,396,992 字节，1.96 GiB）。若使用分卷 .001/.002，合并后与完整 zip 完全一致。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.49-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.49-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载单个 <code>ploxOS-v4.49-amd64.zip</code>（1.96 GiB），核对右侧 zip SHA256 后解压得到 <code>ploxOS-v4.49-amd64-slim.iso</code>（2,109,396,992 字节，1.96 GiB）。若使用分卷 .001/.002，合并后与完整 zip 完全一致。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.49-amd64-slim.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.49-amd64-slim.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
