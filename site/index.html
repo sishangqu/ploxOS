@@ -359,15 +359,15 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
       <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳，把多窗口磁吸分屏、置顶置底、灵动岛、独立本地 AI 助手、全局媒体控制与保密箱装进一块干净的屏幕。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.49 镜像</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.49 镜像 · 1.96 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
         </a>
       </div>
       <div class="hero-meta">
-        <span>基于 Debian 12</span><i></i><span>x86_64 · Live ISO</span><i></i><span>ISO 约 2.5 GB（zip）</span><i></i><span>持续更新</span>
+        <span>基于 Debian 12</span><i></i><span>x86_64 · Live ISO</span><i></i><span>zip 约 1.96 GiB（单文件，&lt;2 GiB）</span><i></i><span>持续更新</span>
       </div>
     </div>
 
@@ -549,7 +549,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.49 · 24 小时制日期和时间</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="系统更新 · 应用内下载分卷、合并并校验 SHA256（界面实测）">
-          <img src="assets/v449-update.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.49 系统更新页显示新版本 4.50 有更新、升级包 2.54 GB 两个分卷、更新说明与应用内下载并校验按钮">
+          <img src="assets/v449-update.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.49 系统更新页显示有新版本、升级包分卷信息、更新说明与应用内下载并校验按钮">
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.49 · 应用内更新与分卷校验</span></span><small>Chromium 界面实测</small></figcaption>
         </figure>
       </div>
@@ -613,18 +613,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-left">
             <div class="dl-badge"><i></i><span>v4.49 Vega · 稳定版 · 2026-12-25</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。由于 GitHub Release 单文件上限 2 GB，镜像以两卷提供：两卷下载到同一目录后执行 <code>cat ploxOS-v4.49-amd64.zip.001 ploxOS-v4.49-amd64.zip.002 &gt; ploxOS-v4.49-amd64.zip</code> 合并，解压得到 <code>ploxOS-v4.49-amd64.iso</code>，可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。Slim 重打包后镜像已压至 <b>1.96 GiB</b>（zip 2,102,717,683 字节），低于 GitHub 单文件 2 GiB 上限，可直接下载单个 <code>ploxOS-v4.49-amd64.zip</code>；下方同时保留 <code>.zip.001/.002</code> 分卷供旧版应用内更新器使用。解压得到 <code>ploxOS-v4.49-amd64.iso</code>（2,109,396,992 字节），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001" target="_blank" rel="noopener">
-                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载完整 zip · 1.96 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002" target="_blank" rel="noopener">
-                <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 2/2 · 1.18 GiB</span>
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 1/2 · 1.46 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.49-amd64.zip.001 + .002 · 合并后 2,730,981,570 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Releases</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.49-amd64.zip · 2,102,717,683 bytes（1.96 GiB）· 另有 .001/.002 分卷备用 · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Releases</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.49.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.49-slim.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -632,11 +632,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">21dc7fff3777ef08307f7c97d484e0957f9bbe9105d98f76888afd10aa4f3c87</code>
+              <code id="shaText">93d1664094bc179a84438cf8207611cc93e60b977bf14bb897e8056b0471534f</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载两卷到同一目录，执行 <code>cat ploxOS-v4.49-amd64.zip.001 ploxOS-v4.49-amd64.zip.002 &gt; ploxOS-v4.49-amd64.zip</code>（Windows 用 <code>copy /b</code> 或 7-Zip 打开 .001），核对 zip SHA256 后解压得到 <code>ploxOS-v4.49-amd64.iso</code>（2,730,981,376 字节）。</span></div>
+              <div class="step"><span>下载单个 <code>ploxOS-v4.49-amd64.zip</code>（1.96 GiB），核对右侧 zip SHA256 后解压得到 <code>ploxOS-v4.49-amd64.iso</code>（2,109,396,992 字节，1.96 GiB）。若使用分卷 .001/.002，合并后与完整 zip 完全一致。</span></div>
               <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.49-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
               <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.49-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
@@ -660,7 +660,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.49 的 zip 压缩包约 2.54 GB（2,730,981,376 字节），因 GitHub 单文件上限 2 GB 分为两卷下载：<code>ploxOS-v4.49-amd64.zip.001</code>（1.37 GiB）和 <code>.002</code>（1.18 GiB）；两卷合并后解压得到可引导 ISO，可以直接用 QEMU 等虚拟机加载体验，也可以写入 U 盘在实体机上启动，再安装到硬盘。</span></p>
+          <p><span>v4.49 Slim 的单个 zip 为 2,102,717,683 字节（1.96 GiB，低于 2 GiB 单文件上限），解压得到 2,109,396,992 字节（1.96 GiB）的可引导 ISO。另提供 <code>ploxOS-v4.49-amd64.zip.001</code>（1.46 GiB）与 <code>.002</code>（0.49 GiB）分卷兼容旧版应用内更新器；解压后的 ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>本地 AI 助手需要联网吗？</span></summary>

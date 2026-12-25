@@ -2,13 +2,14 @@
   "version": "4.49",
   "name": "Vega",
   "date": "2026-12-25",
-  "notes": "v4.49 稳定维护版：全系统固定 24 小时制（移除 12 小时开关，顶栏/桌面/锁屏/灵动岛/任务栏一致）；系统更新不再使用失效的 .iso 直链，改为应用内下载 .zip.001/.zip.002 分卷 → 自动合并 → Release SHA256 校验，支持断点续传与进度/取消；修复首次点击窗口内控件不生效；应用沙箱启用 bubblewrap 真实文件系统隔离（禁止文件/仅主目录/全部文件）并保留断网隔离；蓝牙、真休眠、双供电策略与 HP 打印真机联调仍需实体硬件验证。",
+  "notes": "v4.49 稳定维护版（Slim 重打包，2026-12-25）：全系统固定 24 小时制；应用内分卷下载+断点续传+SHA256 校验；首次点击修复；bubblewrap 应用沙箱。 Slim 版将 squashfs 改为 xz 压缩并精简约 400 MB 无用固件/文档，ISO 2.11 GB、zip 2.10 GB（1.96 GiB），低于 GitHub 2 GiB 单文件限制，功能不变。",
   "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49",
   "downloads": {
     "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001",
     "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip",
     "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-SHA256.txt",
     "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49"
   },
-  "zip_bytes": 2730981570
+  "zip_bytes": 2102717683
 }
