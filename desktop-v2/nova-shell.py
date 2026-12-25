@@ -110,6 +110,61 @@ def main():
         view.set_zoom_level(1.0)
     except Exception:
         pass
+
+    # v4.47：为 Web 桌面的 <input type="file">（上传桌面壁纸）提供原生 GTK 文件选择器
+    def on_run_file_chooser(_view, request):
+        dlg = None
+        try:
+            dlg = Gtk.FileChooserDialog(title="选择图片", parent=win,
+                                        action=Gtk.FileChooserAction.OPEN)
+            dlg.add_button("取消", Gtk.ResponseType.CANCEL)
+            dlg.add_button("选择", Gtk.ResponseType.ACCEPT)
+            dlg.set_default_response(Gtk.ResponseType.ACCEPT)
+            img_f = Gtk.FileFilter()
+            img_f.set_name("图片 (JPG / PNG / WebP)")
+            for mt in ("image/jpeg", "image/png", "image/webp"):
+                img_f.add_mime_type(mt)
+            # 部分文件没有 MIME 识别时用后缀兜底
+            for pat in ("*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.PNG", "*.JPEG", "*.WEBP"):
+                img_f.add_pattern(pat)
+            dlg.add_filter(img_f)
+            all_f = Gtk.FileFilter()
+            all_f.set_name("所有文件")
+            all_f.add_pattern("*")
+            dlg.add_filter(all_f)
+            for start in ("/home/nova/Pictures", "/home/nova", os.path.expanduser("~")):
+                if os.path.isdir(start):
+                    try:
+                        dlg.set_current_folder(start)
+                    except Exception:
+                        pass
+                    break
+            resp = dlg.run()
+            fn = dlg.get_filename() if resp == Gtk.ResponseType.ACCEPT else None
+            if fn and os.path.isfile(fn):
+                # WebKitFileChooserRequest.select_files 需要本地绝对路径（不是 file:// URI）
+                path = os.path.abspath(fn)
+                request.select_files([path])
+                print("[file-chooser] selected:", path, flush=True)
+            else:
+                request.cancel()
+        except Exception as ex:
+            print("[file-chooser] error:", repr(ex), flush=True)
+            try:
+                request.cancel()
+            except Exception:
+                pass
+        finally:
+            if dlg is not None:
+                try:
+                    dlg.destroy()
+                except Exception:
+                    pass
+        return True
+    try:
+        view.connect("run-file-chooser", on_run_file_chooser)
+    except Exception:
+        pass
     # 用 ScrolledWindow 包住 WebView：禁止它把「内容自然高度」反馈给窗口，
     # 否则窗口会被撑到全屏，正好盖住底部 48px 任务栏。
     sw = Gtk.ScrolledWindow()

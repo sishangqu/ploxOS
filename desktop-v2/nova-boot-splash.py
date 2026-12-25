@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ploxOS v4.43 Vega X11 boot splash overlay.
+"""ploxOS v4.45 Vega X11 boot splash overlay.
 
 在 X 会话启动后、Web 桌面第一帧就绪前显示全屏极光动画；独立进程运行，
 不阻塞 Openbox / 后端 / 桌面壳并行启动；首帧就绪后自动收起。

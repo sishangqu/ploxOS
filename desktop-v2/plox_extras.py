@@ -1,9 +1,10 @@
-"""ploxOS v4.43 Vega — 系统扩展模块。
+"""ploxOS v4.45 Vega — 系统扩展模块。
 
 提供：快速状态采样（/dev/shm 共享快路径）、电源策略、配置导出导入、
 蓝牙/打印机/手绘板外设管理、ploxOS 自身增量更新检测、应用沙箱权限。
 所有接口均在本机运行，不依赖云端；缺少系统工具时会返回明确状态。
 """
+import base64
 import os
 import re
 import glob
@@ -528,7 +529,7 @@ def backup_export(ui_state=None):
             if isinstance(ui_state, dict):
                 z.writestr("config/ui-state.json", json.dumps(ui_state, ensure_ascii=False, indent=2))
             manifest = {
-                "format": 1, "created": stamp, "app": "ploxOS", "version": "4.43",
+                "format": 1, "created": stamp, "app": "ploxOS", "version": "4.45",
                 "sections": ["system-settings", "desktop-layout", "vault-key-config",
                              "account-config", "power-policy", "permissions"],
             }
@@ -882,7 +883,7 @@ def printer_action(action, name):
         tmp = os.path.join(tempfile.gettempdir(), "ploxos-print-test.txt")
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                f.write("ploxOS v4.43 打印测试页\n\n如果你看到这页，说明打印机与 CUPS 工作正常。\n")
+                f.write("ploxOS v4.45 打印测试页\n\n如果你看到这页，说明打印机与 CUPS 工作正常。\n")
         except Exception as e:
             return {"ok": False, "error": "无法生成测试页：" + str(e)[:100]}
         args = ["lp", "-d", name, tmp] if name else ["lp", tmp]
@@ -1075,3 +1076,194 @@ def memory_reclaim():
     after = _rss_bytes()
     return {"ok": True, "before_mb": round(before / 1048576, 1), "after_mb": round(after / 1048576, 1),
             "freed_mb": round(max(0, before - after) / 1048576, 2), "ts": time.time(), "windows_closed": 0}
+
+# --------------------------------------------------------------------------
+# 10. 桌面壁纸上传（v4.47）
+# --------------------------------------------------------------------------
+WALL_MAX_BYTES = 12 * 1024 * 1024
+WALL_TYPES = {
+    "image/jpeg": ("jpg", (b"\xff\xd8\xff",)),
+    "image/png": ("png", (b"\x89PNG\r\n\x1a\n",)),
+    "image/webp": ("webp", (b"RIFF",)),
+}
+
+
+def wallpaper_get():
+    d = _load("wallpaper.json", {})
+    if not isinstance(d, dict):
+        d = {}
+    fn = os.path.basename(str(d.get("file") or ""))
+    has = bool(fn) and os.path.isfile(_conf_path(fn))
+    ts = int(d.get("ts") or 0) if has else 0
+    return {"ok": True, "has": has, "name": str(d.get("name") or "") if has else "",
+            "ts": ts, "url": ("/api/extras/wallpaper/image?v=%d" % ts) if has else ""}
+
+
+def wallpaper_image():
+    d = _load("wallpaper.json", {})
+    if not isinstance(d, dict):
+        return None, None
+    fn = os.path.basename(str(d.get("file") or ""))
+    if not fn:
+        return None, None
+    p = _conf_path(fn)
+    if not os.path.isfile(p):
+        return None, None
+    ctype = str(d.get("ctype") or "image/jpeg")
+    if ctype not in WALL_TYPES:
+        ctype = "image/jpeg"
+    try:
+        if os.path.getsize(p) > WALL_MAX_BYTES:
+            return None, None
+        with open(p, "rb") as f:
+            return f.read(), ctype
+    except Exception:
+        return None, None
+
+
+def wallpaper_set(payload):
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "参数无效"}
+    action = str(payload.get("action") or "set")
+    if action == "clear":
+        with _LOCK:
+            for ext in ("jpg", "png", "webp"):
+                try:
+                    os.remove(_conf_path("wallpaper." + ext))
+                except OSError:
+                    pass
+            _save("wallpaper.json", {})
+        return wallpaper_get()
+    if action != "set":
+        return {"ok": False, "error": "未知操作"}
+    data_url = str(payload.get("data_url") or "").strip()
+    m = re.match(r"^data:(image/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$", data_url, re.S)
+    if not m:
+        return {"ok": False, "error": "仅支持 JPG / PNG / WebP 图片"}
+    ctype = m.group(1).strip().lower()
+    if ctype == "image/jpg":
+        ctype = "image/jpeg"
+    try:
+        raw = base64.b64decode(re.sub(r"\s+", "", m.group(2)), validate=True)
+    except Exception:
+        return {"ok": False, "error": "图片数据损坏，无法解析"}
+    if len(raw) < 32:
+        return {"ok": False, "error": "图片内容为空"}
+    if len(raw) > WALL_MAX_BYTES:
+        return {"ok": False, "error": "图片过大（上限 12MB），请压缩后重试"}
+    ext, magics = WALL_TYPES[ctype]
+    if not any(raw.startswith(x) for x in magics):
+        return {"ok": False, "error": "图片格式与内容不匹配"}
+    if ctype == "image/webp" and (len(raw) < 12 or raw[8:12] != b"WEBP"):
+        return {"ok": False, "error": "WebP 图片数据无效"}
+    name = os.path.basename(str(payload.get("name") or "wallpaper"))[:80]
+    with _LOCK:
+        try:
+            os.makedirs(CONF_DIR, mode=0o700, exist_ok=True)
+            for old in ("jpg", "png", "webp"):
+                try:
+                    os.remove(_conf_path("wallpaper." + old))
+                except OSError:
+                    pass
+            target = _conf_path("wallpaper." + ext)
+            tmp = target + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(raw)
+            os.replace(tmp, target)
+            try:
+                os.chmod(target, 0o600)
+            except OSError:
+                pass
+            ts = int(time.time())
+            _save("wallpaper.json", {"file": "wallpaper." + ext, "ctype": ctype,
+                                     "name": name, "ts": ts})
+        except Exception as ex:
+            return {"ok": False, "error": "保存壁纸失败：%s" % str(ex)[:80]}
+    return wallpaper_get()
+
+
+# --------------------------------------------------------------------------
+# 11. 系统通知聚合（v4.47）
+# --------------------------------------------------------------------------
+NOTIF_MAX = 80
+NOTIF_TONES = ("info", "ok", "warn")
+
+
+def _notif_doc():
+    d = _load("notifications.json", {"items": [], "ver": 0})
+    if not isinstance(d, dict):
+        d = {"items": [], "ver": 0}
+    items = d.get("items")
+    if not isinstance(items, list):
+        items = []
+    clean = []
+    for x in items:
+        if not isinstance(x, dict) or not x.get("sub"):
+            continue
+        clean.append({
+            "id": str(x.get("id") or ""),
+            "title": str(x.get("title") or "系统通知")[:48],
+            "app": str(x.get("app") or "系统")[:28],
+            "sub": str(x.get("sub") or "")[:600],
+            "tone": x.get("tone") if x.get("tone") in NOTIF_TONES else "info",
+            "ts": float(x.get("ts") or 0),
+            "read": bool(x.get("read")),
+        })
+    return {"items": clean[:NOTIF_MAX], "ver": int(d.get("ver") or 0)}
+
+
+def _notif_payload(doc, limit=40):
+    items = doc.get("items") or []
+    unread = sum(1 for x in items if not x.get("read"))
+    try:
+        lim = max(1, min(int(limit or 40), NOTIF_MAX))
+    except Exception:
+        lim = 40
+    return {"ok": True, "items": items[:lim], "total": len(items), "unread": unread,
+            "ver": doc.get("ver", 0)}
+
+
+def notifications_get(limit=40):
+    with _LOCK:
+        return _notif_payload(_notif_doc(), limit)
+
+
+def notifications_action(payload):
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "参数无效"}
+    action = str(payload.get("action") or "add")
+    with _LOCK:
+        doc = _notif_doc()
+        items = list(doc.get("items") or [])
+        ver = int(doc.get("ver") or 0) + 1
+        if action == "add":
+            sub = " ".join(str(payload.get("sub") or "").split()).strip()[:600]
+            if not sub:
+                return {"ok": False, "error": "通知内容为空"}
+            title = " ".join(str(payload.get("title") or "系统通知").split()).strip()[:48] or "系统通知"
+            app = " ".join(str(payload.get("app") or "系统").split()).strip()[:28] or "系统"
+            tone = payload.get("tone") if payload.get("tone") in NOTIF_TONES else "info"
+            now = time.time()
+            # 1.2 秒内同来源同内容去重，避免一次操作重复入队
+            if items and items[0].get("sub") == sub and items[0].get("app") == app and \
+                    now - float(items[0].get("ts") or 0) < 1.2:
+                return _notif_payload({"items": items, "ver": doc.get("ver", 0)})
+            item = {"id": "%d-%d" % (int(now * 1000), len(items) + 1), "title": title,
+                    "app": app, "sub": sub, "tone": tone, "ts": round(now, 3), "read": False}
+            items = [item] + items
+            items = items[:NOTIF_MAX]
+            _save("notifications.json", {"items": items, "ver": ver})
+        elif action == "read":
+            for x in items:
+                x["read"] = True
+            _save("notifications.json", {"items": items, "ver": ver})
+        elif action == "clear":
+            items = []
+            _save("notifications.json", {"items": [], "ver": ver})
+        elif action == "delete":
+            nid = str(payload.get("id") or "")
+            items = [x for x in items if str(x.get("id")) != nid]
+            _save("notifications.json", {"items": items, "ver": ver})
+        else:
+            return {"ok": False, "error": "未知操作"}
+        return _notif_payload({"items": items, "ver": ver})

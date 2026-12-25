@@ -1,5 +1,5 @@
 #!/bin/sh
-# ploxOS v4.43 Vega: sleep / hibernate helper (runs as root via sudo -n)
+# ploxOS v4.45 Vega: sleep / hibernate helper (runs as root via sudo -n)
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MODE="${1:-mem}"
 LOG=/tmp/ploxos-power-sleep.log

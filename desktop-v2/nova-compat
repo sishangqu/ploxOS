@@ -1,5 +1,5 @@
 #!/bin/sh
-# ploxOS 兼容层 nova-compat v4.43
+# ploxOS 兼容层 nova-compat v4.45
 #   为 /opt/nova-apps 下解包安装的程序提供运行环境，并支持 AppImage / Windows 程序
 #
 #   nova-compat status              查看各层状态

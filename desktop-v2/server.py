@@ -690,7 +690,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.43",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.48",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -2310,7 +2310,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.43", "pretty": "ploxOS v4.43 (Vega)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.48", "pretty": "ploxOS v4.48 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -4065,6 +4065,376 @@ def wm_cmd_push(cmd, wid=""):
         return {"ok": True, "seq": WM_CMD_SEQ}
 
 
+# ---------- v4.44：多工作桌面（虚拟工作区）状态与同步 ----------
+# v4.46：支持最多 12 个工作桌面，可新建 / 命名 / 重命名 / 删除 / 排序
+WS_DEFAULT_NAMES = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+WS_MAX = 12
+WS_CFG = os.path.join(HOME, ".config", "ploxos", "workspaces.json")
+_WS_LOCK = threading.Lock()
+_WS_STATE = {"current": 0, "names": list(WS_DEFAULT_NAMES), "ver": 1, "loaded": False}
+_WS_NATIVE = {}          # 原生 X11/Wine 窗口 wid -> 工作桌面编号（按工作桌面隔离显示）
+_WS_SWITCH_HIDDEN = set()  # 因切换工作桌面而被最小化的原生窗口，回到所属桌面时恢复
+
+
+def _ws_clean_names(raw):
+    out = []
+    if isinstance(raw, list):
+        for x in raw[:WS_MAX]:
+            t = " ".join(str(x or "").replace("\n", " ").replace("\r", " ").split()).strip()
+            if t:
+                out.append(t[:20])
+    return out or list(WS_DEFAULT_NAMES)
+
+
+def _ws_load_locked():
+    if _WS_STATE.get("loaded"):
+        return
+    _WS_STATE["loaded"] = True
+    names = list(WS_DEFAULT_NAMES)
+    cur = 0
+    try:
+        with open(WS_CFG, "r", encoding="utf-8") as f:
+            cfg = json.load(f) or {}
+        names = _ws_clean_names(cfg.get("names"))
+        cur = int(cfg.get("current", 0) or 0) % len(names)
+    except Exception:
+        names = list(WS_DEFAULT_NAMES)
+        cur = 0
+    _WS_STATE["names"] = names
+    _WS_STATE["current"] = cur
+
+
+def _ws_snap_locked():
+    _ws_load_locked()
+    names = list(_WS_STATE.get("names") or WS_DEFAULT_NAMES)
+    cur = int(_WS_STATE.get("current", 0) or 0) % len(names)
+    return {"ok": True, "current": cur, "total": len(names), "names": names,
+            "ver": int(_WS_STATE.get("ver", 1) or 1)}
+
+
+def workspace_info():
+    with _WS_LOCK:
+        return _ws_snap_locked()
+
+
+def _ws_persist(cur, names):
+    try:
+        os.makedirs(os.path.dirname(WS_CFG), exist_ok=True)
+        tmp = WS_CFG + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"current": cur, "names": list(names)}, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, WS_CFG)
+    except Exception:
+        pass
+
+
+def _ws_push_cmd(cmd, **kw):
+    global WM_CMD_SEQ
+    with WM_LOCK:
+        WM_CMD_SEQ += 1
+        rec = {"seq": WM_CMD_SEQ, "cmd": cmd, "ts": time.time()}
+        rec.update(kw)
+        WM_CMD_QUEUE.append(rec)
+        if len(WM_CMD_QUEUE) > 200:
+            del WM_CMD_QUEUE[:len(WM_CMD_QUEUE) - 150]
+
+
+def _wm_is_hidden(wid):
+    try:
+        xp = subprocess.run([shutil.which("xprop") or "xprop", "-id", wid, "_NET_WM_STATE"],
+                            capture_output=True, text=True, timeout=0.6, env=_wm_x_env()).stdout
+        return "_NET_WM_STATE_HIDDEN" in xp
+    except Exception:
+        return False
+
+
+def _x11_iconify(wid):
+    """用 XIconifyWindow 最小化原生窗口（Openbox 标准 ICCCM 路径，无需 xdotool）。"""
+    try:
+        import ctypes
+        x11 = ctypes.CDLL("libX11.so.6")
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XIconifyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int]
+        x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        d = x11.XOpenDisplay(b":0")
+        if not d:
+            return False
+        try:
+            w = int(str(wid), 16)
+            x11.XIconifyWindow(d, w, 0)
+            x11.XSync(d, 0)
+        finally:
+            x11.XCloseDisplay(d)
+        return True
+    except Exception:
+        return False
+
+
+def _ws_restore_native(to_ws):
+    """恢复映射到 to_ws 且是被工作桌面切换隐藏的原生窗口。"""
+    env = _wm_x_env()
+    wmctrl = shutil.which("wmctrl") or "/usr/bin/wmctrl"
+    for wid, ws in list(_WS_NATIVE.items()):
+        if ws != to_ws or wid not in _WS_SWITCH_HIDDEN:
+            continue
+        try:
+            r = subprocess.run([wmctrl, "-i", "-a", wid], capture_output=True, text=True,
+                               timeout=1.2, env=env)
+            if r.returncode != 0:
+                subprocess.run([wmctrl, "-i", "-R", wid], capture_output=True, text=True,
+                               timeout=1.2, env=env)
+        except Exception:
+            pass
+        _WS_SWITCH_HIDDEN.discard(wid)
+
+
+def _ws_native_apply(old, new):
+    """切换工作桌面时隔离原生 X11/Wine 窗口：离开的窗口最小化，所属窗口恢复。"""
+    try:
+        wins = _wm_native_windows(max_age=0)
+    except Exception:
+        return
+    ids = []
+    for w in wins:
+        wid = str(w.get("wid") or "")
+        if not wid:
+            continue
+        ids.append(wid)
+        if wid not in _WS_NATIVE:
+            _WS_NATIVE[wid] = old
+    for k in list(_WS_NATIVE.keys()):
+        if k not in ids:
+            _WS_NATIVE.pop(k, None)
+            _WS_SWITCH_HIDDEN.discard(k)
+    # 先把旧桌面仍未最小化的原生窗口收起来
+    for wid in ids:
+        if _WS_NATIVE.get(wid) != old or wid in _WS_SWITCH_HIDDEN:
+            continue
+        if _wm_is_hidden(wid):
+            continue
+        if _x11_iconify(wid):
+            _WS_SWITCH_HIDDEN.add(wid)
+    # 恢复新桌面所属、且是被工作桌面切换隐藏的窗口
+    _ws_restore_native(new)
+    with _WM_NATIVE_LOCK:
+        _WM_NATIVE_CACHE["ts"] = 0.0
+
+
+def _ws_filter_native(wins):
+    cur = int(workspace_info().get("current", 0) or 0)
+    out = []
+    for w in wins:
+        wid = str(w.get("wid") or "")
+        if wid:
+            if wid not in _WS_NATIVE:
+                _WS_NATIVE[wid] = cur
+            if _WS_NATIVE.get(wid) != cur:
+                continue
+        out.append(w)
+    return out
+
+
+def workspace_switch(to=None, delta=None):
+    """切换工作桌面：先更新后端共享状态并持久化，再推送命令给 Web 窗口管理器。"""
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        total = info["total"]
+        cur = info["current"]
+        names = info["names"]
+        try:
+            if to is not None and str(to) != "":
+                nxt = int(to) % total
+            else:
+                nxt = (cur + int(delta or 1)) % total
+        except Exception:
+            nxt = (cur + 1) % total
+        changed = nxt != cur
+        _WS_STATE["current"] = nxt
+        if changed:
+            _WS_STATE["ver"] = info["ver"] + 1
+        info = _ws_snap_locked()
+        info["changed"] = changed
+    if changed:
+        _ws_persist(nxt, names)
+        _ws_native_apply(cur, nxt)
+        _ws_push_cmd("workspace", ws=nxt)
+    return info
+
+
+def workspace_add(name=None):
+    """新建工作桌面（最多 12 个）：追加并自动切换过去。"""
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        names = list(info["names"])
+        if len(names) >= WS_MAX:
+            return {"ok": False, "error": "最多只能创建 12 个工作桌面", **info}
+        old_cur = info["current"]
+        raw = " ".join(str(name or "").split()).strip()[:20]
+        if not raw:
+            n = len(names) + 1
+            while ("桌面 %d" % n) in names:
+                n += 1
+            raw = "桌面 %d" % n
+        names.append(raw)
+        new_idx = len(names) - 1
+        map_ = list(range(len(names) - 1))
+        _WS_STATE["names"] = names
+        _WS_STATE["current"] = new_idx
+        _WS_STATE["ver"] = info["ver"] + 1
+        _ws_persist(new_idx, names)
+        info = _ws_snap_locked()
+        info["added"] = new_idx
+    _ws_native_apply(old_cur, new_idx)
+    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    return info
+
+
+def workspace_rename(index, name):
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        names = list(info["names"])
+        try:
+            idx = int(index)
+        except Exception:
+            return {"ok": False, "error": "无效的工作桌面编号", **info}
+        if idx < 0 or idx >= len(names):
+            return {"ok": False, "error": "无效的工作桌面编号", **info}
+        new_name = " ".join(str(name or "").split()).strip()[:20]
+        if not new_name:
+            return {"ok": False, "error": "桌面名称不能为空", **info}
+        names[idx] = new_name
+        _WS_STATE["names"] = names
+        _WS_STATE["ver"] = info["ver"] + 1
+        _ws_persist(info["current"], names)
+        info = _ws_snap_locked()
+    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"],
+                 map=list(range(len(info["names"]))))
+    return info
+
+
+def workspace_delete(index):
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        names = list(info["names"])
+        total = len(names)
+        try:
+            idx = int(index)
+        except Exception:
+            return {"ok": False, "error": "无效的工作桌面编号", **info}
+        if idx < 0 or idx >= total:
+            return {"ok": False, "error": "无效的工作桌面编号", **info}
+        if total <= 1:
+            return {"ok": False, "error": "至少保留一个工作桌面", **info}
+        old_cur = info["current"]
+        if idx < old_cur:
+            new_cur = old_cur - 1
+        elif idx == old_cur:
+            new_cur = min(idx, total - 2)
+        else:
+            new_cur = old_cur
+        names.pop(idx)
+        map_ = []
+        for i in range(total):
+            if i == idx:
+                map_.append(new_cur)
+            elif i < idx:
+                map_.append(i)
+            else:
+                map_.append(i - 1)
+        _WS_STATE["names"] = names
+        _WS_STATE["current"] = new_cur
+        _WS_STATE["ver"] = info["ver"] + 1
+        _ws_persist(new_cur, names)
+        info = _ws_snap_locked()
+    # 原生窗口跟随所属桌面重新编号；已被移到当前桌面的原生窗口恢复显示
+    for wid, ws in list(_WS_NATIVE.items()):
+        if 0 <= ws < len(map_):
+            _WS_NATIVE[wid] = map_[ws]
+    _ws_restore_native(new_cur)
+    with _WM_NATIVE_LOCK:
+        _WM_NATIVE_CACHE["ts"] = 0.0
+    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    return info
+
+
+def workspace_reorder(src, dst):
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        names = list(info["names"])
+        total = len(names)
+        try:
+            a, b = int(src), int(dst)
+        except Exception:
+            return {"ok": False, "error": "无效的排序位置", **info}
+        if a < 0 or a >= total or b < 0 or b >= total:
+            return {"ok": False, "error": "无效的排序位置", **info}
+        if a == b:
+            return info
+        old_cur = info["current"]
+        ids = list(range(total))
+        moved = ids.pop(a)
+        ids.insert(b, moved)
+        map_ = [0] * total
+        for new_pos, old_pos in enumerate(ids):
+            map_[old_pos] = new_pos
+        new_names = [names[old_pos] for old_pos in ids]
+        new_cur = map_[old_cur]
+        _WS_STATE["names"] = new_names
+        _WS_STATE["current"] = new_cur
+        _WS_STATE["ver"] = info["ver"] + 1
+        _ws_persist(new_cur, new_names)
+        info = _ws_snap_locked()
+    for wid, ws in list(_WS_NATIVE.items()):
+        if 0 <= ws < len(map_):
+            _WS_NATIVE[wid] = map_[ws]
+    with _WM_NATIVE_LOCK:
+        _WM_NATIVE_CACHE["ts"] = 0.0
+    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    return info
+
+
+def workspace_move_window(win_id, target):
+    """v4.46：把指定窗口移动到目标工作桌面（Win11 任务视图 / 窗口菜单）。"""
+    with _WS_LOCK:
+        info = _ws_snap_locked()
+        total = len(info["names"])
+        cur = int(info["current"])
+        try:
+            idx = int(target)
+        except Exception:
+            return {"ok": False, "error": "无效的桌面编号", **info}
+        if idx < 0 or idx >= total:
+            return {"ok": False, "error": "无效的桌面编号", **info}
+        wid = str(win_id or "").strip()
+        if not wid:
+            return {"ok": False, "error": "缺少窗口编号", **info}
+        if idx == cur:
+            return {"ok": False, "error": "窗口已在当前桌面", **info}
+        target_name = info["names"][idx]
+    if wid.startswith("x11:"):
+        raw = wid[4:]
+        try:
+            int(raw, 16)
+        except Exception:
+            return {"ok": False, "error": "无效的原生窗口编号", **info}
+        with _WS_LOCK:
+            _WS_NATIVE[raw] = idx
+            _WS_SWITCH_HIDDEN.add(raw)
+        ok_icon = _x11_iconify(raw)
+        with _WM_NATIVE_LOCK:
+            _WM_NATIVE_CACHE["ts"] = 0.0
+        out = dict(info)
+        out.update({"ok": True, "id": wid, "ws": idx, "name": target_name, "native": True,
+                    "iconified": bool(ok_icon)})
+        return out
+    _ws_push_cmd("window_move", id=wid, ws=idx)
+    out = dict(info)
+    out.update({"ok": True, "id": wid, "ws": idx, "name": target_name})
+    return out
+
+
 # ---------- v4.31：原生 X11 / Wine 窗口纳入任务栏与窗口管理 ----------
 _WM_NATIVE_CACHE = {"ts": 0.0, "wins": [], "err": ""}
 _WM_NATIVE_LOCK = threading.Lock()
@@ -4314,7 +4684,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.43")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.48")))
             if path == "/api/extras/bluetooth":
                 return self._json(plox_extras.bluetooth_full())
             if path == "/api/extras/printer":
@@ -4327,17 +4697,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(plox_extras.session_get())
             if path == "/api/extras/lock-wallpaper":
                 return self._json(plox_extras.lock_wallpaper_get())
+            if path == "/api/extras/wallpaper":
+                return self._json(plox_extras.wallpaper_get())
+            if path == "/api/extras/wallpaper/image":
+                raw, ctype = plox_extras.wallpaper_image()
+                if raw is None:
+                    return self._json({"ok": False, "error": "尚未设置桌面壁纸"}, 404)
+                return self._send(200, raw, ctype=ctype, cache=False)
+            if path == "/api/extras/notifications":
+                lim = q.get("limit", ["40"])[0]
+                return self._json(plox_extras.notifications_get(lim))
             if path == "/api/wm/state":
                 with WM_LOCK:
                     web_wins = list(WM_STATE["wins"])
                     viewport = WM_STATE["viewport"]
                     wm_meta = WM_STATE["wm"]
                     ts = WM_STATE["ts"]
-                native_wins = _wm_native_windows()
+                native_wins = _ws_filter_native(_wm_native_windows())
                 # 原生窗口如果已被用户最小化，仍保留在状态里（任务栏需要显示并支持恢复）；
                 # 自动铺屏逻辑由 tile_windows 自己跳过 hidden 窗口。
                 return self._json({"ok": True, "wins": web_wins + native_wins,
                                    "native_count": len(native_wins),
+                                   "workspace": workspace_info(),
                                    "viewport": viewport, "wm": wm_meta,
                                    "ts": ts, "server_ts": time.time()})
             if path == "/api/wm/cmd":
@@ -4411,6 +4792,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(plox_extras.session_set(data))
             if path == "/api/extras/lock-wallpaper":
                 return self._json(plox_extras.lock_wallpaper_set(data))
+            if path == "/api/extras/wallpaper":
+                return self._json(plox_extras.wallpaper_set(data))
+            if path == "/api/extras/notifications":
+                return self._json(plox_extras.notifications_action(data))
         except Exception as e:
             return self._json({"ok": False, "error": str(e)[:200]}, 500)
         return self._json({"ok": False, "error": "not found"}, 404)
@@ -4570,6 +4955,8 @@ class Handler(BaseHTTPRequestHandler):
         if blocked:
             return self._json(blocked[1], blocked[0])
 
+        if path == "/api/workspaces":
+            return self._json(workspace_info())
         if path.startswith("/api/extras/") or path.startswith("/api/monitor/") or path.startswith("/api/wm/") or path == "/api/state/fast" or path == "/api/power/policy" or path == "/api/power/capabilities":
             return self._extras_get(path, parsed)
         if path.startswith("/api/compat/"):
@@ -4728,6 +5115,19 @@ class Handler(BaseHTTPRequestHandler):
         if blocked:
             return self._json(blocked[1], blocked[0])
         data = self._body()
+
+        if path == "/api/workspaces/switch":
+            return self._json(workspace_switch(data.get("to"), data.get("delta")))
+        if path == "/api/workspaces/add":
+            return self._json(workspace_add(data.get("name")))
+        if path == "/api/workspaces/rename":
+            return self._json(workspace_rename(data.get("index"), data.get("name")))
+        if path == "/api/workspaces/delete":
+            return self._json(workspace_delete(data.get("index")))
+        if path == "/api/workspaces/reorder":
+            return self._json(workspace_reorder(data.get("from"), data.get("to")))
+        if path == "/api/workspaces/move_window":
+            return self._json(workspace_move_window(data.get("id"), data.get("ws")))
 
         # ---------- v4.24：Web 桌面首帧就绪通知（任务栏按顺序滑入） ----------
         if path == "/api/shell/ready":

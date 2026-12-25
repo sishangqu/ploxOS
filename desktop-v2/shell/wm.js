@@ -40,6 +40,11 @@
   let snapPreviewEl = null;
   let SNAP_ZONE = '';
   const RECENT_HISTORY = [];
+  let WS_TOTAL = 4;
+  let WS_NAMES = ['桌面 1', '桌面 2', '桌面 3', '桌面 4'];
+  let CURRENT_WS = 0;
+  let WS_INITED = false;
+  let WS_HUD_TIMER = 0;
 
   const AI_SRC = {
     win: { ready: null, loading: false, progress: 0, stage: '', using: false, open: false },
@@ -68,6 +73,163 @@
     } catch (e) {}
     if (arg) src += '&arg=' + encodeURIComponent(arg);
     return src;
+  }
+
+  /* ---------------- v4.44：多工作桌面 ---------------- */
+  function wsWins() {
+    return [...wins.values()].filter(w => w.ws === CURRENT_WS);
+  }
+
+  function showWorkspaceHud() {
+    if (!WS_INITED) return;
+    const el = document.getElementById('wsHud');
+    const txt = document.getElementById('wsHudText');
+    if (!el) return;
+    if (txt) txt.textContent = WS_NAMES[CURRENT_WS] || ('桌面 ' + (CURRENT_WS + 1));
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(WS_HUD_TIMER);
+    WS_HUD_TIMER = setTimeout(() => el.classList.remove('show'), 1400);
+  }
+
+  function clearVideoFsForHidden(ws) {
+    let any = false;
+    wins.forEach(w => {
+      if (w.ws !== ws && w.videoFs) {
+        w.videoFs = false;
+        w.el.classList.remove('video-fs');
+        const saved = w.videoPrev || { mode: 'auto', prevMode: 'auto' };
+        w.mode = saved.mode || 'auto';
+        w.prevMode = saved.prevMode || 'auto';
+        w.videoPrev = null;
+        rebuildControls(w);
+        any = true;
+      }
+    });
+    if (any && ![...wins.values()].some(x => x.videoFs)) document.body.classList.remove('video-fs-active');
+  }
+
+  function applyWorkspaceLocal(n, opts) {
+    if (!Number.isFinite(WS_TOTAL) || WS_TOTAL < 1) WS_TOTAL = 1;
+    let to = Number(n);
+    if (!Number.isFinite(to)) to = 0;
+    to = ((Math.round(to) % WS_TOTAL) + WS_TOTAL) % WS_TOTAL;
+    const o = opts || {};
+    if (WS_INITED && to === CURRENT_WS && !o.force) return;
+    closeLayoutPop(true);
+    if (WS_INITED) clearVideoFsForHidden(to);
+    CURRENT_WS = to;
+    WS_INITED = true;
+    let best = null;
+    wins.forEach(w => {
+      const active = w.ws === CURRENT_WS;
+      const wasHidden = w.el.classList.contains('ws-hidden');
+      w.el.classList.toggle('ws-hidden', !active);
+      if (!active) {
+        w.el.classList.remove('focused', 'ws-enter');
+      } else {
+        if (wasHidden && !o.init) {
+          w.el.classList.remove('ws-enter');
+          void w.el.offsetWidth;
+          w.el.classList.add('ws-enter');
+          setTimeout(() => w.el.classList.remove('ws-enter'), 280);
+        }
+        if (!w.min && (!best || w.z > best.z)) best = w;
+      }
+    });
+    focusedId = best ? best.id : null;
+    if (best) best.z = ++zSeq;
+    wins.forEach(w => {
+      w.el.classList.toggle('focused', w.id === focusedId && w.ws === CURRENT_WS);
+      applyZ(w);
+    });
+    layout();
+    updateChrome();
+    syncIsland();
+    if (menuOpen) renderWinMenu();
+    if (!o.init) showWorkspaceHud();
+  }
+
+  function switchWorkspace(n, opts) {
+    const o = opts || {};
+    applyWorkspaceLocal(n, o);
+    if (o.notifyServer !== false) {
+      try {
+        fetch('/api/workspaces/switch', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ to: CURRENT_WS }) }).catch(() => {});
+      } catch (e) {}
+    }
+  }
+
+  function loadWorkspaceState() {
+    try {
+      fetch('/api/workspaces').then(r => r.json()).then(info => {
+        if (!info || info.ok === false) return;
+        if (Array.isArray(info.names) && info.names.length) {
+          WS_NAMES = info.names.slice();
+          WS_TOTAL = WS_NAMES.length;
+        }
+        applyWorkspaceLocal(Number(info.current) || 0, { init: true, notifyServer: false });
+      }).catch(() => {});
+    } catch (e) {}
+  }
+
+  function syncWorkspaceMeta(c) {
+    const oldCur = CURRENT_WS;
+    const cur = Number(c.current);
+    let remapped = false;
+    if (Array.isArray(c.map) && c.map.length) {
+      wins.forEach(w => {
+        const nw = c.map[w.ws];
+        if (nw !== undefined && nw !== null && nw !== w.ws) { w.ws = nw; remapped = true; }
+      });
+    }
+    if (Array.isArray(c.names) && c.names.length) {
+      WS_NAMES = c.names.slice();
+      WS_TOTAL = WS_NAMES.length;
+    }
+    if (!Number.isFinite(WS_TOTAL) || WS_TOTAL < 1) WS_TOTAL = 1;
+    wins.forEach(w => { if (w.ws < 0 || w.ws >= WS_TOTAL) { w.ws = Number.isFinite(cur) ? cur : 0; remapped = true; } });
+    const to = Number.isFinite(cur) ? ((cur % WS_TOTAL) + WS_TOTAL) % WS_TOTAL : oldCur;
+    if (remapped || to !== CURRENT_WS || !WS_INITED) {
+      applyWorkspaceLocal(to, { force: true });
+    } else {
+      if (menuOpen) renderWinMenu();
+      updateChrome();
+      showWorkspaceHud();
+    }
+  }
+
+  /* v4.46：把窗口移动到指定工作桌面（Win11 任务视图 / 窗口菜单） */
+  function moveWinToWorkspace(id, ws, opts) {
+    const w = wins.get(String(id));
+    if (!w) return false;
+    const o = opts || {};
+    const total = Math.max(1, WS_TOTAL);
+    let target = Number(ws);
+    if (!Number.isFinite(target)) return false;
+    target = ((Math.round(target) % total) + total) % total;
+    if (target === w.ws) return false;
+    const targetName = WS_NAMES[target] || ('桌面 ' + (target + 1));
+    try { if (w.videoFs) exitVideoFs(w); } catch (e) {}
+    w.ws = target;
+    if (target !== CURRENT_WS) {
+      // 移出当前桌面：立即隐藏并重新整理当前桌面的窗口
+      applyWorkspaceLocal(CURRENT_WS, { force: true, init: true, notifyServer: false });
+    } else {
+      w.min = false;
+      w.el.classList.remove('min');
+      applyWorkspaceLocal(target, { force: true, notifyServer: false });
+    }
+    toast('已将「' + (w.title || w.app.name) + '」移动到「' + targetName + '」');
+    if (!o.fromServer) {
+      try {
+        fetch('/api/workspaces/move_window', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: w.id, ws: target }) }).catch(() => {});
+      } catch (e) {}
+    }
+    return true;
   }
 
   function layoutSoon() {
@@ -250,7 +412,12 @@
     const W = wmEl.clientWidth;
     const H = wmEl.clientHeight;
     if (W < 50 || H < 50) return;
-    const visible = [...wins.values()].filter(w => !w.min);
+    wins.forEach(w => {
+      const active = w.ws === CURRENT_WS;
+      if (active === w.el.classList.contains('ws-hidden')) w.el.classList.toggle('ws-hidden', !active);
+      if (!active) w.el.classList.remove('focused');
+    });
+    const visible = [...wins.values()].filter(w => w.ws === CURRENT_WS && !w.min);
     const tiledVisible = visible.filter(w => w.mode !== 'free');
     const freeWins = visible.filter(w => w.mode === 'free');
     visible.forEach(w => {
@@ -284,10 +451,11 @@
     reportTimer = setTimeout(() => {
       try {
         const wr = wmEl.getBoundingClientRect();
-        const list = [...wins.values()].map(w => {
+        const list = [...wins.values()].filter(w => w.ws === CURRENT_WS).map(w => {
           const r = w.el.getBoundingClientRect();
           return {
             id: w.id, app_id: w.app.id || '', name: w.app.name, title: w.title || w.app.name,
+            ws: w.ws,
             icon: w.app.icon || 'apps', cls: w.app.cls || 'g-apps',
             min: !!w.min, focused: w.id === focusedId, mode: w.mode,
             topmost: !!w.topmost, bottommost: !!w.bottommost,
@@ -295,7 +463,8 @@
           };
         });
         fetch('/api/wm/report', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ wins: list, viewport: { w: window.innerWidth, h: window.innerHeight },
+          body: JSON.stringify({ wins: list, workspace: CURRENT_WS,
+            viewport: { w: window.innerWidth, h: window.innerHeight },
             wm: { x: Math.round(wr.left), y: Math.round(wr.top), w: Math.round(wr.width), h: Math.round(wr.height) } }) }).catch(() => {});
       } catch (e) {}
     }, 160);
@@ -395,10 +564,10 @@
           if (zone === 'left' || zone === 'right' || zone === 'top' || zone === 'bottom') {
             w.mode = zone;
             w.free = null;
-            wins.forEach(o => { if (o !== w && o.mode === zone) { o.mode = 'auto'; rebuildControls(o); } });
+            wsWins().forEach(o => { if (o !== w && o.mode === zone) { o.mode = 'auto'; rebuildControls(o); } });
           } else if (zone === 'tl' || zone === 'tr' || zone === 'bl' || zone === 'br') {
             w.mode = 'quad'; w.corner = zone; w.free = null;
-            wins.forEach(o => { if (o !== w && o.mode === 'quad' && o.corner === zone) { o.mode = 'auto'; rebuildControls(o); } });
+            wsWins().forEach(o => { if (o !== w && o.mode === 'quad' && o.corner === zone) { o.mode = 'auto'; rebuildControls(o); } });
           } else {
             clampFree(w);
           }
@@ -455,6 +624,12 @@
       e.stopPropagation();
       const act = b.dataset.wact;
       const id = layoutPopWin;
+      if (act === 'movews') {
+        const tws = Number(b.dataset.ws);
+        closeLayoutPop(true);
+        if (id) moveWinToWorkspace(id, tws);
+        return;
+      }
       closeLayoutPop(true);
       if (!id) return;
       if (act === 'tile') autoTileAll();
@@ -484,6 +659,15 @@
       '</div>' +
       '<button class="wlp-tile" data-wact="tile" role="menuitem"><span class="wlp-ico">' + WIC.tile + '</span>' +
         '<span class="wlp-tile-txt"><b>自动铺屏</b><em>整理所有可见窗口；最小化窗口不参与</em></span></button>' +
+      '<div class="wlp-move"><div class="wlp-move-h"><b>移动到工作桌面</b><span>点击放置</span></div>' +
+        '<div class="wlp-move-grid">' +
+          WS_NAMES.map(function (nm, i) {
+            const on = i === CURRENT_WS;
+            return '<button class="wlp-mini wlp-desk' + (on ? ' on' : '') + '" data-wact="movews" data-ws="' + i + '"' +
+              (on ? ' disabled' : '') + ' title="' + (on ? '窗口已在当前桌面' : '移动到 ' + escapeHtml(nm)) + '" role="menuitem">' +
+              escapeHtml(nm) + '</button>';
+          }).join('') +
+        '</div></div>' +
       '<div class="wlp-foot">' +
         '<button class="wlp-mini' + (w.topmost ? ' on' : '') + '" data-wact="pinTop" role="menuitem">' + (w.topmost ? '取消置顶' : '窗口置顶') + '</button>' +
         '<button class="wlp-mini' + (w.bottommost ? ' on' : '') + '" data-wact="pinBottom" role="menuitem">' + (w.bottommost ? '取消置底' : '窗口置底') + '</button>' +
@@ -564,7 +748,7 @@
     iframe.src = buildSrc(app.id, opts && opts.arg);
     const w = {
       id: app.id, app, el, iframe, mode: 'auto', prevMode: 'auto', corner: 'tl',
-      min: false, z: ++zSeq, title: app.name, videoFs: false, videoPrev: null,
+      ws: CURRENT_WS, min: false, z: ++zSeq, title: app.name, videoFs: false, videoPrev: null,
       free: null, topmost: false, bottommost: false, openedAt: Date.now(),
     };
     rebuildControls(w);
@@ -610,6 +794,7 @@
   function focusWin(id) {
     const w = wins.get(id);
     if (!w) return;
+    if (w.ws !== CURRENT_WS) switchWorkspace(w.ws);
     const changedMin = w.min;
     if (w.min) {
       w.min = false;
@@ -625,7 +810,7 @@
   }
 
   function nextFocusable() {
-    const list = [...wins.values()].filter(w => !w.min).sort((a, b) => b.z - a.z);
+    const list = wsWins().filter(w => !w.min).sort((a, b) => b.z - a.z);
     return list.length ? list[0].id : null;
   }
 
@@ -722,11 +907,11 @@
         if (idx >= QUAD_ORDER.length - 1) { w.mode = 'auto'; w.corner = 'tl'; }
         else w.corner = QUAD_ORDER[idx + 1];
       } else {
-        w.corner = QUAD_ORDER.find(c => ![...wins.values()].some(o => o !== w && o.mode === 'quad' && o.corner === c)) || 'tl';
+        w.corner = QUAD_ORDER.find(c => !wsWins().some(o => o !== w && o.mode === 'quad' && o.corner === c)) || 'tl';
         w.mode = 'quad'; w.free = null;
       }
       if (w.mode === 'quad') {
-        wins.forEach(o => {
+        wsWins().forEach(o => {
           if (o !== w && o.mode === 'quad' && o.corner === w.corner) { o.mode = 'auto'; rebuildControls(o); }
         });
       }
@@ -740,7 +925,7 @@
       if (w.mode === act) {
         w.mode = 'auto';
       } else {
-        wins.forEach(o => { if (o !== w && o.mode === act) { o.mode = 'auto'; rebuildControls(o); } });
+        wsWins().forEach(o => { if (o !== w && o.mode === act) { o.mode = 'auto'; rebuildControls(o); } });
         w.mode = act; w.free = null;
       }
       rebuildControls(w);
@@ -787,8 +972,8 @@
     closeLayoutPop();
     if (LAYOUT_LOCK) return;
     withLayoutLock(() => {
-      const vis = [...wins.values()].filter(w => !w.min);
-      if (!vis.length) { toast('当前没有可见窗口（最小化的窗口不会参与铺屏）'); return; }
+      const vis = wsWins().filter(w => !w.min);
+      if (!vis.length) { toast('当前工作桌面没有可见窗口（最小化的窗口不会参与铺屏）'); return; }
       vis.forEach(w => {
         if (w.videoFs) exitVideoFs(w);
         w.mode = 'auto';
@@ -802,7 +987,7 @@
       updateChrome();
       syncIsland();
       renderWinMenu();
-      const hiddenCount = wins.size - vis.length;
+      const hiddenCount = wsWins().length - vis.length;
       toast(vis.length > 1 ? '已自动铺屏：' + vis.length + ' 个窗口' + (hiddenCount ? '（' + hiddenCount + ' 个最小化未计入）' : '') : '已还原窗口铺满');
     });
   }
@@ -813,7 +998,7 @@
   }
 
   function _quadTileAllInner() {
-    const vis = [...wins.values()].filter(w => !w.min).sort((a, b) => b.z - a.z);
+    const vis = wsWins().filter(w => !w.min).sort((a, b) => b.z - a.z);
     if (!vis.length) { toast('还没有打开的应用窗口'); return; }
     if (vis.length > 4) { autoTileAll(); toast('超过 4 个窗口，已自动网格铺屏'); return; }
     vis.forEach(w => {
@@ -829,7 +1014,7 @@
     } else {
       vis.forEach((w, i) => { w.mode = 'quad'; w.corner = QUAD_ORDER[i]; });
     }
-    wins.forEach(rebuildControls);
+    wsWins().forEach(rebuildControls);
     layout();
     updateChrome();
     syncIsland();
@@ -852,6 +1037,7 @@
     }
     const existing = wins.get(id);
     if (existing) {
+      if (existing.ws !== CURRENT_WS) switchWorkspace(existing.ws);
       if (opts && opts.arg) {
         existing.iframe.src = buildSrc(id, opts.arg);
         existing.el.classList.add('loading');
@@ -891,13 +1077,14 @@
     if (w.mode === 'top') return '上半屏分屏';
     if (w.mode === 'bottom') return '下半屏分屏';
     if (w.mode === 'quad') return '四分屏 · ' + (QUAD_LABEL[w.corner] || '左上');
-    const n = [...wins.values()].filter(x => !x.min).length;
+    const n = wsWins().filter(x => !x.min).length;
     return n > 1 ? '自动铺屏' : '窗口';
   }
 
   function updateChrome() {
-    const count = [...wins.values()].length;
-    const visibleCount = [...wins.values()].filter(x => !x.min).length;
+    const list = wsWins();
+    const count = list.length;
+    const visibleCount = list.filter(x => !x.min).length;
     document.body.classList.toggle('has-visible-wins', visibleCount > 0);
     const badge = document.getElementById('winCount');
     if (badge) {
@@ -905,17 +1092,17 @@
       badge.classList.toggle('zero', count === 0);
     }
     const w = focusedId ? wins.get(focusedId) : null;
-    if (w && !w.min) setPage(w.title || w.app.name);
-    else if (!count) setPage('桌面');
-    renderWinMenu();
+    if (w && !w.min && w.ws === CURRENT_WS) setPage(w.title || w.app.name);
+    else if (!count) setPage(WS_NAMES[CURRENT_WS] || '桌面');
+    if (menuOpen) renderWinMenu();
   }
 
   function renderWinMenu() {
     const menu = document.getElementById('winMenu');
     if (!menu || !menuOpen) return;
-    const list = [...wins.values()].sort((a, b) => b.z - a.z);
+    const list = wsWins().sort((a, b) => b.z - a.z);
     menu.innerHTML =
-      '<div class="wm-head"><b>窗口管理</b><span>' + list.length + ' 个窗口 · 自动铺屏</span></div>' +
+      '<div class="wm-head"><b>窗口管理 · ' + escapeHtml(WS_NAMES[CURRENT_WS] || ('桌面 ' + (CURRENT_WS + 1))) + '</b><span>' + list.length + ' 个窗口 · 自动铺屏</span></div>' +
       '<div class="wm-actions">' +
         '<button class="pri" data-wmact="tile">自动铺屏</button>' +
         '<button data-wmact="quadall">四分铺屏</button>' +
@@ -953,10 +1140,10 @@
         if (a === 'tile') autoTileAll();
         else if (a === 'quadall') { quadTileAll(); setWinMenu(false); }
         else if (a === 'minall') {
-          wins.forEach(w => { if (!w.min) action(w.id, 'min'); });
+          wsWins().forEach(w => { if (!w.min) action(w.id, 'min'); });
           setWinMenu(false);
         } else if (a === 'closeall') {
-          [...wins.keys()].forEach(id => closeWin(id));
+          wsWins().map(w => w.id).forEach(id => closeWin(id));
           setWinMenu(false);
         }
         return;
@@ -1009,7 +1196,7 @@
     const play = document.getElementById('islandPlay');
     const hub = document.getElementById('islandHub');
     const assist = wins.get('assistant');
-    const assistOpen = !!(assist && !assist.min);
+    const assistOpen = !!(assist && !assist.min && assist.ws === CURRENT_WS);
     const ready = AI_SRC.win.ready === true;
     const using = !!AI_SRC.win.using;
     const loading = !ready && !!AI_SRC.win.loading;
@@ -1080,11 +1267,11 @@
       if (typeof updateIslandHubInfo === 'function') updateIslandHubInfo();
     } else {
       const fw = focusedId ? wins.get(focusedId) : null;
-      if (fw && !fw.min) {
+      if (fw && !fw.min && fw.ws === CURRENT_WS) {
         mode = 'app';
         cls = 'island appmode expanded';
         titleText = fw.title || fw.app.name;
-        const visible = [...wins.values()].filter(w => !w.min).length;
+        const visible = wsWins().filter(w => !w.min).length;
         subText = visible > 1 ? visible + ' 个窗口 · 正在使用' : '正在使用';
         if (bar) bar.style.width = '0%';
       } else {
@@ -1298,6 +1485,18 @@
       try { localStorage.setItem('nova.motion', d.motion); } catch (err) {}
       return;
     }
+    if (d.type === 'prefs') {
+      // v4.47：设置 iframe 修改色系/壁纸压暗/自定义壁纸后，同步到主桌面与全部已打开窗口
+      try { if (typeof window.ploxRefreshAppearance === 'function') window.ploxRefreshAppearance(d); } catch (err) {}
+      try {
+        for (const w of wins.values()) {
+          if (w.iframe && w.iframe.contentWindow) {
+            w.iframe.contentWindow.postMessage({ ploxCmd: 'appearance-refresh', scheme: d.scheme, wallDim: d.wallDim }, '*');
+          }
+        }
+      } catch (err) {}
+      return;
+    }
     if (d.type === 'embed-state') {
       const srcWin = [...wins.values()].find(w => w.iframe && w.iframe.contentWindow === e.source);
       if (!srcWin) return;
@@ -1372,9 +1571,11 @@
   /* ---------------- 覆盖主桌面入口 ---------------- */
   function hookParentEntries() {
     window.ploxOpenWindows = function () {
-      return [...wins.values()].map(w => ({ id: w.id, name: w.app.name, title: w.title || w.app.name,
-        min: !!w.min, focused: w.id === focusedId, mode: w.mode, topmost: !!w.topmost }));
+      return wsWins().map(w => ({ id: w.id, name: w.app.name, title: w.title || w.app.name,
+        min: !!w.min, focused: w.id === focusedId, mode: w.mode, topmost: !!w.topmost, ws: w.ws }));
     };
+    window.ploxWorkspaceState = function () { return { current: CURRENT_WS, total: WS_TOTAL, names: WS_NAMES.slice() }; };
+    window.ploxWorkspaceSwitch = function (n) { switchWorkspace(n); };
     window.ploxHistory = function () { return RECENT_HISTORY.slice(0, 12); };
     window.ploxMedia = mediaSnapshot;
     window.ploxMediaCmd = mediaCommand;
@@ -1412,6 +1613,7 @@
     bindWinMenu();
     rebindIsland();
     hookParentEntries();
+    loadWorkspaceState();
     window.addEventListener('message', handleMessage);
     window.addEventListener('resize', () => { closeLayoutPop(); layoutSoon(); });
     document.addEventListener('pointerdown', e => {
@@ -1421,6 +1623,11 @@
     }, true);
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape' && layoutPop && !layoutPop.hidden) { closeLayoutPop(); return; }
+      if (e.altKey && e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+        e.preventDefault();
+        switchWorkspace((CURRENT_WS + (e.key === 'PageDown' ? 1 : -1) + WS_TOTAL) % WS_TOTAL);
+        return;
+      }
       if (!focusedId || dragActive) return;
       if (e.altKey && e.shiftKey) {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1459,9 +1666,12 @@
           else if (c.cmd === 'min') action(c.id, 'min');
           else if (c.cmd === 'close') closeWin(c.id);
           else if (c.cmd === 'tile') autoTileAll();
+          else if (c.cmd === 'workspace') applyWorkspaceLocal(Number(c.ws) || 0, { fromServer: true });
+          else if (c.cmd === 'workspace_sync') syncWorkspaceMeta(c);
+          else if (c.cmd === 'window_move') moveWinToWorkspace(c.id, Number(c.ws), { fromServer: true });
         });
       } catch (e) {}
-    }, 1200);
+    }, 400);
     // 主题 / 动效切换时同步到所有已打开的嵌入窗口
     try {
       new MutationObserver(() => {

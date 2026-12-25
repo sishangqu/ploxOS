@@ -1768,6 +1768,7 @@ const SET_PREF_DEFAULT = {
   fontScale: 1, screenTimeout: '5', developer: false, language: 'zh', themeAuto: false,
   iconSize: 76, animWin: true, animIsland: true, animPanel: true,
   lockNotify: false, lockWallpaper: '', lockType: 'default', refreshRate: '',
+  scheme: 'aurora', wallDim: 14,
 };
 const APP_ICON_KEY = 'nova.appIcons';
 const APP_ICON_COLORS = [
@@ -1787,6 +1788,193 @@ function customAppIcon(id) {
   const m = appIconMap();
   return m[id] && m[id].emoji ? m[id] : null;
 }
+const COLOR_SCHEMES = [
+  { id: 'aurora',  name: '极光蓝', sub: '清透蓝紫', swatch: 'linear-gradient(135deg,#bcd4ff,#9ec2ff 46%,#e3d0ff)' },
+  { id: 'ocean',   name: '海盐青', sub: '清爽天青', swatch: 'linear-gradient(135deg,#b3e4ff,#84d2ff 46%,#a7f3f0)' },
+  { id: 'mint',    name: '森野绿', sub: '柔和薄荷', swatch: 'linear-gradient(135deg,#b8f2d8,#8fe8c2 46%,#d7f9cf)' },
+  { id: 'sakura',  name: '樱花粉', sub: '甜润粉紫', swatch: 'linear-gradient(135deg,#ffc7de,#ff9fc4 46%,#e8ccff)' },
+  { id: 'violet',  name: '暮光紫', sub: '深邃紫罗兰', swatch: 'linear-gradient(135deg,#d7c8ff,#baa4ff 46%,#f4c8ff)' },
+  { id: 'sunset',  name: '琥珀暖阳', sub: '温暖橙黄', swatch: 'linear-gradient(135deg,#ffd2a8,#ffb870 46%,#ffe3b0)' },
+  { id: 'rosegold',name: '玫瑰金', sub: '优雅绯红', swatch: 'linear-gradient(135deg,#ffd0c9,#ffb3a8 46%,#ffdcc9)' },
+  { id: 'graphite',name: '曜石灰', sub: '冷静中性', swatch: 'linear-gradient(135deg,#cbd5e1,#aab7c9 46%,#d8dee9)' },
+];
+function applyColorScheme() {
+  try {
+    const id = COLOR_SCHEMES.some(x => x.id === SET_PREFS.scheme) ? SET_PREFS.scheme : 'aurora';
+    document.documentElement.dataset.scheme = id;
+  } catch (e) {}
+}
+let WALLPAPER = { has: false, url: '', name: '', ts: 0 };
+function applyWallpaper() {
+  const el = document.getElementById('wall');
+  if (!el) return;
+  const has = !!(WALLPAPER && WALLPAPER.has && WALLPAPER.url);
+  try {
+    const dimPct = Math.max(0, Math.min(65, Number(SET_PREFS.wallDim === undefined ? 14 : SET_PREFS.wallDim) || 0));
+    const dim = (dimPct / 100).toFixed(2);
+    try { document.documentElement.dataset.wall = has ? '1' : '0'; } catch (e) {}
+    if (has) {
+      const sep = WALLPAPER.url.includes('?') ? '&' : '?';
+      el.classList.add('has-wallpaper');
+      el.style.background = `linear-gradient(rgba(8,12,24,${dim}),rgba(8,12,24,${dim})), url("${WALLPAPER.url}${sep}t=${WALLPAPER.ts || 0}") center / cover no-repeat`;
+    } else {
+      el.classList.remove('has-wallpaper');
+      el.style.background = '';
+    }
+  } catch (e) {}
+  refreshIslandTone();
+}
+let ISLAND_TONE_KEY = '';
+function parseCssColor(str) {
+  str = String(str || '').trim();
+  let m = str.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  m = str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return null;
+}
+function mixRgb(a, b, t) {
+  return [0, 1, 2].map(i => Math.round(a[i] * (1 - t) + b[i] * t));
+}
+function rgbCss(c) { return 'rgb(' + c.map(v => Math.max(0, Math.min(255, Math.round(v)))).join(',') + ')'; }
+function rgbaCss(c, a) { return 'rgba(' + c.map(v => Math.max(0, Math.min(255, Math.round(v)))).join(',') + ',' + a + ')'; }
+function clearIslandTint(root) {
+  ['--isl-tint-a', '--isl-tint-b', '--isl-line', '--isl-shadow'].forEach(k => root.style.removeProperty(k));
+  try { root.dataset.islandTint = '0'; } catch (e) {}
+}
+function applyIslandOrbFromAccent(root) {
+  try {
+    const cs = getComputedStyle(root);
+    const a = parseCssColor(cs.getPropertyValue('--accent')) || [107, 155, 255];
+    const b = parseCssColor(cs.getPropertyValue('--accent2')) || [177, 140, 255];
+    root.style.setProperty('--isl-orb-a', rgbCss(a));
+    root.style.setProperty('--isl-orb-b', rgbCss(b));
+    root.style.setProperty('--isl-orb-glow', rgbaCss(a, 0.78));
+  } catch (e) {}
+}
+function applyIslandTintFromAverage(avg) {
+  try {
+    const root = document.documentElement;
+    const cs = getComputedStyle(root);
+    const acc = parseCssColor(cs.getPropertyValue('--accent')) || [107, 155, 255];
+    const acc2 = parseCssColor(cs.getPropertyValue('--accent2')) || [177, 140, 255];
+    const dimPct = Math.max(0, Math.min(65, Number(SET_PREFS.wallDim === undefined ? 14 : SET_PREFS.wallDim) || 0));
+    const f = 1 - Math.min(.5, dimPct / 100 * 0.8);
+    const c = avg.map(v => v * f);
+    const mx = Math.max(c[0], c[1], c[2]);
+    const mn = Math.min(c[0], c[1], c[2]);
+    let hue;
+    if (mx - mn < 12) {
+      // 近似灰白/纯黑壁纸：借助当前色系生成协调的彩度
+      hue = mixRgb(c, acc, .65);
+    } else {
+      // 提取壁纸主色相并提高彩度，作为灵动岛玻璃底色
+      hue = c.map(v => (v - mn) / Math.max(1, mx - mn) * 112);
+    }
+    const dark = [7, 11, 22];
+    let a = mixRgb(hue, dark, .56);
+    let b = mixRgb(hue, dark, .36);
+    const cap = x => x.map(v => Math.min(v, 112));
+    a = cap(a); b = cap(b);
+    const line = mixRgb(hue, [255, 255, 255], .30);
+    root.style.setProperty('--isl-tint-a', rgbCss(a));
+    root.style.setProperty('--isl-tint-b', rgbCss(b));
+    root.style.setProperty('--isl-line', rgbaCss(line, .58));
+    root.style.setProperty('--isl-shadow', rgbaCss(hue, .58));
+    const oa = mixRgb(acc, hue, .35);
+    const ob = mixRgb(acc2, hue, .35);
+    root.style.setProperty('--isl-orb-a', rgbCss(oa));
+    root.style.setProperty('--isl-orb-b', rgbCss(ob));
+    root.style.setProperty('--isl-orb-glow', rgbaCss(oa, 0.85));
+    root.dataset.islandTint = '1';
+  } catch (e) {}
+}
+function refreshIslandTone() {
+  try {
+    const root = document.documentElement;
+    const has = !!(WALLPAPER && WALLPAPER.has && WALLPAPER.url);
+    if (!has) {
+      ISLAND_TONE_KEY = '';
+      clearIslandTint(root);
+      applyIslandOrbFromAccent(root);
+      return;
+    }
+    applyIslandOrbFromAccent(root);
+    const key = String(WALLPAPER.ts || 0) + '|' + String(SET_PREFS.scheme || 'aurora') + '|' + String(SET_PREFS.wallDim === undefined ? 14 : SET_PREFS.wallDim);
+    if (ISLAND_TONE_KEY === key) return;
+    ISLAND_TONE_KEY = key;
+    const sep = WALLPAPER.url.includes('?') ? '&' : '?';
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 36; c.height = 20;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+        if (n) applyIslandTintFromAverage([r / n, g / n, b / n]);
+      } catch (e) {}
+    };
+    img.onerror = () => { clearIslandTint(root); applyIslandOrbFromAccent(root); };
+    img.src = WALLPAPER.url + sep + 't=' + (WALLPAPER.ts || 0);
+  } catch (e) {}
+}
+async function loadWallpaper() {
+  const d = await api('/api/extras/wallpaper').catch(() => null);
+  if (d && d.ok) {
+    WALLPAPER = { has: !!d.has, url: d.url || '', name: d.name || '', ts: d.ts || 0 };
+    applyWallpaper();
+  }
+}
+function compressWallpaperFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type || '')) return reject(new Error('请选择图片文件'));
+    if (file.size > 30 * 1024 * 1024) return reject(new Error('图片过大（上限 30MB）'));
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('读取图片失败'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片无法解码，请更换图片'));
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, 1920 / img.width, 1080 / img.height);
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve({ dataUrl: c.toDataURL('image/jpeg', 0.88), name: file.name || 'wallpaper.jpg' });
+        } catch (e) { reject(new Error('图片处理失败')); }
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function uploadWallpaperFile(file) {
+  const { dataUrl, name } = await compressWallpaperFile(file);
+  const r = await api('/api/extras/wallpaper', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'set', data_url: dataUrl, name })
+  }).catch(() => null);
+  if (!r || !r.ok) throw new Error((r && r.error) || '上传失败，请重试');
+  WALLPAPER = { has: !!r.has, url: r.url || '', name: r.name || name, ts: r.ts || 0 };
+  applyWallpaper();
+  return r;
+}
+function syncDesktopPrefs() {
+  if (!IS_EMBED) return;
+  embedPost({ type: 'prefs', scheme: SET_PREFS.scheme, wallDim: Number(SET_PREFS.wallDim) || 0,
+    wall: { has: !!(WALLPAPER && WALLPAPER.has), url: (WALLPAPER && WALLPAPER.url) || '',
+            name: (WALLPAPER && WALLPAPER.name) || '', ts: (WALLPAPER && WALLPAPER.ts) || 0 } });
+}
 function applyUiPrefs() {
   try {
     document.documentElement.style.setProperty('--app-icon-size', (Number(SET_PREFS.iconSize) || 76) + 'px');
@@ -1794,6 +1982,8 @@ function applyUiPrefs() {
     document.documentElement.dataset.animIsland = SET_PREFS.animIsland === false ? '0' : '1';
     document.documentElement.dataset.animPanel = SET_PREFS.animPanel === false ? '0' : '1';
     if (SET_PREFS.refreshRate) document.documentElement.style.setProperty('--refresh-rate', String(SET_PREFS.refreshRate));
+    applyColorScheme();
+    applyWallpaper();
   } catch (e) {}
 }
 let SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
@@ -1849,6 +2039,7 @@ const SET_HOME_GROUPS = [
   ]},
   { title: '显示与声音', rows: [
     { id: 'display', icon: 'image', cls: 'orange', title: '显示和亮度', sub: '深色模式、亮度、字体与缩放' },
+    { id: 'appearance', icon: 'image', cls: 'pink', title: '桌面与壁纸', sub: '上传背景图、选择多种色系' },
     { id: 'defaultdesktop', icon: 'apps', cls: 'purple', title: '默认桌面', sub: '选择开机进入主页或文件桌面' },
     { id: 'sound', icon: 'music', cls: 'pink', title: '声音和振动', sub: '音量、静音与输出设备' },
     { id: 'notify', icon: 'note', cls: 'amber', title: '通知和状态栏', sub: '通知、电量百分比与状态图标' },
@@ -2101,6 +2292,88 @@ SET_PAGES.more = {
   bind: () => {},
 };
 
+/* ---------- 桌面与壁纸（v4.48） ---------- */
+SET_PAGES.appearance = {
+  title: '桌面与壁纸',
+  render: () => {
+    const cur = COLOR_SCHEMES.find(x => x.id === SET_PREFS.scheme) || COLOR_SCHEMES[0];
+    const has = !!(WALLPAPER && WALLPAPER.has && WALLPAPER.url);
+    const dimPct = Math.max(0, Math.min(55, Number(SET_PREFS.wallDim === undefined ? 14 : SET_PREFS.wallDim) || 0));
+    const dim = (dimPct / 100).toFixed(2);
+    const prevStyle = has
+      ? `background-image:linear-gradient(rgba(8,12,24,${dim}),rgba(8,12,24,${dim})),url(&quot;${escapeHtml(WALLPAPER.url)}&t=${WALLPAPER.ts || 0}&quot;);background-size:cover;background-position:center;`
+      : '';
+    return `<div class="wall-preview" id="wallPreview" style="${prevStyle}">
+        <span class="wall-preview-chip">${has ? '自定义壁纸' : '默认色系背景'}</span>
+        <span class="wall-preview-name" id="wallPreviewName">${escapeHtml(has ? (WALLPAPER.name || '已上传壁纸') : (cur.name + ' · ' + cur.sub))}</span>
+      </div>
+      <div class="wall-actions">
+        <button class="wall-btn primary" id="wallPick">${icon('image')} ${has ? '更换壁纸' : '上传壁纸'}</button>
+        <button class="wall-btn" id="wallReset" ${has ? '' : 'disabled'}>${icon('restart')} 恢复默认背景</button>
+        <input type="file" id="wallFile" accept="image/jpeg,image/png,image/webp" hidden>
+      </div>
+      <div class="hs-note" style="margin-top:10px">支持 JPG / PNG / WebP；上传时自动压缩到 1920×1080 以内，只保存在这台电脑。</div>
+      ${sGroup('背景效果', [
+        sRow({ icon: 'moon', cls: 'indigo', title: '壁纸压暗', sub: '让桌面卡片与文字更清晰', right: `<span style="display:flex;align-items:center;gap:10px"><input type="range" id="wallDimRange" min="0" max="55" step="1" value="${dimPct}" style="width:130px"><span class="wall-dim-val" id="wallDimVal">${dimPct}%</span></span>`, noArrow: true }),
+      ])}
+      ${sGroup('色系', [
+        `<div class="scheme-grid" id="schemeGrid">${COLOR_SCHEMES.map(sc => `<button class="scheme-btn ${sc.id === cur.id ? 'on' : ''}" data-scheme="${sc.id}"><span class="scheme-swatch" style="background:${sc.swatch}"></span><span class="scheme-copy"><b>${sc.name}</b><em>${sc.sub}</em></span></button>`).join('')}</div>`,
+      ], '色系同时影响背景渐变、强调色与高亮；可以和深色模式自由组合。')}`;
+  },
+  bind: () => {
+    const pick = $('#wallPick'), fileIn = $('#wallFile');
+    if (pick && fileIn) {
+      pick.onclick = () => fileIn.click();
+      fileIn.onchange = async () => {
+        const f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        pick.disabled = true;
+        const old = pick.innerHTML;
+        pick.innerHTML = `${icon('image')} 正在上传…`;
+        try {
+          await uploadWallpaperFile(f);
+          syncDesktopPrefs();
+          toast('桌面壁纸已更新');
+          settingsShow('appearance', false);
+        } catch (e) {
+          toast((e && e.message) || '上传失败');
+          pick.disabled = false; pick.innerHTML = old;
+        }
+      };
+    }
+    const reset = $('#wallReset');
+    if (reset) reset.onclick = async () => {
+      const r = await api('/api/extras/wallpaper', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clear' }) }).catch(() => null);
+      if (r && r.ok) {
+        WALLPAPER = { has: false, url: '', name: '', ts: 0 };
+        applyWallpaper();
+        syncDesktopPrefs();
+        toast('已恢复默认背景');
+        settingsShow('appearance', false);
+      } else toast((r && r.error) || '恢复默认背景失败');
+    };
+    const rng = $('#wallDimRange');
+    if (rng) {
+      rng.oninput = () => {
+        SET_PREFS.wallDim = Number(rng.value);
+        const v = $('#wallDimVal'); if (v) v.textContent = rng.value + '%';
+        saveSetPrefs(); applyWallpaper(); syncDesktopPrefs();
+      };
+      rng.onchange = () => { SET_PREFS.wallDim = Number(rng.value); saveSetPrefs(); applyWallpaper(); syncDesktopPrefs(); };
+    }
+    $$('#schemeGrid [data-scheme]').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.scheme;
+        const sc = COLOR_SCHEMES.find(x => x.id === id);
+        if (!sc) return;
+        SET_PREFS.scheme = id; saveSetPrefs(); applyUiPrefs(); syncDesktopPrefs();
+        toast('已切换色系：' + sc.name);
+        settingsShow('appearance', false);
+      };
+    });
+  },
+};
+
 /* ---------- 显示和亮度 ---------- */
 SET_PAGES.display = {
   title: '显示和亮度',
@@ -2111,6 +2384,7 @@ SET_PAGES.display = {
       sRow({ go: 'defaultdesktop', icon: 'apps', cls: 'purple', title: '默认桌面', sub: '开机进入主页或文件桌面' }),
     ])}
     ${sGroup('外观', [
+      sRow({ go: 'appearance', icon: 'image', cls: 'pink', title: '桌面与壁纸', sub: '上传背景图、选择色系与背景压暗' }),
       sRow({ icon: 'moon', cls: 'indigo', title: '深色模式', right: sSwitch('darkTheme', state.theme === 'dark'), noArrow: true }),
       sRow({ icon: 'apps', cls: 'blue', title: '界面缩放', right: '<span class="hs-seg" id="dispScale"><button data-scale="1">100%</button><button data-scale="1.15">115%</button><button data-scale="1.3">130%</button></span>', noArrow: true }),
     ])}
@@ -2177,12 +2451,26 @@ SET_PAGES.sound = {
 /* ---------- 通知和状态栏 ---------- */
 SET_PAGES.notify = {
   title: '通知和状态栏',
-  render: () => sGroup('', [
-    sRow({ icon: 'note', cls: 'amber', title: '允许通知', sub: '应用完成安装、更新时弹出提示', right: sSwitch('notify', !!SET_PREFS.notify), noArrow: true }),
+  render: () => `${sGroup('', [
+    sRow({ icon: 'note', cls: 'amber', title: '允许通知', sub: '应用完成安装、更新时弹出提示并收入系统通知', right: sSwitch('notify', !!SET_PREFS.notify), noArrow: true }),
     sRow({ icon: 'battery', cls: 'green', title: '显示电量百分比', right: sSwitch('batteryPct', !!SET_PREFS.batteryPct), noArrow: true }),
-    sRow({ icon: 'calendar', cls: 'cyan', title: '24 小时制', sub: '同时影响顶栏与桌面大时钟', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
-  ], '通知开关保存在本机 localStorage，重启后仍然生效。'),
-  bind: () => {},
+    sRow({ icon: 'calendar', cls: 'cyan', title: '24 小时制', sub: '同时影响顶栏、桌面大时钟与任务栏', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
+  ])}
+    ${sGroup('系统通知', [
+      sRow({ icon: 'note', cls: 'blue', title: '通知聚合', sub: '点击任务栏右下角时间查看时钟与全部通知', right: '<span class="hs-val" id="sysNotifCount">读取中…</span>', noArrow: true }),
+      sRow({ icon: 'trash', cls: 'red', title: '清空系统通知', sub: '移除已聚合的全部应用通知', right: '<button class="mini ghost" id="sysNotifClear">清空</button>', noArrow: true }),
+    ], '应用提示、安装结果与系统事件统一聚合到系统通知中心，不会打扰当前操作。')}`,
+  bind: async () => {
+    const d = await api('/api/extras/notifications?limit=1').catch(() => null);
+    const cnt = $('#sysNotifCount');
+    if (cnt) cnt.textContent = d && d.ok ? `${d.total || 0} 条 · ${d.unread || 0} 条未读` : '—';
+    const clr = $('#sysNotifClear');
+    if (clr) clr.onclick = async () => {
+      const r = await api('/api/extras/notifications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clear' }) }).catch(() => null);
+      if (r && r.ok) { toast('系统通知已清空'); settingsShow('notify', false); }
+      else toast((r && r.error) || '清空失败');
+    };
+  },
 };
 
 /* ---------- 电池 ---------- */
@@ -2565,7 +2853,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.43 · Vega</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.48 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -2578,7 +2866,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.43'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.48'}</span>`, noArrow: true });
   },
 };
 
@@ -3332,13 +3620,48 @@ function islandToneFor(text) {
   return 'info';
 }
 
+function inferNotifApp(text) {
+  const t = String(text || '');
+  if (/Wine|Windows|前缀|exe/i.test(t)) return 'Wine 兼容层';
+  if (/应用市场|安装|卸载|应用中心|更新索引/.test(t)) return '应用中心';
+  if (/互传|传输/.test(t)) return '文件互传';
+  if (/保密箱|加密|提取/.test(t)) return '保密箱';
+  if (/WLAN|Wi-Fi|WiFi|有线网络|网络连接|蓝牙|热点/.test(t)) return '网络';
+  if (/壁纸|色系|深色|亮色|背景|桌面/.test(t)) return '桌面与壁纸';
+  if (/锁屏|指纹|人脸|密码|账户|登录/.test(t)) return '账户与安全';
+  if (/AI|模型|对话/.test(t)) return 'AI 助手';
+  if (/文件|文件夹|路径/.test(t)) return '文件管理';
+  if (/音量|静音|音频|亮度/.test(t)) return '声音与显示';
+  if (/电源|休眠|热启动|重启|关机/.test(t)) return '电源';
+  return '系统通知';
+}
+let _lastSysNotifKey = '', _lastSysNotifAt = 0;
+function pushSystemNotify(app, title, sub, tone) {
+  const text = String(sub == null ? '' : sub).trim();
+  if (!text) return;
+  if (typeof SET_PREFS !== 'undefined' && SET_PREFS.notify === false) return;
+  const src = String(app || '系统通知').slice(0, 28);
+  const now = Date.now();
+  const key = src + '|' + text;
+  if (key === _lastSysNotifKey && now - _lastSysNotifAt < 1100) return;
+  _lastSysNotifKey = key; _lastSysNotifAt = now;
+  try {
+    fetch('/api/extras/notifications', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'add', app: src, title: title || '系统通知', sub: text, tone: tone || 'info' })
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 function islandNotify(msg, opts) {
-  if (IS_EMBED) return;
   const text = String(msg == null ? '' : msg).trim();
-  if (!text || !document.getElementById('dynamicIsland')) return;
+  if (!text) return;
   const o = opts || {};
   const tone = o.tone || islandToneFor(text);
   const title = o.title || (tone === 'warn' ? '请注意' : tone === 'ok' ? '操作完成' : '系统通知');
+  if (o.history !== false) pushSystemNotify(o.app || inferNotifApp(text), title, text, tone);
+  if (IS_EMBED) return;
+  if (!document.getElementById('dynamicIsland')) return;
   const glyph = tone === 'warn' ? '!' : tone === 'ok' ? '✓' : 'i';
   ISLAND_STATE.notice = { title, sub: text, tone, glyph };
   if (ISLAND_STATE.hubOpen) {
@@ -3892,7 +4215,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.43 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.48 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -4008,7 +4331,7 @@ document.addEventListener('click', e => {
 
 $('#btnBack').addEventListener('click', closeApp);
 $('#btnAssistant').addEventListener('click', () => openApp('assistant'));
-$('#btnPanic').addEventListener('click', panicAll);
+$('#btnPanic')?.addEventListener('click', panicAll);
 const _pf = document.getElementById('panicFloat');
 let _pfTimer = null;
 function pfWake() {
@@ -4363,8 +4686,22 @@ const _bootIdle = (fn, delay = 0) => setTimeout(() => {
   if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 600 });
   else fn();
 }, delay);
+window.ploxRefreshAppearance = function(d) {
+  if (IS_EMBED) return;
+  try { SET_PREFS = Object.assign({}, SET_PREF_DEFAULT, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
+  if (d && d.scheme) SET_PREFS.scheme = d.scheme;
+  if (d && typeof d.wallDim === 'number') SET_PREFS.wallDim = d.wallDim;
+  applyUiPrefs();
+  if (d && d.wall && typeof d.wall === 'object') {
+    WALLPAPER = { has: !!d.wall.has, url: d.wall.url || '', name: d.wall.name || '', ts: d.wall.ts || 0 };
+    applyWallpaper();
+  } else {
+    loadWallpaper();
+  }
+};
 if (!IS_EMBED) {
 applyUiPrefs();
+loadWallpaper();
 renderHome();
 tickClock();
 /* 深链：?app=files 直接打开应用（便于自动化测试与从浏览器书签启动） */
@@ -7070,7 +7407,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     if (!box) return;
     if (!r || !r.ok) { box.innerHTML = `<div class="dev-note">${escapeHtml((r && r.error) || '检查失败（可能离线）')}</div>`; return; }
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.43')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.48')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${r.update_available ? '· 有更新' : '· 已是最新'}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
     </div>
@@ -7174,6 +7511,11 @@ if (IS_EMBED) {
       if (d.anims) { const a = String(d.anims); document.documentElement.dataset.animWin = a[0] || '1'; document.documentElement.dataset.animIsland = a[1] || '1'; document.documentElement.dataset.animPanel = a[2] || '1'; }
       return;
     }
+    if (d.ploxCmd === 'appearance-refresh') {
+      try { SET_PREFS = Object.assign({}, SET_PREF_DEFAULT, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
+      applyUiPrefs();
+      return;
+    }
     if (d.ploxCmd === 'media-seek') {
       const ratio = Math.max(0, Math.min(1, Number(d.ratio) || 0));
       if (EMBED_APP === 'music') {
@@ -7204,6 +7546,7 @@ function bootEmbedApp() {
   const app = EMBED_APP;
   const arg = EMBED_ARG;
   applyUiPrefs();
+  loadWallpaper();
   embedPost({ type: 'ready' });
   try {
     if (app === 'guard') { openGuard().catch(() => {}); return; }
