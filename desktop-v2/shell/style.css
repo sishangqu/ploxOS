@@ -450,6 +450,8 @@ svg{display:block;flex:none}
 
 /* ---------- software store ---------- */
 .store-note{margin:14px 2px 10px;font-size:12.5px;color:var(--ink2);line-height:1.6}
+.store-note svg{width:15px;height:15px;display:inline-block;vertical-align:-3px;margin-right:5px}
+.dev-note svg{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px}
 .pkglist{display:flex;flex-direction:column;gap:8px}
 .pkgrow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;
   background:var(--card);border:1px solid var(--stroke)}
@@ -2350,6 +2352,7 @@ html[data-theme="dark"][data-wall="1"] .card-clock{background:linear-gradient(15
 
 
 /* v4.48：灵动岛居中修正 + 随壁纸取色 */
+/* v4.49：系统更新下载进度与沙箱隔离状态说明（内联样式） */
 html[data-island-tint="1"] .island{box-shadow:0 10px 30px var(--isl-shadow,rgba(0,0,0,.35)),inset 0 1px 0 rgba(255,255,255,.16)}
 .island.collapsed .island-row{gap:0}
 .island.collapsed .island-music{display:none}

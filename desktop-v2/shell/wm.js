@@ -783,7 +783,10 @@
     el.addEventListener('focusin', e => {
       if (e.target.closest && e.target.closest('.wmax')) scheduleLayoutPopOpen(w.id);
     });
-    iframe.addEventListener('load', () => el.classList.remove('loading'));
+    iframe.addEventListener('load', () => {
+      el.classList.remove('loading');
+      if (focusedId === w.id) { try { iframe.focus({ preventScroll: true }); if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (err) {} }
+    });
     setTimeout(() => el.classList.remove('loading'), 4000);
     wmEl.appendChild(el);
     wins.set(w.id, w);
@@ -791,7 +794,7 @@
     return w;
   }
 
-  function focusWin(id) {
+  function focusWin(id, fromInside) {
     const w = wins.get(id);
     if (!w) return;
     if (w.ws !== CURRENT_WS) switchWorkspace(w.ws);
@@ -803,6 +806,8 @@
     }
     focusedId = id;
     w.z = ++zSeq;
+    // v4.49：窗口被外部激活（打开 / 任务栏 / 桌面）时聚焦 iframe 文档；来自 iframe 内部的 focus 消息不重复抢焦，避免影响输入框与点击
+    if (!fromInside) { try { if (w.iframe) { w.iframe.focus({ preventScroll: true }); if (w.iframe.contentWindow) w.iframe.contentWindow.focus(); } } catch (err) {} }
     wins.forEach(o => { o.el.classList.toggle('focused', o === w); applyZ(o); });
     if (changedMin) layout();
     updateChrome();
@@ -1459,7 +1464,7 @@
     if (!d || d.plox !== 1) return;
     const appId = d.app;
     if (d.type === 'focus' && appId && wins.has(appId)) {
-      focusWin(appId);
+      if (focusedId !== appId) focusWin(appId, true);
       return;
     }
     if (d.type === 'ready' && appId && wins.has(appId)) {

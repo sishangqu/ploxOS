@@ -1,6 +1,14 @@
 {
-  "version": "4.48",
+  "version": "4.49",
   "name": "Vega",
-  "date": "2026-12-24",
-  "notes": "Vega 灵动岛修正版：修正灵动岛折叠时圆点偏上偏左的问题（隐藏的快捷面板与音乐控制不再参与布局，圆点严格居中）；灵动岛颜色随壁纸主色动态取色，折叠/展开/AI/媒体/通知/快捷面板统一使用与壁纸协调的玻璃底色、描边与辉光，圆点强调色跟随色系与壁纸融合；无壁纸时跟随当前色系。保留 v4.47 的壁纸上传、8 色系、应用重启按钮、系统通知聚合、时钟通知面板与顶栏去网络显示。"
+  "date": "2026-12-25",
+  "notes": "v4.49 稳定维护版：全系统固定 24 小时制（移除 12 小时开关，顶栏/桌面/锁屏/灵动岛/任务栏一致）；系统更新不再使用失效的 .iso 直链，改为应用内下载 .zip.001/.zip.002 分卷 → 自动合并 → Release SHA256 校验，支持断点续传与进度/取消；修复首次点击窗口内控件不生效；应用沙箱启用 bubblewrap 真实文件系统隔离（禁止文件/仅主目录/全部文件）并保留断网隔离；蓝牙、真休眠、双供电策略与 HP 打印真机联调仍需实体硬件验证。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49",
+  "downloads": {
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49"
+  },
+  "zip_bytes": 2730981570
 }

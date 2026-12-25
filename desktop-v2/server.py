@@ -690,7 +690,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.48",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.49",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -2310,7 +2310,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.48", "pretty": "ploxOS v4.48 (Vega)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.49", "pretty": "ploxOS v4.49 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -4684,7 +4684,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.48")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.49")))
+            if path == "/api/extras/update/download":
+                return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
                 return self._json(plox_extras.bluetooth_full())
             if path == "/api/extras/printer":
@@ -4786,6 +4788,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(plox_extras.printer_remove(data.get("name", "")))
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
+            if path == "/api/extras/update/download":
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.49")))
+            if path == "/api/extras/update/cancel":
+                return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
                 return self._json(plox_extras.sandbox_set(data.get("permissions") or data.get("apps") or {}))
             if path == "/api/extras/session":

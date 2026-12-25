@@ -1,11 +1,13 @@
-"""ploxOS v4.45 Vega — 系统扩展模块。
+"""ploxOS v4.49 Vega — 系统扩展模块。
 
 提供：快速状态采样（/dev/shm 共享快路径）、电源策略、配置导出导入、
 蓝牙/打印机/手绘板外设管理、ploxOS 自身增量更新检测、应用沙箱权限。
 所有接口均在本机运行，不依赖云端；缺少系统工具时会返回明确状态。
 """
 import base64
+import hashlib
 import os
+import shlex
 import re
 import glob
 import json
@@ -584,6 +586,15 @@ def backup_import(path):
 # 4. ploxOS 自身版本更新检测（配合官网 update.json）
 # --------------------------------------------------------------------------
 UPDATE_MANIFEST = "https://raw.githubusercontent.com/sishangqu/ploxOS/main/update.json"
+UPDATE_DL_DIR = os.path.join(HOME, ".cache", "ploxos-updates")
+_UPDATE_UA = "ploxOS/4.49"
+_UPDATE_LOCK = threading.Lock()
+_UPDATE_CANCEL = {"flag": False}
+_UPDATE_JOB = {
+    "state": "idle", "message": "", "version": "", "done": 0, "total": 0, "percent": 0,
+    "speed": 0, "label": "", "path": "", "sha256": "", "verified": False, "error": "",
+    "started": 0, "updated": 0,
+}
 
 
 def _ver_tuple(v):
@@ -593,26 +604,266 @@ def _ver_tuple(v):
         return (0,)
 
 
+def _release_parts(latest):
+    """v4.49：Release 实际资产是 .zip.001 / .zip.002 分卷 + SHA256 清单，不再拼不存在的 .iso 直链。"""
+    if not latest:
+        return {}
+    base = "https://github.com/sishangqu/ploxOS/releases/download/v%s/" % latest
+    name = "ploxOS-v%s-amd64.zip" % latest
+    return {
+        "base": base,
+        "zip1": base + name + ".001",
+        "zip2": base + name + ".002",
+        "sha256": base + ("ploxOS-v%s-SHA256.txt" % latest),
+        "page": "https://github.com/sishangqu/ploxOS/releases/tag/v%s" % latest,
+    }
+
+
 def check_self_update(current_version):
     try:
-        req = urllib.request.Request(UPDATE_MANIFEST, headers={"User-Agent": "ploxOS/4.31"})
+        req = urllib.request.Request(UPDATE_MANIFEST, headers={"User-Agent": _UPDATE_UA})
         with urllib.request.urlopen(req, timeout=6) as r:
             data = json.loads(r.read().decode("utf-8", errors="ignore"))
         latest = str(data.get("version") or "")
         avail = _ver_tuple(latest) > _ver_tuple(current_version)
-        base = "https://github.com/sishangqu/ploxOS/releases/download/v%s/" % latest if latest else ""
+        ahead = _ver_tuple(current_version) > _ver_tuple(latest)
+        derived = _release_parts(latest)
+        raw_dl = data.get("downloads") if isinstance(data.get("downloads"), dict) else {}
+        downloads = dict(derived)
+        # 官网清单可显式覆盖；旧清单缺字段时回退到按 Release 资产规则推导
+        for key in ("zip1", "zip2", "sha256", "page", "release_notes", "docs"):
+            if raw_dl.get(key):
+                downloads[key] = raw_dl[key]
+        downloads["iso"] = downloads.get("zip1") or ""   # 兼容旧字段名，绝不再返回 404 的 .iso
         return {
             "ok": True, "current": current_version, "latest": latest,
-            "update_available": avail, "notes": data.get("notes") or "",
-            "date": data.get("date") or "", "url": data.get("url") or "https://github.com/sishangqu/ploxOS",
-            "downloads": data.get("downloads") or {
-                "iso": base + ("ploxOS-v%s-amd64.iso" % latest) if latest else "",
-                "zip": base + ("ploxOS-v%s-amd64.zip" % latest) if latest else "",
-            },
+            "update_available": avail, "ahead": ahead,
+            "notes": data.get("notes") or "",
+            "date": data.get("date") or "",
+            "url": data.get("url") or ("https://github.com/sishangqu/ploxOS/releases/tag/v%s" % latest if latest else "https://github.com/sishangqu/ploxOS"),
+            "downloads": downloads,
+            "zip_bytes": int(data.get("zip_bytes") or 0),
         }
     except Exception as e:
         return {"ok": False, "current": current_version,
                 "error": "无法连接更新服务（可能离线）：" + str(e)[:120]}
+
+
+# ---------------- 应用内下载升级包：分卷下载 → 合并 → SHA256 校验 ----------------
+class _UpdateCancelled(Exception):
+    pass
+
+
+def _ujob(**kw):
+    with _UPDATE_LOCK:
+        _UPDATE_JOB.update(kw)
+        _UPDATE_JOB["updated"] = time.time()
+
+
+def update_download_status():
+    with _UPDATE_LOCK:
+        j = dict(_UPDATE_JOB)
+    if j.get("state") == "downloading" and j.get("started"):
+        j["elapsed"] = max(0, int(time.time() - j["started"]))
+    return {"ok": True, "job": j}
+
+
+def update_download_cancel():
+    _UPDATE_CANCEL["flag"] = True
+    with _UPDATE_LOCK:
+        st = _UPDATE_JOB.get("state")
+    return {"ok": True, "state": st, "message": "已请求取消，正在停止…" if st in ("downloading", "merging", "verifying") else "当前没有进行中的下载"}
+
+
+def _update_dl_file(url, target, counters, label):
+    """支持断点续传的单文件下载；counters = {base, total, t0, tbytes}。"""
+    # 上次已完整下载好的分卷直接复用（仅完整下载后才会 rename 到 target）
+    if os.path.exists(target) and os.path.getsize(target) > 0:
+        sz = os.path.getsize(target)
+        counters["base"] += sz
+        _ujob(done=counters["base"], total=max(counters.get("total", 0), counters["base"]),
+              percent=min(99, int(counters["base"] * 100 / counters["total"])) if counters.get("total") else 0)
+        return counters["base"]
+    part = target + ".part"
+    have = 0
+    if os.path.exists(part):
+        try:
+            have = os.path.getsize(part)
+        except OSError:
+            have = 0
+    headers = {"User-Agent": _UPDATE_UA}
+    if have > 0:
+        headers["Range"] = "bytes=%d-" % have
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        r = urllib.request.urlopen(req, timeout=30)
+    except Exception:
+        if have > 0:
+            # 续传请求被拒绝时从头下载
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            have = 0
+            req = urllib.request.Request(url, headers={"User-Agent": _UPDATE_UA})
+            r = urllib.request.urlopen(req, timeout=30)
+        else:
+            raise
+    with r:
+        status = getattr(r, "status", 200) or 200
+        if have > 0 and status != 206:
+            have = 0
+        clen = int(r.headers.get("Content-Length") or 0)
+        crange = r.headers.get("Content-Range") or ""
+        m = re.search(r"/(\d+)$", crange)
+        part_total = int(m.group(1)) if m else (have + clen if clen else 0)
+        if part_total and counters.get("total", 0) < counters["base"] + part_total:
+            counters["total"] = counters["base"] + part_total
+        _ujob(label=label, message="正在下载 %s" % label)
+        mode = "ab" if have > 0 else "wb"
+        last = time.time()
+        with open(part, mode) as f:
+            while True:
+                if _UPDATE_CANCEL["flag"]:
+                    raise _UpdateCancelled()
+                chunk = r.read(1024 * 256)
+                if not chunk:
+                    break
+                f.write(chunk)
+                have += len(chunk)
+                now = time.time()
+                if now - last >= 0.4:
+                    done = counters["base"] + have
+                    total = max(counters.get("total", 0), done)
+                    dt = now - counters["t0"]
+                    _ujob(done=done, total=total,
+                          percent=min(99, int(done * 100 / total)) if total else 0,
+                          speed=int(done / dt) if dt > 0.2 else 0, updated=now)
+                    last = now
+        if part_total and have < part_total:
+            raise IOError("分卷下载不完整：已下载 %d / %d 字节，可重试继续断点续传" % (have, part_total))
+    os.replace(part, target)
+    counters["base"] += os.path.getsize(target)
+    return counters["base"]
+
+
+def _update_worker(latest, downloads, outdir, zip_bytes):
+    try:
+        _ujob(state="downloading", version=latest, verified=False, sha256="", path="", error="", percent=0, done=0, total=int(zip_bytes or 0))
+        os.makedirs(outdir, mode=0o755, exist_ok=True)
+        zip_name = "ploxOS-v%s-amd64.zip" % latest
+        out_path = os.path.join(outdir, zip_name)
+        parts = []
+        for u in (downloads.get("zip1"), downloads.get("zip2")):
+            if u:
+                parts.append(u)
+        if not parts:
+            raise IOError("更新清单缺少分卷下载地址")
+        counters = {"base": 0, "total": int(zip_bytes or 0), "t0": time.time(), "t_last": time.time(), "tbytes": 0}
+        _UPDATE_CANCEL["flag"] = False
+        part_paths = []
+        for i, u in enumerate(parts, 1):
+            target = os.path.join(outdir, ".%s.part%d" % (zip_name, i))
+            label = "分卷 %d/%d" % (i, len(parts))
+            _update_dl_file(u, target, counters, label)
+            part_paths.append(target)
+        # 合并
+        _ujob(state="merging", label="合并分卷", message="正在合并 %d 个分卷…" % len(part_paths), speed=0)
+        tmp_out = out_path + ".merging"
+        total_bytes = sum(os.path.getsize(p) for p in part_paths)
+        done = 0
+        with open(tmp_out, "wb") as fo:
+            for p in part_paths:
+                with open(p, "rb") as fi:
+                    while True:
+                        if _UPDATE_CANCEL["flag"]:
+                            raise _UpdateCancelled()
+                        b = fi.read(1024 * 1024)
+                        if not b:
+                            break
+                        fo.write(b)
+                        done += len(b)
+                        _ujob(done=done, total=total_bytes, percent=min(99, int(done * 100 / total_bytes)) if total_bytes else 0)
+        os.replace(tmp_out, out_path)
+        # 校验
+        _ujob(state="verifying", label="校验 SHA256", message="正在校验升级包完整性…", speed=0, done=0, total=total_bytes, percent=0)
+        sha_url = downloads.get("sha256") or ""
+        expected = ""
+        if sha_url:
+            sha_path = os.path.join(outdir, "ploxOS-v%s-SHA256.txt" % latest)
+            try:
+                _update_dl_file(sha_url, sha_path, {"base": 0, "total": 0, "t0": time.time(), "t_last": time.time(), "tbytes": 0}, "SHA256 校验文件")
+                with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        m = re.match(r"^([0-9a-fA-F]{64})\s+\*?([^\s]+)\s*$", line.strip())
+                        if m and os.path.basename(m.group(2)) == zip_name:
+                            expected = m.group(1).lower()
+                            break
+            except Exception:
+                expected = ""
+        h = hashlib.sha256()
+        done = 0
+        with open(out_path, "rb") as f:
+            while True:
+                if _UPDATE_CANCEL["flag"]:
+                    raise _UpdateCancelled()
+                b = f.read(1024 * 1024)
+                if not b:
+                    break
+                h.update(b)
+                done += len(b)
+                _ujob(done=done, percent=min(99, int(done * 100 / total_bytes)) if total_bytes else 0)
+        actual = h.hexdigest()
+        if not expected:
+            raise IOError("未能在 Release 找到该版本的 SHA256 校验值，已保留合并文件但未通过校验：" + actual)
+        if actual != expected:
+            raise IOError("SHA256 校验失败：期望 %s… 实际 %s…" % (expected[:12], actual[:12]))
+        for p in part_paths:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        _ujob(state="done", verified=True, sha256=actual, path=out_path, percent=100, done=total_bytes, total=total_bytes,
+              message="升级包下载并校验完成（%s）" % zip_name, label="已完成", error="")
+    except _UpdateCancelled:
+        _ujob(state="cancelled", message="已取消下载，已下载的分卷会保留以支持断点续传", error="")
+    except Exception as e:
+        _ujob(state="error", error=str(e)[:240], message="升级包下载失败")
+    finally:
+        _UPDATE_CANCEL["flag"] = False
+
+
+def update_download_start(current_version):
+    with _UPDATE_LOCK:
+        st = _UPDATE_JOB.get("state")
+        busy = st in ("downloading", "merging", "verifying")
+        if busy:
+            return {"ok": False, "error": "已有下载任务进行中", "job": dict(_UPDATE_JOB)}
+    info = check_self_update(current_version)
+    if not info.get("ok"):
+        return info
+    if not info.get("update_available"):
+        return {"ok": False, "error": ("已是最新版本，无需下载" if not info.get("ahead") else "当前版本高于线上版本，无需下载"), "info": info}
+    latest = info.get("latest") or ""
+    downloads = info.get("downloads") or {}
+    if not downloads.get("zip1"):
+        return {"ok": False, "error": "更新清单缺少分卷下载地址"}
+    zip_bytes = int(info.get("zip_bytes") or 0)
+    need = (zip_bytes * 2 + 256 * 1024 * 1024) if zip_bytes else (3 * 1024 * 1024 * 1024)
+    try:
+        free = shutil.disk_usage(HOME).free
+    except Exception:
+        free = need
+    if free < need:
+        return {"ok": False, "error": "磁盘可用空间不足：下载并合并约需 %.1f GB，当前剩余 %.1f GB" % (need / 1073741824.0, free / 1073741824.0)}
+    outdir = os.path.join(UPDATE_DL_DIR, "v" + latest)
+    _UPDATE_CANCEL["flag"] = False
+    _ujob(state="downloading", version=latest, done=0, total=zip_bytes, percent=0, speed=0, path="",
+          sha256="", verified=False, error="", label="准备下载", message="正在连接 GitHub Release…",
+          started=time.time(), updated=time.time())
+    t = threading.Thread(target=_update_worker, args=(latest, downloads, outdir, zip_bytes), daemon=True, name="ploxos-selfupdate")
+    t.start()
+    return {"ok": True, "job": update_download_status()["job"], "latest": latest}
 
 
 # --------------------------------------------------------------------------
@@ -937,6 +1188,29 @@ def _permissions():
     return d
 
 
+_BWRAP_CHK = {"bin": "", "ok": False, "t": 0.0}
+
+
+def _bwrap_available():
+    b = shutil.which("bwrap")
+    if not b:
+        return False
+    now = time.time()
+    if _BWRAP_CHK["bin"] == b and now - _BWRAP_CHK["t"] < 60:
+        return _BWRAP_CHK["ok"]
+    ok = False
+    try:
+        # 用与真实沙箱一致的挂载/命名空间参数自检，失败的环境（例如受限容器）自动回退而不会让应用启动失败
+        code, _ = _sh([b, "--die-with-parent", "--unshare-pid", "--new-session",
+                       "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc",
+                       "--tmpfs", "/tmp", "/bin/true"], timeout=4)
+        ok = (code == 0)
+    except Exception:
+        ok = False
+    _BWRAP_CHK.update(bin=b, ok=ok, t=now)
+    return ok
+
+
 def sandbox_get():
     perms = _permissions()
     data = {k: dict(PERM_DEFAULT, **v) if isinstance(v, dict) else dict(PERM_DEFAULT)
@@ -946,9 +1220,19 @@ def sandbox_get():
     if unshare:
         code, _ = _sh(["unshare", "-rn", "true"], timeout=4)
         ns_ok = (code == 0)
+    bwrap_bin = shutil.which("bwrap") or ""
+    bwrap_ok = _bwrap_available()
+    if bwrap_ok:
+        note = ("v4.49：已启用 bubblewrap 内核级文件系统隔离 —— 禁止文件=临时空主目录；仅主目录=仅 ~ 可写、其他目录只读且隐藏 /home 其他用户；"
+                "全部文件=不做文件系统隔离。关闭网络时通过独立 network namespace 断网。")
+    elif ns_ok:
+        note = "未检测到可用的 bubblewrap，文件权限退回应用层门禁；网络隔离通过 network namespace 生效。"
+    else:
+        note = "当前环境不支持 Linux 命名空间隔离，文件与网络权限退回应用层门禁。"
     return {"ok": True, "permissions": data, "default": PERM_DEFAULT,
             "isolation": {"unshare": unshare, "net_namespace": ns_ok,
-                          "note": "网络隔离通过 Linux network namespace 实现；文件权限为应用层门禁（内置应用在打开文件面板前检查，外部程序限制工作目录）。"}}
+                          "bwrap": bool(bwrap_bin), "bwrap_ok": bwrap_ok,
+                          "filesystem_isolation": bwrap_ok, "note": note}}
 
 
 def sandbox_set(payload):
@@ -975,14 +1259,52 @@ def sandbox_for(app_id):
     return cfg
 
 
+def _bwrap_argv(files, network):
+    """构造 bubblewrap 参数（不含最终命令）；不可用时返回 None。"""
+    b = shutil.which("bwrap")
+    if not b or not _bwrap_available():
+        return None
+    argv = [b]
+    if files in ("none", "home"):
+        argv += ["--die-with-parent", "--unshare-pid", "--new-session",
+                 "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+        if os.path.isdir("/tmp/.X11-unix"):
+            argv += ["--bind", "/tmp/.X11-unix", "/tmp/.X11-unix"]
+        rt = os.environ.get("XDG_RUNTIME_DIR") or ("/run/user/%d" % os.getuid())
+        if rt and os.path.isdir(rt):
+            argv += ["--bind", rt, rt]
+        if files == "home":
+            argv += ["--tmpfs", "/home", "--bind", HOME, HOME]
+        else:
+            argv += ["--tmpfs", HOME]
+            xa = os.path.join(HOME, ".Xauthority")
+            if os.path.isfile(xa):
+                argv += ["--ro-bind", xa, xa]
+        if not network:
+            argv += ["--unshare-net"]
+        if os.path.isdir(HOME):
+            argv += ["--chdir", HOME]
+    else:
+        # 全部文件 + 断网：保持整个文件系统可读写，仅隔离 network namespace
+        argv += ["--die-with-parent", "--dev-bind", "/", "/", "--unshare-net"]
+    return argv
+
+
 def sandbox_wrap_command(exec_cmd, app_id):
-    """为外部程序套上可用的最轻量隔离；无法隔离时返回原命令。"""
+    """v4.49：用 bubblewrap 实现真实文件系统挂载隔离，并保留 GUI / Wine / 浏览器运行所需设备与显示套接字。"""
     cfg = sandbox_for(app_id)
-    if not cfg.get("network", True):
-        if shutil.which("unshare"):
-            code, _ = _sh(["unshare", "-rn", "true"], timeout=4)
-            if code == 0:
-                return "unshare -rn sh -c " + _sh_quote(exec_cmd)
+    files = cfg.get("files", "home")
+    network = bool(cfg.get("network", True))
+    if files == "all" and network:
+        return exec_cmd
+    argv = _bwrap_argv(files, network)
+    if argv is not None:
+        return shlex.join(argv + ["/bin/sh", "-c", exec_cmd])
+    # 回退：没有 bubblewrap 时至少保留 network namespace 断网
+    if not network and shutil.which("unshare"):
+        code, _ = _sh(["unshare", "-rn", "true"], timeout=4)
+        if code == 0:
+            return "unshare -rn sh -c " + _sh_quote(exec_cmd)
     return exec_cmd
 
 

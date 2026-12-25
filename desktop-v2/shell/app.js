@@ -36,6 +36,8 @@ const ICONS = {
   chevron: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.5 4.4 4.4L19 7.2"/>',
+  download: '<path d="M12 4v11"/><path d="m7.4 10.6 4.6 4.6 4.6-4.6"/><path d="M4.6 19.4h14.8"/>',
   trash: '<path d="M4.4 7h15.2"/><path d="M9.4 7V4.6h5.2V7"/><path d="M6.8 7l.9 12.8h8.6l.9-12.8"/><path d="M10.4 10.4v6M13.6 10.4v6"/>',
   moon: '<path d="M20.4 14.3A8.6 8.6 0 0 1 9.7 3.6 8.7 8.7 0 1 0 20.4 14.3z"/>',
   restart: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
@@ -176,10 +178,8 @@ function pad(n) { return String(n).padStart(2, '0'); }
 let _lastClockKey = '';
 function tickClock(force) {
   const d = new Date();
-  const h24 = (typeof SET_PREFS !== 'undefined') ? !!SET_PREFS.h24 : true;
-  let hh = d.getHours();
-  if (!h24) hh = hh % 12 || 12;
-  const hhmm = `${pad(hh)}:${pad(d.getMinutes())}`;
+  // v4.49：全系统固定 24 小时制（顶栏、桌面大时钟、锁屏、灵动岛、任务栏一致）
+  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const wd = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getDay()];
   const dateTxt = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${wd}`;
   const h = d.getHours();
@@ -1764,7 +1764,7 @@ function escapeHtml(s) {
 /* ---------------- settings (HarmonyOS / Android 风格) ---------------- */
 const SET_PREF_KEY = 'nova.prefs';
 const SET_PREF_DEFAULT = {
-  h24: true, dateFmt: 'cn', autoUpdate: false, notify: true, batteryPct: true,
+  dateFmt: 'cn', autoUpdate: false, notify: true, batteryPct: true,
   fontScale: 1, screenTimeout: '5', developer: false, language: 'zh', themeAuto: false,
   iconSize: 76, animWin: true, animIsland: true, animPanel: true,
   lockNotify: false, lockWallpaper: '', lockType: 'default', refreshRate: '',
@@ -2173,7 +2173,6 @@ document.addEventListener('click', e => {
   SET_PREFS[k] = !SET_PREFS[k];
   saveSetPrefs();
   sw.classList.toggle('on', !!SET_PREFS[k]);
-  if (k === 'h24') tickClock();
   if (typeof applyUiPrefs === 'function') applyUiPrefs();
   if (k === 'lockNotify' && typeof applyLockPreview === 'function') applyLockPreview();
 });
@@ -2454,7 +2453,7 @@ SET_PAGES.notify = {
   render: () => `${sGroup('', [
     sRow({ icon: 'note', cls: 'amber', title: '允许通知', sub: '应用完成安装、更新时弹出提示并收入系统通知', right: sSwitch('notify', !!SET_PREFS.notify), noArrow: true }),
     sRow({ icon: 'battery', cls: 'green', title: '显示电量百分比', right: sSwitch('batteryPct', !!SET_PREFS.batteryPct), noArrow: true }),
-    sRow({ icon: 'calendar', cls: 'cyan', title: '24 小时制', sub: '同时影响顶栏、桌面大时钟与任务栏', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
+    sRow({ icon: 'calendar', cls: 'cyan', title: '时间格式', sub: '全系统固定使用 24 小时制', right: '<span class="hs-val">24 小时制</span>', noArrow: true }),
   ])}
     ${sGroup('系统通知', [
       sRow({ icon: 'note', cls: 'blue', title: '通知聚合', sub: '点击任务栏右下角时间查看时钟与全部通知', right: '<span class="hs-val" id="sysNotifCount">读取中…</span>', noArrow: true }),
@@ -2629,9 +2628,15 @@ function fmtDateByPref(d) {
 }
 function fmtClockByPref(d) {
   const pad = n => String(n).padStart(2, '0');
-  let h = d.getHours();
-  if (!SET_PREFS.h24) { h = h % 12 || 12; }
-  return `${pad(h)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  // v4.49：固定 24 小时制，不再受旧 h24 偏好影响
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+function fmtDateTime24(ts) {
+  // v4.49：固定 24 小时制日期时间（避免 toLocaleString 在英文 locale 下输出 AM/PM）
+  const d = (ts instanceof Date) ? ts : new Date(ts);
+  if (isNaN(d.getTime())) return '—';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 SET_PAGES.datetime = {
@@ -2650,15 +2655,15 @@ SET_PAGES.datetime = {
       <button class="hs-sheet-cancel" id="dtTzCancel">取消</button>
     </div></div>
     ${sGroup('格式', [
-      sRow({ icon: 'calendar', cls: 'amber', title: '24 小时制', right: sSwitch('h24', !!SET_PREFS.h24), noArrow: true }),
+      sRow({ icon: 'calendar', cls: 'amber', title: '24 小时制', sub: '全系统统一：顶栏、锁屏、桌面时钟、灵动岛与任务栏', right: '<span class="hs-val">已开启</span>', noArrow: true }),
       sRow({ icon: 'note', cls: 'blue', title: '日期格式', right: '<span class="hs-seg" id="dtFmt"><button data-fmt="cn">2026年12月15日</button><button data-fmt="iso">2026-12-15</button></span>', noArrow: true }),
     ])}
     ${sGroup('硬件时钟', [
       sRow({ icon: 'cpu', cls: 'slate', title: '硬件时钟使用本地时间', sub: '与 Windows 双系统共存时开启，避免差 8 小时', right: sSwitch('rtcLocal', false, 'id="dtRtc"'), noArrow: true }),
     ], 'Linux 默认把 RTC 当作 UTC。若 BIOS 里是北京时间而系统按 UTC 解读，时间就会快 8 小时，这个开关用于兼容 Windows。')}
     ${sGroup('手动设置', [
-      sRow({ icon: 'edit', cls: 'green', title: '修改日期和时间', sub: '关闭自动校准后生效', noArrow: true }),
-      '<div class="hs-manual"><input type="datetime-local" id="dtManual" step="1"><button class="hs-primary" id="dtApply">应用</button></div>',
+      sRow({ icon: 'edit', cls: 'green', title: '修改日期和时间', sub: '24 小时制输入：日期 YYYY-MM-DD，时间 HH:MM:SS；关闭自动校准后生效', noArrow: true }),
+      '<div class="hs-manual"><input type="text" id="dtManualDate" placeholder="YYYY-MM-DD" maxlength="10" inputmode="numeric" aria-label="日期 YYYY-MM-DD"><input type="text" id="dtManualTime" placeholder="HH:MM:SS" maxlength="8" inputmode="numeric" aria-label="时间 HH:MM:SS（24 小时制）"><button class="hs-primary" id="dtApply">应用</button></div>',
     ])}`,
   bind: async () => {
     const d = await api('/api/time').catch(() => null);
@@ -2699,14 +2704,22 @@ SET_PAGES.datetime = {
       b.classList.toggle('on', SET_PREFS.dateFmt === b.dataset.fmt);
       b.onclick = () => { SET_PREFS.dateFmt = b.dataset.fmt; saveSetPrefs(); settingsShow('datetime', false); };
     });
-    const inp = $('#dtManual');
+    const inpD = $('#dtManualDate');
+    const inpT = $('#dtManualTime');
     const local = new Date(Date.now() + offset);
     const pad = n => String(n).padStart(2, '0');
-    inp.value = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}:${pad(local.getSeconds())}`;
+    inpD.value = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+    inpT.value = `${pad(local.getHours())}:${pad(local.getMinutes())}:${pad(local.getSeconds())}`;
     $('#dtApply').onclick = async () => {
-      const t = new Date(inp.value).getTime();
-      if (!t) return toast('时间格式不正确');
-      const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ epoch: Math.floor(t / 1000) }) }).catch(() => null);
+      // v4.49：固定 24 小时制文本输入，避免原生 datetime-local 在部分 WebKit locale 下显示 AM/PM
+      const md = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((inpD.value || '').trim());
+      const mt = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec((inpT.value || '').trim());
+      if (!md || !mt) return toast('格式应为 YYYY-MM-DD 与 HH:MM:SS（24 小时制）');
+      const y = +md[1], mo = +md[2], da = +md[3], hh = +mt[1], mi = +mt[2], ss = +(mt[3] || 0);
+      if (mo < 1 || mo > 12 || da < 1 || da > 31 || hh > 23 || mi > 59 || ss > 59) return toast('日期或时间超出范围（小时 00–23）');
+      const dt = new Date(y, mo - 1, da, hh, mi, ss);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== da) return toast('日期不存在');
+      const r = await api('/api/time', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ epoch: Math.floor(dt.getTime() / 1000) }) }).catch(() => null);
       toast(r && r.ok ? '时间已修改' : ((r && r.error) || '修改失败'));
       if (r && r.ok) settingsShow('datetime', false);
     };
@@ -2738,7 +2751,7 @@ SET_PAGES.update = {
       const n = s.upgradable || 0;
       $('#upInfo').innerHTML = sRow({ icon: 'info', cls: 'slate', title: '当前版本', right: `<span class="hs-val">${s.current.version}</span>`, noArrow: true })
         + sRow({ icon: 'down', cls: 'green', title: '可更新软件包', right: `<span class="hs-val">${n} 个</span>`, noArrow: true })
-        + sRow({ icon: 'calendar', cls: 'blue', title: '上次检查', right: `<span class="hs-val">${s.last_check ? new Date(s.last_check * 1000).toLocaleString() : '从未'}</span>`, noArrow: true })
+        + sRow({ icon: 'calendar', cls: 'blue', title: '上次检查', right: `<span class="hs-val">${s.last_check ? fmtDateTime24(s.last_check * 1000) : '从未'}</span>`, noArrow: true })
         + (s.latest && s.latest !== s.current.version ? sRow({ icon: 'spark', cls: 'purple', title: '发现新镜像', right: `<span class="hs-val">v${s.latest}</span>`, noArrow: true }) : '');
       $$('#upChannel [data-ch]').forEach(b => { b.classList.toggle('on', (s.channel || 'stable') === b.dataset.ch); b.onclick = async () => { await api('/api/update/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel: b.dataset.ch }) }).catch(() => null); settingsShow('update', false); }; });
       if (s.job && s.job.running) pollJob(); else if (s.job && s.job.stage) showJob(s.job);
@@ -2853,7 +2866,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.48 · Vega</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.49 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -2866,7 +2879,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.48'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.49'}</span>`, noArrow: true });
   },
 };
 
@@ -4215,7 +4228,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.48 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.49 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -7172,15 +7185,18 @@ async function devRenderSandbox() {
   const d = await api('/api/extras/sandbox').catch(() => null);
   if (!d || !d.ok) { box.innerHTML = '<div class="pkgmsg">无法读取沙箱权限</div>'; return; }
   const perms = d.permissions || {};
-  const note = (d.isolation || {}).note || '';
+  const iso = d.isolation || {};
+  const note = iso.note || '';
   box.innerHTML = `
     <div class="dev-sec-title">应用沙箱权限 <button class="mini" id="sbSave">保存全部</button></div>
-    <div class="store-note">${icon('shield')}${escapeHtml(note)} 网络隔离：${d.isolation && d.isolation.net_namespace ? '可用（network namespace）' : '当前命名空间不可用（仅应用层限制）'}</div>
+    <div class="store-note">${icon('shield')}${escapeHtml(note)}</div>
+    <div class="store-note" style="margin-top:6px">文件系统隔离：${iso.filesystem_isolation ? '已启用（bubblewrap 挂载命名空间）' : '未启用（仅应用层限制）'} · 网络隔离：${iso.net_namespace ? '可用（network namespace）' : '不可用'}</div>
+    <div class="dev-note">权限在下一次启动外部程序时生效：禁止文件=临时空主目录（看不到 ~ 内文件）；仅主目录=仅 ~ 可写，/home 其他目录隐藏；全部文件=不做文件系统隔离。内置应用的文件访问由应用层面板把关。</div>
     <div class="sb-list">${APPS.filter(a => !['settings'].includes(a.id)).map(a => {
       const c = Object.assign({}, d.default || {}, perms[a.id] || {});
       return `<div class="sb-row" data-sb-app="${a.id}">
         <div class="sb-app"><b>${escapeHtml(a.name)}</b><em>${a.id}</em></div>
-        <select data-sb-files><option value="none" ${c.files === 'none' ? 'selected' : ''}>禁止文件</option><option value="home" ${c.files === 'home' ? 'selected' : ''}>仅主目录</option><option value="all" ${c.files === 'all' ? 'selected' : ''}>全部文件</option></select>
+        <select data-sb-files><option value="none" ${c.files === 'none' ? 'selected' : ''}>禁止文件（空主目录）</option><option value="home" ${c.files === 'home' ? 'selected' : ''}>仅主目录（~ 可写）</option><option value="all" ${c.files === 'all' ? 'selected' : ''}>全部文件（不隔离）</option></select>
         <label class="chk-line"><input type="checkbox" data-sb-net ${c.network ? 'checked' : ''}> 网络</label>
         <label class="chk-line"><input type="checkbox" data-sb-bg ${c.background ? 'checked' : ''}> 后台</label>
       </div>`;
@@ -7370,7 +7386,7 @@ extendSetPage('system', () => sGroup('配置备份与迁移', [
     const el = $('#cfgBackups'); if (!el) return;
     const r = await api('/api/extras/backups').catch(() => null);
     const items = (r && r.backups) || [];
-    el.innerHTML = items.length ? items.map(b => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(b.name)}</b><em>${fmtSize(b.size)} · ${new Date(b.mtime * 1000).toLocaleString()}</em></div><button class="mini" data-cfg-import="${escapeHtml(b.path)}">导入</button></div>`).join('') : '<div class="media-empty">Downloads 中还没有配置备份</div>';
+    el.innerHTML = items.length ? items.map(b => `<div class="dev-item"><div class="dev-item-main"><b>${escapeHtml(b.name)}</b><em>${fmtSize(b.size)} · ${fmtDateTime24(b.mtime * 1000)}</em></div><button class="mini" data-cfg-import="${escapeHtml(b.path)}">导入</button></div>`).join('') : '<div class="media-empty">Downloads 中还没有配置备份</div>';
     $$('[data-cfg-import]', el).forEach(b => b.addEventListener('click', () => doImport(b.dataset.cfgImport)));
   };
   const doImport = async path => {
@@ -7396,25 +7412,98 @@ extendSetPage('system', () => sGroup('配置备份与迁移', [
   renderBackups();
 });
 
-/* 系统更新：ploxOS 自身增量更新检测 */
+/* 系统更新：ploxOS 自身增量更新检测 + 应用内分卷下载/合并/SHA256 校验（v4.49） */
+let selfUpdPoll = null;
+function selfUpdBytes(n) {
+  n = Number(n) || 0;
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n <= 0) return '—';
+  return Math.round(n / 1024) + ' KB';
+}
+function selfUpdJobHtml(j) {
+  const st = j.state || 'idle';
+  const pct = Math.max(0, Math.min(100, Number(j.percent) || 0));
+  const titles = { downloading: '正在下载升级包', merging: '正在合并分卷', verifying: '正在校验 SHA256', done: '升级包已就绪', error: '下载失败', cancelled: '已取消下载' };
+  const title = titles[st] || '更新任务';
+  const active = ['downloading', 'merging', 'verifying'].includes(st);
+  const color = st === 'error' ? '#ff6b6b' : (st === 'done' ? '#4ade80' : '#7aa2ff');
+  const speed = active && j.speed ? ` · ${selfUpdBytes(j.speed)}/s` : '';
+  let body = '';
+  if (st === 'done') {
+    body = `<div class="store-note" style="color:#4ade80">${icon('check')}SHA256 校验通过：<code style="word-break:break-all">${escapeHtml(j.sha256 || '')}</code></div>
+      <div class="dev-note">文件已保存到：<code>${escapeHtml(j.path || '')}</code>（${escapeHtml(selfUpdBytes(j.total))}）。<br>用它替换 Ventoy U 盘里的旧 ISO，或写入新 U 盘启动即可使用新版本；重启后会运行新镜像。</div>`;
+  } else if (st === 'error') {
+    body = `<div class="dev-note" style="color:#ff8a8a">${escapeHtml(j.error || '未知错误')}</div><div class="dev-note">可直接重新点击“应用内下载并校验”，已下载的分卷会断点续传。</div>`;
+  } else if (st === 'cancelled') {
+    body = `<div class="dev-note">${escapeHtml(j.message || '已取消下载')}。再次点击“应用内下载并校验”会从断点继续。</div>`;
+  } else {
+    body = `<div class="dev-note">${escapeHtml(j.label || '')} ${escapeHtml(j.message || '')}${speed}</div>`;
+  }
+  const cancelBtn = active ? `<div class="btnbar"><button class="btn" id="selfUpdCancel">${icon('close')} 取消下载</button></div>` : '';
+  return `<div class="set-group" style="padding:14px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:${color}">${escapeHtml(title)}</b><span>${pct}%</span></div>
+    <div style="height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden"><div style="height:100%;width:${pct}%;border-radius:99px;background:linear-gradient(90deg,#5b7cfa,#8b5cf6);transition:width .25s ease"></div></div>
+    <div class="dev-note" style="margin-top:8px">${selfUpdBytes(j.done)} / ${selfUpdBytes(j.total)} · ${pct}%</div>
+    ${body}${cancelBtn}
+  </div>`;
+}
 extendSetPage('update', () => sGroup('ploxOS 系统升级', [
-  sRow({ icon: 'cloud', cls: 'blue', title: '检查 ploxOS 新版本', sub: '通过官网/ GitHub 更新接口检查增量版本与更新日志', id: 'selfUpdBtn' }),
-], '系统更新会先检测 ploxOS 自身版本（v4.28 Nexus 起支持），再配合 Debian 安全包升级。') +
-  `<div id="selfUpdBox"></div>`, () => {
+  sRow({ icon: 'cloud', cls: 'blue', title: '检查 ploxOS 新版本', sub: '通过 GitHub 更新清单检查版本、更新日志与新版分卷下载地址', id: 'selfUpdBtn' }),
+], '系统更新会先检测 ploxOS 自身版本，再配合 Debian 安全包升级。自 v4.49 起升级包在应用内分卷下载、合并并校验 SHA256，不再跳转失效的 ISO 直链。') +
+  `<div id="selfUpdBox"></div><div id="selfUpdProg" style="margin-top:12px"></div>`, () => {
+  const box = $('#selfUpdBox');
+  let curInfo = null;
+  function renderProg(j) { const el = $('#selfUpdProg'); if (!el) return; el.innerHTML = (!j || j.state === 'idle') ? '' : selfUpdJobHtml(j); }
+  async function refreshJob(tick) {
+    if (!document.getElementById('selfUpdProg')) { if (selfUpdPoll) { clearInterval(selfUpdPoll); selfUpdPoll = null; } return; }
+    const s = await api('/api/extras/update/download').catch(() => null);
+    if (!s || !s.ok) return;
+    const j = s.job || {};
+    renderProg(j);
+    if (['downloading', 'merging', 'verifying'].includes(j.state)) {
+      if (!selfUpdPoll && !tick) selfUpdPoll = setInterval(() => refreshJob(true), 700);
+    } else if (selfUpdPoll) { clearInterval(selfUpdPoll); selfUpdPoll = null; }
+  }
+  const prog = $('#selfUpdProg');
+  if (prog) prog.onclick = e => { if (e.target.closest('#selfUpdCancel')) api('/api/extras/update/cancel', { method: 'POST' }).catch(() => null); };
+  refreshJob();
   $('#selfUpdBtn')?.addEventListener('click', async () => {
-    const box = $('#selfUpdBox'); if (box) box.innerHTML = '<div class="dev-note">正在检查更新…</div>';
+    if (box) box.innerHTML = '<div class="dev-note">正在检查更新…</div>';
     const r = await api('/api/extras/update/check').catch(() => null);
     if (!box) return;
     if (!r || !r.ok) { box.innerHTML = `<div class="dev-note">${escapeHtml((r && r.error) || '检查失败（可能离线）')}</div>`; return; }
+    curInfo = r;
+    const dl = r.downloads || {};
+    const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.48')}</span></div>
-      <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${r.update_available ? '· 有更新' : '· 已是最新'}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.49')}</span></div>
+      <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
+      ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}
     </div>
     ${r.notes ? `<div class="store-note">${icon('info')}${escapeHtml(r.notes)}</div>` : ''}
-    <div class="btnbar"><button class="btn primary" id="selfUpdLink">打开下载页</button>${(r.downloads && r.downloads.iso) ? `<button class="btn" id="selfUpdIso">下载 ISO</button>` : ''}</div>`;
-    $('#selfUpdLink')?.addEventListener('click', () => { const u = r.url || 'https://github.com/sishangqu/ploxOS/releases'; if (window.open) window.open(u, '_blank'); else location.href = u; });
-    $('#selfUpdIso')?.addEventListener('click', () => { const u = r.downloads && r.downloads.iso; if (u) { if (window.open) window.open(u, '_blank'); else location.href = u; } });
+    ${r.update_available ? `<div class="dev-note">应用内下载会依次获取 .zip.001 / .zip.002 分卷并自动合并，再用 Release 的 SHA256 清单校验完整性；文件保存到 ~/.cache/ploxos-updates/v${escapeHtml(r.latest || '')}/，支持断点续传。</div>` : (r.ahead ? '<div class="dev-note">当前运行的版本比线上清单更新，无需下载。</div>' : '<div class="dev-note">当前已是最新版本。</div>')}
+    <div class="btnbar">
+      ${r.update_available ? `<button class="btn primary" id="selfUpdDownload">${icon('download')} 应用内下载并校验</button>` : ''}
+      <button class="btn" id="selfUpdLink">打开发布页</button>
+      ${dl.sha256 ? `<button class="btn" id="selfUpdSha">查看 SHA256 文件</button>` : ''}
+    </div>`;
+    $('#selfUpdLink')?.addEventListener('click', () => { const u = r.url || dl.page || 'https://github.com/sishangqu/ploxOS/releases'; if (window.open) window.open(u, '_blank'); else location.href = u; });
+    $('#selfUpdSha')?.addEventListener('click', () => { if (dl.sha256) { if (window.open) window.open(dl.sha256, '_blank'); else location.href = dl.sha256; } });
+    $('#selfUpdDownload')?.addEventListener('click', async () => {
+      const btn = $('#selfUpdDownload'); if (btn) { btn.disabled = true; btn.textContent = '正在启动下载任务…'; }
+      const res = await api('/api/extras/update/download', { method: 'POST' }).catch(() => null);
+      if (!res || !res.ok) {
+        toast((res && res.error) || '无法启动下载');
+        if (btn) { btn.disabled = false; btn.textContent = '应用内下载并校验'; }
+        if (res && res.job) renderProg(res.job);
+        return;
+      }
+      renderProg(res.job || { state: 'downloading', percent: 0 });
+      if (selfUpdPoll) clearInterval(selfUpdPoll);
+      selfUpdPoll = setInterval(() => refreshJob(true), 700);
+    });
   });
 });
 
@@ -7494,7 +7583,11 @@ window.addEventListener('pagehide', () => {
 
 /* ---------------- v4.26：嵌入窗口（?embed=<app>）启动与消息桥 ---------------- */
 if (IS_EMBED) {
-  document.addEventListener('pointerdown', () => embedPost({ type: 'focus' }), true);
+  document.addEventListener('pointerdown', () => {
+    // v4.49：iframe 文档在 pointerdown 捕获阶段同步聚焦，避免 WebKit 首次点击只用于激活框架
+    try { window.focus(); } catch (e) {}
+    embedPost({ type: 'focus' });
+  }, true);
   window.addEventListener('focus', () => embedPost({ type: 'focus' }));
   document.addEventListener('keydown', e => {
     if (e.altKey && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
