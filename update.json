@@ -1,6 +1,14 @@
 {
-  "version": "4.43",
+  "version": "4.49",
   "name": "Vega",
-  "date": "2026-12-23",
-  "notes": "Vega 灵动岛增强版：重做顶部灵动岛弹性动画与文本切换，新增快捷控制面板（AI 助手、音乐、控制中心、锁屏）与 7 秒自动收起、系统通知提醒、统一音乐/视频媒体控制（播放/暂停、上一首/下一首、可拖动进度、均衡器动效），以及 AI 模型加载进度条、双眼眨眼与思考张望动效；修复关闭媒体窗口后灵动岛残留的问题。"
+  "date": "2026-12-25",
+  "notes": "v4.49 稳定维护版：全系统固定 24 小时制（移除 12 小时开关，顶栏/桌面/锁屏/灵动岛/任务栏一致）；系统更新不再使用失效的 .iso 直链，改为应用内下载 .zip.001/.zip.002 分卷 → 自动合并 → Release SHA256 校验，支持断点续传与进度/取消；修复首次点击窗口内控件不生效；应用沙箱启用 bubblewrap 真实文件系统隔离（禁止文件/仅主目录/全部文件）并保留断网隔离；蓝牙、真休眠、双供电策略与 HP 打印真机联调仍需实体硬件验证。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49",
+  "downloads": {
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49"
+  },
+  "zip_bytes": 2730981570
 }
