@@ -50,7 +50,9 @@
   let WS_HUD_TIMER = 0;
   let AI_TASK = null;
   let AI_TASK_ACTIVE = false;
-  const AI_ALLOWED = new Set(['settings', 'files', 'editor', 'terminal', 'calc', 'about']);
+  const AI_ALLOWED = new Set(['assistant', 'files', 'vault', 'transfer', 'apps', 'market', 'terminal', 'settings',
+    'calc', 'editor', 'image', 'ppt', 'devices', 'music', 'video', 'install', 'about', 'printer',
+    'devtools', 'guard', 'defaults', 'net', 'compat']);
   const AI_TASK_LABELS = { idle: '空闲', active: '执行中', done: '已完成', cancelled: '已取消', error: '失败' };
 
   const AI_SRC = {
@@ -176,8 +178,40 @@
     updateChrome();
     syncIsland();
     syncAIDesk();
+    if (to === AI_WS_INDEX) ensureAIAskWindow();
+    else destroyHostAIWindows();
     if (menuOpen) renderWinMenu();
     if (!o.init) showWorkspaceHud();
+  }
+
+  /* v4.51：AI 工作台默认打开「提问窗口」；离开 AI 工作台即销毁，空闲不占用资源。 */
+  function ensureAIAskWindow() {
+    if (CURRENT_WS !== AI_WS_INDEX || AI_WS_INDEX < 0) return null;
+    const existing = wins.get('ai:assistant');
+    if (existing) {
+      if (existing.min) { existing.min = false; existing.el.classList.remove('min'); }
+      focusWin(existing.id);
+      layout();
+      return existing;
+    }
+    const base = findApp('assistant');
+    if (!base) return null;
+    const askApp = Object.assign({}, base, { name: 'AI 提问' });
+    const w = createWin(askApp, { ai: true, ws: 'ai', windowId: 'ai:assistant', host: true, background: true });
+    w.host = true;
+    w.title = 'AI 提问';
+    w.mode = 'auto';
+    focusWin(w.id);
+    layout();
+    updateChrome();
+    reportWM();
+    syncAIDesk();
+    return w;
+  }
+
+  function destroyHostAIWindows() {
+    const ids = [...wins.values()].filter(w => w.ai && w.host).map(w => w.id);
+    ids.forEach(id => { try { closeWin(id); } catch (err) {} });
   }
 
   function switchWorkspace(n, opts) {
@@ -478,7 +512,7 @@
       : { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
     return {
       id: w.id, app_id: w.app.id || '', name: w.app.name, title: w.title || w.app.name,
-      ws: w.ws, ai: !!w.ai,
+      ws: w.ws, ai: !!w.ai, host: !!w.host,
       icon: w.app.icon || 'apps', cls: w.app.cls || 'g-apps',
       min: !!w.min, focused: w.id === focusedId, mode: w.mode,
       topmost: !!w.topmost, bottommost: !!w.bottommost, rect,
@@ -491,7 +525,7 @@
       try {
         const wr = wmEl.getBoundingClientRect();
         const list = [...wins.values()].filter(w => w.ws === CURRENT_WS).map(w => wmWinMeta(w, false));
-        const aiList = [...wins.values()].filter(w => w.ai).map(w => {
+        const aiList = [...wins.values()].filter(w => w.ai && !w.host).map(w => {
           const hiddenLive = w.ws !== CURRENT_WS && w.el.classList.contains('ai-live');
           return wmWinMeta(w, hiddenLive);
         });
@@ -789,7 +823,7 @@
     iframe.src = buildSrc(app.id, o.arg);
     const w = {
       id: winId, app, el, iframe, mode: 'auto', prevMode: 'auto', corner: 'tl',
-      ws: targetWs, ai: aiMode, background: !!o.background, min: false, z: ++zSeq,
+      ws: targetWs, ai: aiMode, host: !!o.host, background: !!o.background, min: false, z: ++zSeq,
       title: app.name, videoFs: false, videoPrev: null,
       free: null, topmost: false, bottommost: false, openedAt: Date.now(),
     };
@@ -1150,15 +1184,19 @@
     return w;
   }
 
-  function openPathForWM(path) {
+  function openPathForWM(path, opts) {
     if (!path) return;
+    const o = opts || {};
+    const base = o.ai ? { ai: true, background: true } : {};
     const kind = fileKind(path);
     const handler = defaultAppFor(path) || DEFAULT_APPS[kind] || 'system';
-    if (handler === 'image') { openWin('image', { arg: path }); return; }
-    if (handler === 'video') { openWin('video', { arg: path }); return; }
-    if (handler === 'music') { openWin('music', { arg: path }); return; }
-    if (handler === 'editor') { openWin('editor', { arg: path }); return; }
-    if (handler === 'ppt') { openWin('ppt', { arg: path }); return; }
+    const open = (id) => openWin(id, Object.assign({ arg: path }, base));
+    if (handler === 'image') { open('image'); return; }
+    if (handler === 'video') { open('video'); return; }
+    if (handler === 'music') { open('music'); return; }
+    if (handler === 'editor') { open('editor'); return; }
+    if (handler === 'ppt') { open('ppt'); return; }
+    if (o.ai) { toast('AI 工作台不支持调用原生程序打开该文件，已拦截：' + path); return; }
     openWithSystem(path);
   }
 
@@ -1553,19 +1591,24 @@
     const d = e.data;
     if (!d || d.plox !== 1) return;
     const appId = d.app;
-    if (d.type === 'focus' && appId && wins.has(appId)) {
-      if (focusedId !== appId) focusWin(appId, true);
+    let srcWin = null;
+    try {
+      for (const w of wins.values()) {
+        if (w.iframe && w.iframe.contentWindow === e.source) { srcWin = w; break; }
+      }
+    } catch (err) {}
+    const srcId = srcWin ? srcWin.id : appId;
+    if (d.type === 'focus' && srcWin) {
+      if (focusedId !== srcWin.id && !(srcWin.ai && srcWin.ws !== CURRENT_WS)) focusWin(srcWin.id, true);
       return;
     }
-    if (d.type === 'ready' && appId && wins.has(appId)) {
-      const w = wins.get(appId);
-      w.el.classList.remove('loading');
+    if (d.type === 'ready' && srcWin) {
+      srcWin.el.classList.remove('loading');
       return;
     }
-    if (d.type === 'panel' && appId && wins.has(appId)) {
-      const w = wins.get(appId);
-      if (d.title) w.title = d.title;
-      if (focusedId === appId) updateChrome();
+    if (d.type === 'panel' && srcWin) {
+      if (d.title) srcWin.title = d.title;
+      if (focusedId === srcWin.id) updateChrome();
       else renderWinMenu();
       return;
     }
@@ -1595,7 +1638,7 @@
     if (d.type === 'embed-state') {
       const srcWin = [...wins.values()].find(w => w.iframe && w.iframe.contentWindow === e.source);
       if (!srcWin) return;
-      const fromId = srcWin.id;
+      const fromId = srcWin.app ? srcWin.app.id : srcWin.id;
       if (fromId === 'assistant' && d.ai) {
         if (d.panelOpen || d.ai.ready || d.ai.loading || d.ai.using) {
           AI_SRC.win = {
@@ -1636,20 +1679,29 @@
       return;
     }
     if (d.type === 'open-app' && d.id) {
-      openWin(d.id, d.arg ? { arg: d.arg } : undefined);
+      const aiFrom = !!(srcWin && srcWin.ai && AI_TASK_ACTIVE);
+      try {
+        openWin(d.id, aiFrom ? { ai: true, background: true, arg: d.arg || undefined } : (d.arg ? { arg: d.arg } : undefined));
+      } catch (err) {
+        toast(String((err && err.message) || err));
+      }
+      return;
+    }
+    if (d.type === 'goto-ai-desk') {
+      if (AI_WS_INDEX >= 0) switchWorkspace(AI_WS_INDEX);
       return;
     }
     if (d.type === 'open-path' && d.path) {
-      openPathForWM(d.path);
+      openPathForWM(d.path, { ai: !!(srcWin && srcWin.ai && AI_TASK_ACTIVE) });
       return;
     }
-    if (d.type === 'close-win' && appId) {
-      closeWin(appId);
+    if (d.type === 'close-win' && srcWin) {
+      closeWin(srcWin.id);
       return;
     }
-    if (d.type === 'video-fs' && appId && wins.has(appId)) {
-      const w = wins.get(appId);
-      if (d.on) enterVideoFs(w); else exitVideoFs(w);
+    if (d.type === 'video-fs' && srcWin) {
+      if (srcWin.ai && srcWin.ws !== CURRENT_WS) return;
+      if (d.on) enterVideoFs(srcWin); else exitVideoFs(srcWin);
       return;
     }
     if (d.type === 'win-key' && focusedId && wins.has(focusedId)) {
@@ -1665,7 +1717,7 @@
 
   /* ---------------- v4.50：AI 精简工作台（按需启停，空闲零应用资源） ---------------- */
   function closeAIWins() {
-    const ids = [...wins.values()].filter(w => w.ai).map(w => w.id);
+    const ids = [...wins.values()].filter(w => w.ai && !w.host).map(w => w.id);
     if (!ids.length) return;
     ids.forEach(id => { try { closeWin(id); } catch (err) {} });
     layout();
@@ -1692,7 +1744,7 @@
     else if (state === 'done') subText = '任务已完成 · 窗口已释放';
     else if (state === 'cancelled') subText = '任务已取消 · 窗口已释放';
     else if (state === 'error') subText = '任务失败 · 窗口已释放';
-    else if (CURRENT_WS === AI_WS_INDEX) subText = '空闲 · 宿主可停留查看，不影响任何用户桌面';
+    else if (CURRENT_WS === AI_WS_INDEX) subText = '空闲 · 可提问，不影响用户桌面';
     if (subs) subs.textContent = subText;
     if (goal) goal.textContent = t.goal || (state === 'idle' || !t.id ? '暂无任务' : '—');
     if (status) {
@@ -1705,7 +1757,7 @@
         status.textContent = (t.summary || t.error || t.goal || '任务已结束') +
           '。AI 工作台窗口和 iframe 已全部销毁，空闲时不占用应用资源。';
       } else {
-        status.textContent = 'AI 桌面按需启动：只有需要操作电脑桌面的 AI 任务才会创建窗口；没有任务时不会加载应用或 iframe。';
+        status.textContent = '在右侧「AI 提问」窗口可直接对话，或切到操作模式让 AI 在隔离工作台完成桌面任务；任务窗口按需创建，切换到其他桌面时提问窗口自动销毁以释放资源。';
       }
     }
     if (stepsEl) {
@@ -1828,6 +1880,8 @@
     hookParentEntries();
     loadWorkspaceState();
     // AI 工作台侧栏按钮：宿主查看任务进程；空闲时不轮询任务接口。
+    const aiAskBtn = document.getElementById('aiDeskAsk');
+    if (aiAskBtn) aiAskBtn.addEventListener('click', () => ensureAIAskWindow());
     const aiBackBtn = document.getElementById('aiDeskBack');
     if (aiBackBtn) aiBackBtn.addEventListener('click', () => {
       const target = (LAST_USER_WS >= 0 && LAST_USER_WS !== AI_WS_INDEX) ? LAST_USER_WS : 0;

@@ -19,13 +19,16 @@ import time
 import urllib.error
 import urllib.request
 
-SYSTEM_PROMPT = """你是 ploxOS 的 AI 桌面代理，只能操作隔离的 AI 精简工作台，绝不能操作或切换用户的工作桌面。
+SYSTEM_PROMPT = """你是 ploxOS 的 AI 桌面代理，只能操作隔离的 AI 精简工作台（全部是内置 Web 应用），绝不能操作用户桌面或原生应用。
 规则：
-1. 只打开 app_adapters 中列出的内置应用；已打开的应用不要重复 open_app。
-2. 点击、输入必须使用 targets 中的 target_id，不能猜坐标；一次只做一个动作。
-3. 优先使用 app_action：settings.open_page、files.navigate、editor.open_path/set_text/save、calc.set_expression、terminal.run。
-4. 每次动作后等待新的 context，再决定下一步；任务完成后调用 finish。
-5. 动作无法完成或目标已达成时调用 finish 说明原因。"""
+1. 未打开应用时先 open_app；只打开 app_adapters/catalog 里列出的应用，已打开不要重复打开。
+2. 优先用 app_action 调内置应用语义动作；当前已打开应用的参数见 open_app_actions，全部动作见 app_adapters。例如 settings.set_pref {key:"animWin",value:false}、settings.open_page {page:"appearance"}、files.write_file {path,content}、editor.set_text {text}、market.search {q}、vault.status {}。
+3. 语义动作没覆盖的控件，用 targets 里的 target_id 配合精细键鼠工具：click（button=left|right|middle，count=1|2，modifiers=["ctrl"]，at=[x,y] 0~1）、hover（悬停 duration_ms，leave=true 移出）、drag（target_id 起点，to_target_id 或 dx/dy 终点）、wheel（dy>0 向下，dx>0 向右）、scroll_to、key（key="Enter"/"Escape"/"ArrowDown"/"ctrl+a"）、focus、set_checked、set_value、type。绝不能猜坐标。
+4. 下拉框用 set_value（select_by="label" 可按显示文字选）；复选框/开关用 set_checked 或 click；悬停才出现的菜单先 hover；列表/面板滚动用 wheel 或 scroll_to；拖拽用 drag。
+5. 异步界面变化后用 wait_for（label_contains/role/app/absent）等目标出现或消失，或直接看下一次 context；一次只做一个动作。
+6. 任务完成或无法继续时调用 finish，中文简短说明结果；动作成功后不要重复同一动作。
+7. 格式化磁盘、写盘安装、删除保密箱、重启桌面等危险动作只有目标明确要求才执行，并按要求提供 confirm。
+8. 可在 AI 工作台使用的 23 个内置 Web 应用：about/apps/assistant/calc/compat/defaults/devices/devtools/editor/files/guard/image/install/market/music/net/ppt/printer/settings/terminal/transfer/vault/video；原生应用 browser/writer/sheetapp/pdf/mailapp 不在隔离范围，不能操作。"""
 
 
 def _tool(name, desc, props, required=None):
@@ -40,16 +43,55 @@ def build_tools(apps):
     return [
         _tool("open_app", "在 AI 工作台打开一个内置应用（只允许 app_adapters 里的应用）",
               {"app_id": {"type": "string", "enum": app_ids}}, ["app_id"]),
-        _tool("app_action", "调用内置应用的语义动作，优先于逐控件点击",
+        _tool("app_action", "调用内置应用的语义动作（优先于逐控件点击）；args 参数见 open_app_actions",
               {"app": {"type": "string", "enum": app_ids},
                "command": {"type": "string"},
                "args": {"type": "object"}}, ["app", "command"]),
-        _tool("click", "点击 targets 中某个 target_id", {"target_id": {"type": "string"}}, ["target_id"]),
-        _tool("type", "向指定输入框输入文本（追加）",
+        _tool("click", "点击 targets 中的 target_id；支持左/右/中键、单击/双击/三击、修饰键、控件内相对位置与长按",
+              {"target_id": {"type": "string"},
+               "button": {"type": "string", "enum": ["left", "right", "middle"]},
+               "count": {"type": "integer"},
+               "modifiers": {"type": "array", "items": {"type": "string"}},
+               "at": {"type": "array", "items": {"type": "number"}},
+               "hold_ms": {"type": "integer"}}, ["target_id"]),
+        _tool("hover", "移动鼠标悬停到 target_id，可等待出现悬浮菜单或提示；leave=true 移出",
+              {"target_id": {"type": "string"}, "duration_ms": {"type": "integer"},
+               "at": {"type": "array", "items": {"type": "number"}},
+               "leave": {"type": "boolean"}}, ["target_id"]),
+        _tool("drag", "从 target_id 拖拽到 to_target_id（或偏移 dx/dy 像素）",
+              {"target_id": {"type": "string"}, "to_target_id": {"type": "string"},
+               "to": {"type": "array", "items": {"type": "number"}},
+               "dx": {"type": "number"}, "dy": {"type": "number"},
+               "at": {"type": "array", "items": {"type": "number"}},
+               "steps": {"type": "integer"}, "duration_ms": {"type": "integer"},
+               "button": {"type": "string", "enum": ["left", "right", "middle"]},
+               "modifiers": {"type": "array", "items": {"type": "string"}}}, ["target_id"]),
+        _tool("wheel", "在 target_id 所在的可滚动区域滚动滚轮",
+              {"target_id": {"type": "string"}, "dy": {"type": "number"}, "dx": {"type": "number"},
+               "times": {"type": "integer"}}, ["target_id", "dy"]),
+        _tool("scroll_to", "把 target_id 的最近可滚动容器滚到 top/bottom/left/right 或指定 x/y 位置",
+              {"target_id": {"type": "string"},
+               "to": {"type": "string", "enum": ["top", "bottom", "left", "right"]},
+               "x": {"type": "number"}, "y": {"type": "number"}}, ["target_id"]),
+        _tool("key", "向 target_id 控件发送按键（如 Enter、Escape、Tab、ArrowDown、ctrl+a）",
+              {"target_id": {"type": "string"}, "key": {"type": "string"},
+               "modifiers": {"type": "array", "items": {"type": "string"}},
+               "count": {"type": "integer"}}, ["target_id", "key"]),
+        _tool("focus", "聚焦 target_id 输入控件；select=true 同时全选文本",
+              {"target_id": {"type": "string"}, "select": {"type": "boolean"}}, ["target_id"]),
+        _tool("set_checked", "设置 target_id 复选框/单选框/开关的勾选状态",
+              {"target_id": {"type": "string"}, "checked": {"type": "boolean"}},
+              ["target_id", "checked"]),
+        _tool("type", "向指定输入框追加输入文本",
               {"target_id": {"type": "string"}, "text": {"type": "string"},
                "submit": {"type": "boolean"}}, ["target_id", "text"]),
-        _tool("set_value", "直接设置输入框/文本域的值",
-              {"target_id": {"type": "string"}, "value": {"type": "string"}}, ["target_id", "value"]),
+        _tool("set_value", "设置输入框/文本域/下拉框/复选框的值；下拉可按 label/index 选择",
+              {"target_id": {"type": "string"}, "value": {"type": "string"},
+               "select_by": {"type": "string", "enum": ["value", "label", "index"]}}, ["target_id", "value"]),
+        _tool("wait_for", "等待目标出现或消失（例如 label_contains、role、app；absent=true 等消失）",
+              {"app": {"type": "string"}, "role": {"type": "string"},
+               "label_contains": {"type": "string"}, "text_contains": {"type": "string"},
+               "absent": {"type": "boolean"}, "timeout_ms": {"type": "integer"}}),
         _tool("window", "操作 AI 工作台里的窗口（id 以 ai: 开头）",
               {"id": {"type": "string"}, "cmd": {"type": "string", "enum": ["focus", "min", "close"]}},
               ["id", "cmd"]),
@@ -59,8 +101,9 @@ def build_tools(apps):
 
 
 JSON_FALLBACK_PROMPT = """当前接口不支持 tool_calls。只输出一个 JSON 对象，不要输出解释或 Markdown：
-{"tool":"open_app|app_action|click|type|set_value|window|finish","args":{...}}
-可用工具：open_app{app_id}、app_action{app,command,args}、click{target_id}、type{target_id,text,submit}、set_value{target_id,value}、window{id,cmd}、finish{summary}。"""
+{"tool":"open_app|app_action|click|hover|drag|wheel|scroll_to|key|focus|set_checked|type|set_value|wait_for|window|finish","args":{...}}
+参数要点：
+open_app{app_id}；app_action{app,command,args}；click{target_id,button?,count?,modifiers?,at?,hold_ms?}；hover{target_id,duration_ms?,at?,leave?}；drag{target_id,to_target_id?/to?/dx?/dy?,at?,steps?,duration_ms?,button?,modifiers?}；wheel{target_id,dy,dx?,times?}；scroll_to{target_id,to?/x?/y?}；key{target_id,key,modifiers?,count?}；focus{target_id,select?}；set_checked{target_id,checked}；type{target_id,text,submit?}；set_value{target_id,value,select_by?}；wait_for{app?,role?,label_contains?,text_contains?,absent?,timeout_ms?}；window{id,cmd}；finish{summary}。"""
 
 
 class HTTPError(RuntimeError):
@@ -126,11 +169,18 @@ class Agent:
     def compact_context(self, ctx):
         task = ctx.get("task") or {}
         wins = []
+        open_ids = []
         for w in (ctx.get("windows") or [])[:12]:
-            wins.append({"id": w.get("id"), "app": w.get("app_id") or w.get("app"),
-                         "title": w.get("title") or w.get("name"), "min": bool(w.get("min"))})
+            wid = str(w.get("id") or "")
+            aid = w.get("app_id") or w.get("app") or ""
+            wins.append({"id": wid, "app": aid, "title": w.get("title") or w.get("name"), "min": bool(w.get("min"))})
+            if wid.startswith("ai:") and aid in self.app_map and aid not in open_ids:
+                open_ids.append(aid)
         raw_targets = list((ctx.get("ui") or {}).get("targets") or [])
         active = ctx.get("active_window") or ""
+        # 小模型容易在还没打开任何应用时误点 targets；无窗口时先只让它决定 open_app。
+        if not wins:
+            raw_targets = []
         # 优先当前窗口的目标，再补其他目标，限制数量控制上下文长度。
         raw_targets.sort(key=lambda t: (0 if t.get("win_id") == active else 1, 0 if t.get("ai") else 1))
         targets = []
@@ -141,19 +191,29 @@ class Agent:
                     "role": t.get("role"), "app": t.get("app")}
             if t.get("value"):
                 item["value"] = str(t.get("value"))[:80]
+            if t.get("checked"):
+                item["checked"] = True
             if t.get("disabled"):
                 item["disabled"] = True
+            if t.get("expanded"):
+                item["expanded"] = True
+            if t.get("placeholder"):
+                item["placeholder"] = str(t.get("placeholder"))[:40]
+            opts = t.get("options") or []
+            if opts:
+                item["options"] = [{"value": str(o.get("value") or "")[:40], "label": str(o.get("label") or "")[:40],
+                                    "selected": bool(o.get("selected"))} for o in opts[:12]]
             targets.append(item)
             if len(targets) >= self.args.max_targets:
                 break
         adapters = {}
-        for aid, a in (ctx.get("app_adapters") or {}).items():
-            if aid not in self.app_map:
-                continue
-            item = {"actions": a.get("actions") or []}
+        for aid in open_ids:
+            a = self.app_map.get(aid) or {}
+            item = {"actions": a.get("actions") or [], "args": a.get("args") or {}}
             if a.get("pages"):
                 item["pages"] = a.get("pages")
             adapters[aid] = item
+        catalog = [{"id": a.get("id"), "name": a.get("name") or a.get("id")} for a in self.apps if a.get("id")]
         return {
             "goal": task.get("goal") or self.args.goal,
             "task_status": task.get("status"),
@@ -162,6 +222,8 @@ class Agent:
             "active_window": active,
             "targets": targets,
             "app_adapters": adapters,
+            "open_app_actions": {aid: (adapters.get(aid) or {}).get("args") or {} for aid in open_ids},
+            "app_catalog": catalog,
         }
 
     # ---------- LLM ----------
@@ -226,6 +288,15 @@ class Agent:
         return "", {}, "", content
 
     # ---------- execution ----------
+    def _norm_args(self, args):
+        out = dict(args or {})
+        inner = out.pop("args", None)
+        if isinstance(inner, dict):
+            merged = dict(inner)
+            merged.update(out)
+            return merged
+        return out
+
     def execute(self, name, args):
         if name == "finish":
             summary = str(args.get("summary") or "任务完成").strip()[:240]
@@ -236,15 +307,73 @@ class Agent:
         elif name == "app_action":
             payload = {"action": "app_action", "app": args.get("app"),
                        "command": args.get("command"), "args": args.get("args") or {},
-                       "wait": True, "timeout": 3.5}
+                       "wait": True, "timeout": 4.5}
         elif name == "click":
-            payload = {"action": "click", "target_id": args.get("target_id"), "wait": True, "timeout": 3.0}
+            a = self._norm_args(args)
+            payload = {"action": "click", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0}
+            for k in ("button", "count", "modifiers", "at", "hold_ms"):
+                if a.get(k) is not None:
+                    payload[k] = a[k]
+        elif name == "hover":
+            a = self._norm_args(args)
+            payload = {"action": "hover", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0,
+                       "duration_ms": a.get("duration_ms", 120), "leave": bool(a.get("leave"))}
+            if a.get("at") is not None:
+                payload["at"] = a["at"]
+        elif name == "drag":
+            a = self._norm_args(args)
+            payload = {"action": "drag", "target_id": a.get("target_id"), "wait": True, "timeout": 4.0}
+            for k in ("to_target_id", "to", "dx", "dy", "steps", "duration_ms", "button", "modifiers", "at"):
+                if a.get(k) is not None:
+                    payload[k] = a[k]
+        elif name == "wheel":
+            a = self._norm_args(args)
+            payload = {"action": "wheel", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0,
+                       "dy": a.get("dy", 0), "dx": a.get("dx", 0)}
+            if a.get("times") is not None:
+                payload["times"] = a["times"]
+        elif name == "scroll_to":
+            a = self._norm_args(args)
+            payload = {"action": "scroll_to", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0}
+            for k in ("to", "y", "x"):
+                if a.get(k) is not None:
+                    payload[k] = a[k]
+        elif name == "key":
+            a = self._norm_args(args)
+            payload = {"action": "key", "target_id": a.get("target_id"), "key": a.get("key"),
+                       "modifiers": a.get("modifiers") or [], "count": a.get("count") or 1,
+                       "wait": True, "timeout": 3.0}
+        elif name == "focus":
+            a = self._norm_args(args)
+            payload = {"action": "focus", "target_id": a.get("target_id"), "select": bool(a.get("select")),
+                       "wait": True, "timeout": 3.0}
+        elif name == "set_checked":
+            a = self._norm_args(args)
+            payload = {"action": "set_checked", "target_id": a.get("target_id"), "checked": bool(a.get("checked")),
+                       "wait": True, "timeout": 3.0}
         elif name == "type":
-            payload = {"action": "type", "target_id": args.get("target_id"), "text": args.get("text", ""),
-                       "submit": bool(args.get("submit")), "wait": True, "timeout": 3.0}
+            a = self._norm_args(args)
+            payload = {"action": "type", "target_id": a.get("target_id"), "text": a.get("text", ""),
+                       "submit": bool(a.get("submit")), "wait": True, "timeout": 3.0}
         elif name == "set_value":
-            payload = {"action": "set_value", "target_id": args.get("target_id"),
-                       "value": args.get("value", ""), "wait": True, "timeout": 3.0}
+            a = self._norm_args(args)
+            v = a.get("value")
+            if isinstance(v, bool):
+                v = "true" if v else "false"
+            payload = {"action": "set_value", "target_id": a.get("target_id"), "value": v,
+                       "wait": True, "timeout": 3.0}
+            if a.get("select_by") in ("value", "label", "index"):
+                payload["select_by"] = a["select_by"]
+        elif name == "wait_for":
+            a = self._norm_args(args)
+            payload = {"action": "wait_for"}
+            for k in ("app", "role", "label_contains", "text_contains", "value_contains", "absent", "timeout_ms"):
+                if a.get(k) is not None:
+                    payload[k] = a[k]
+            res = self.api("/api/ai/act", payload, timeout=12)
+            if res.get("ok"):
+                return {"ok": True, "detail": "等待条件已满足" + ((": " + str((res.get("target") or {}).get("label") or "")) if res.get("target") else "")}
+            return {"ok": False, "error": str(res.get("error") or "等待超时")[:300]}
         elif name == "window":
             payload = {"action": "window", "id": args.get("id"), "cmd": args.get("cmd"),
                        "wait": True, "timeout": 3.0}
@@ -258,10 +387,21 @@ class Agent:
             return {"ok": True, "detail": str(detail)[:500]}
         return {"ok": False, "error": str(res.get("error") or res.get("result") or "执行失败")[:300]}
 
+    def _finish_gracefully(self, started, summary):
+        summary = str(summary or "任务完成").strip().replace("\n", " ")[:200] or "任务完成"
+        self.end_task("done", summary=summary)
+        print(json.dumps({"ok": True, "summary": summary, "steps": self.steps,
+                          "elapsed": round(time.time() - started, 1),
+                          "task": self.api("/api/ai/task")}, ensure_ascii=False))
+        return 0
+
     def run(self):
         started = time.time()
         self.start_task()
         last_action_sig = ""
+        last_ok_detail = ""
+        actions_ok = 0
+        empty_streak = 0
         try:
             for step in range(1, self.args.max_steps + 1):
                 self.steps = step
@@ -269,16 +409,27 @@ class Agent:
                 compact = self.compact_context(ctx)
                 name, args, call_id, content = self.ask(compact)
                 if not name:
-                    txt_snip = (content or "").strip().replace("\n", " ")[:120]
-                    hint = "没有解析到工具调用。请只输出一个 JSON 工具调用，或调用 finish。"
-                    self.history.append({"role": "user", "content": hint + ("\n上一条输出：" + txt_snip if txt_snip else "")})
+                    txt_snip = (content or "").strip().replace("\n", " ")[:200]
                     print("[agent] step %d: 模型未返回工具调用: %s" % (step, txt_snip), file=sys.stderr)
-                    if self.fallback_json:
-                        continue
+                    # 小模型完成动作后常以自然语言总结收尾；已有成功动作时视为完成。
+                    if actions_ok > 0:
+                        return self._finish_gracefully(started, last_ok_detail or "任务完成")
+                    empty_streak += 1
+                    if empty_streak >= 2:
+                        err = "模型未返回工具调用"
+                        self.end_task("error", error=err)
+                        print(json.dumps({"ok": False, "error": err, "steps": self.steps,
+                                          "elapsed": round(time.time() - started, 1)}, ensure_ascii=False))
+                        return 1
+                    hint = "没有解析到工具调用。请只输出一个 JSON 工具调用，或调用 finish。"
+                    self.history.append({"role": "user", "content": hint})
                     continue
+                empty_streak = 0
                 # 防止重复动作陷入死循环
                 sig = name + ":" + json.dumps(args, ensure_ascii=False, sort_keys=True)
                 if sig == last_action_sig:
+                    if actions_ok > 0:
+                        return self._finish_gracefully(started, last_ok_detail or "任务完成")
                     self.history.append({"role": "user", "content": "你刚刚执行了完全相同的动作，请换一种方式或调用 finish。"})
                     continue
                 last_action_sig = sig
@@ -289,6 +440,14 @@ class Agent:
                                       "elapsed": round(time.time() - started, 1),
                                       "task": self.api("/api/ai/task")}, ensure_ascii=False))
                     return 0
+                if result.get("ok"):
+                    actions_ok += 1
+                    detail = str(result.get("detail") or "").strip()
+                    if not detail and name == "open_app":
+                        detail = "已打开" + str((self.app_map.get(args.get("app_id")) or {}).get("name") or args.get("app_id") or "应用")
+                    if not detail and name == "app_action":
+                        detail = "已执行 %s.%s" % (args.get("app"), args.get("command"))
+                    last_ok_detail = detail[:200] or ("已完成 " + name)
                 print("[agent] step %d: %s %s -> %s" % (
                     step, name, json.dumps(args, ensure_ascii=False)[:120],
                     "ok" if result.get("ok") else "FAIL " + result.get("error", "")), file=sys.stderr)

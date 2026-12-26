@@ -1046,7 +1046,7 @@ function openAppLocal(id, opts) {
   openPanel(app.name, '');
 }
 
-/* ---------------- 本地 AI 助手 ---------------- */
+/* ---------------- v4.51：AI 提问窗口（对话/操作模式、模型库、API） ---------------- */
 const AI_KEY = 'nova.ai.history';
 let aiHistory = [];
 let aiBusy = false;
@@ -1054,6 +1054,10 @@ let aiLoadWatch = null;
 const AI_LOAD = { active: false, progress: 0, stage: '' };
 let aiModelReady = false;
 let aiUsing = false;
+let aiCfg = { mode: 'chat', backend: 'local', api_base: '', api_model: '', api_key_set: false, model: '' };
+let aiModelsState = { loaded: false, models: [], recommended: [], jobs: [], active: null, storage: '', free_bytes: 0 };
+let aiSheetTab = 'models';
+let aiOperateWatch = null;
 try {
   const saved = JSON.parse(localStorage.getItem(AI_KEY) || '[]');
   if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20);
@@ -1062,26 +1066,50 @@ try {
 function aiSave() {
   try { localStorage.setItem(AI_KEY, JSON.stringify(aiHistory.slice(-20))); } catch (e) {}
 }
-
+function aiMode() { return aiCfg && aiCfg.mode === 'operate' ? 'operate' : 'chat'; }
+function aiFmtBytes(n) {
+  n = Number(n) || 0;
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+  return n + ' B';
+}
 function aiScroll() {
   const box = document.getElementById('aiChat');
   if (box) box.scrollTop = box.scrollHeight;
 }
-
+function aiRenderQuick() {
+  const quick = document.getElementById('aiQuick');
+  if (!quick) return;
+  const list = aiMode() === 'operate' ? [
+    ['打开设置', '打开设置'],
+    ['打开计算器', '打开计算器'],
+    ['写一段文字', '在文本编辑器里写一段自我介绍'],
+  ] : [
+    ['介绍系统', '介绍一下 ploxOS 有哪些功能'],
+    ['安装到硬盘', '怎么把 ploxOS 安装到硬盘？'],
+    ['终端命令', '帮我写一个查看磁盘占用的终端命令'],
+  ];
+  quick.innerHTML = list.map(x => `<button type="button" data-ai-prompt="${escapeHtml(x[1])}">${escapeHtml(x[0])}</button>`).join('');
+}
 function aiRender() {
   const box = document.getElementById('aiChat');
   if (!box) return;
+  const op = aiMode() === 'operate';
   if (!aiHistory.length) {
     box.innerHTML = `<div class="ai-empty">
       <div class="ai-empty-orb">${icon('spark')}</div>
-      <b>ploxOS 本地助手</b>
-      <p>模型就在这台电脑上运行，不需要联网。可以问我系统功能、文件操作或终端命令。</p>
+      <b>${op ? 'AI 操作模式' : 'ploxOS 提问窗口'}</b>
+      <p>${op
+        ? '输入想让 AI 电脑完成的任务。任务会在隔离的「AI 工作台」里执行，只会操作隔离工作台内可用的内置 Web 应用（原生应用除外），不会碰你当前的工作桌面。'
+        : '模型就在这台电脑上运行，也可以在「模型 / API」中下载、导入更多 GGUF 模型，或接入 OpenAI 兼容接口。'}</p>
     </div>`;
   } else {
     box.innerHTML = aiHistory.map(m => `
       <div class="ai-msg ${m.role}">
-        <div class="ai-who">${m.role === 'user' ? '你' : 'ploxOS'}</div>
+        <div class="ai-who">${m.role === 'user' ? '你' : (m.action === 'goto-ai' ? 'AI 操作层' : 'ploxOS')}</div>
         <div class="ai-text">${escapeHtml(m.content)}</div>
+        ${m.role === 'assistant' && m.action === 'goto-ai' ? `<button type="button" class="ai-goto-btn" data-ai-goto="1">查看 AI 工作台 →</button>` : ''}
       </div>`).join('');
   }
   if (aiBusy) {
@@ -1090,12 +1118,29 @@ function aiRender() {
   }
   aiScroll();
 }
-
 function aiSetState(text, tone) {
   const el = document.getElementById('aiState');
   if (!el) return;
   el.textContent = text;
   el.className = 'ai-badge' + (tone ? ' ' + tone : '');
+}
+function aiUpdateModeUI() {
+  const mode = aiMode();
+  const app = document.getElementById('aiApp');
+  if (app) app.querySelectorAll('[data-ai-mode]').forEach(b => b.classList.toggle('on', b.dataset.aiMode === mode));
+  const input = document.getElementById('aiInput');
+  if (input) input.placeholder = mode === 'operate'
+    ? '描述要 AI 在 AI 工作台完成的任务…（Enter 发送）'
+    : '问点什么…（Enter 发送，Shift+Enter 换行）';
+  const hint = document.getElementById('aiHint');
+  if (hint) {
+    if (mode === 'operate') hint.textContent = '操作模式：任务在隔离的 AI 工作台执行，不会切换或操作你的当前桌面；可随时切到「AI 工作台」查看进度。';
+    else if (aiCfg.backend === 'api') hint.textContent = '当前使用 API 接口回答（模型：' + (aiCfg.api_model || '未配置') + '）。';
+    else hint.textContent = '模型在本机离线运行，首次回答会加载模型，可能需要几十秒。';
+  }
+  const modeHint = document.getElementById('aiModeHint');
+  if (modeHint) modeHint.textContent = mode === 'operate' ? '让 AI 操作隔离工作台' : (aiCfg.backend === 'api' ? 'API 对话' : '本地模型对话');
+  aiRenderQuick();
 }
 
 /* AI 加载进度：轮询 /api/ai/status，让顶部灵动岛不再只显示「正在使用」 */
@@ -1105,7 +1150,6 @@ function stopAiLoadWatch() {
   AI_LOAD.active = false;
   updateIsland();
 }
-
 function startAiLoadWatch() {
   if (aiModelReady) { AI_LOAD.active = false; updateIsland(); return; }
   if (aiLoadWatch) return;
@@ -1128,7 +1172,6 @@ function startAiLoadWatch() {
       updateIsland();
       token.timer = setTimeout(tick, 650);
     } else if (st && st.ready) {
-      // 模型已 100% 就绪：隐藏加载进度条，直接切到「使用中」双眼状态
       aiModelReady = true;
       AI_LOAD.active = false;
       AI_LOAD.progress = 100;
@@ -1136,11 +1179,8 @@ function startAiLoadWatch() {
       const badge = document.getElementById('aiState');
       if (badge && aiBusy) { badge.textContent = '思考中'; badge.className = 'ai-badge busy'; }
       updateIsland();
-      token.timer = setTimeout(() => {
-        if (aiLoadWatch === token) stopAiLoadWatch();
-      }, 250);
+      token.timer = setTimeout(() => { if (aiLoadWatch === token) stopAiLoadWatch(); }, 250);
     } else if (aiBusy) {
-      // 对话请求已发出但后端可能尚未置位 loading：保持加载状态并继续轮询，避免灵动岛进度条提前消失
       AI_LOAD.active = true;
       AI_LOAD.progress = Math.max(8, AI_LOAD.progress || 8);
       AI_LOAD.stage = (st && st.error) || AI_LOAD.stage || '启动本地模型';
@@ -1150,50 +1190,84 @@ function startAiLoadWatch() {
       AI_LOAD.stage = (st && st.error) || '模型未就绪';
       AI_LOAD.progress = 0;
       updateIsland();
-      token.timer = setTimeout(() => {
-        if (aiLoadWatch === token) stopAiLoadWatch();
-      }, 1400);
+      token.timer = setTimeout(() => { if (aiLoadWatch === token) stopAiLoadWatch(); }, 1400);
     }
   };
   tick();
 }
 
-async function aiSend(text) {
-  const value = String(text || '').trim();
-  if (!value || aiBusy) return;
-  aiHistory.push({ role: 'user', content: value });
-  aiHistory = aiHistory.slice(-20);
-  aiSave();
+async function aiRefreshConfig() {
+  try {
+    const c = await api('/api/ai/config');
+    if (c && c.ok) aiCfg = c;
+  } catch (e) {}
+  return aiCfg;
+}
+async function aiRefreshStatus() {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const st = await api('/api/ai/status', { signal: ctrl.signal });
+    clearTimeout(timer);
+    const model = document.getElementById('aiModel');
+    if (aiCfg.backend === 'api') {
+      aiModelReady = !!(aiCfg.api_base && aiCfg.api_model);
+      AI_LOAD.active = false;
+      if (aiLoadWatch) stopAiLoadWatch();
+      if (model) model.textContent = 'API · ' + (aiCfg.api_model || '未配置') + (aiCfg.api_base ? ' · ' + aiCfg.api_base : '');
+      aiSetState(aiModelReady ? 'API 已配置' : 'API 未配置', aiModelReady ? 'on' : 'off');
+      return st || null;
+    }
+    if (model && st && st.model) model.textContent = st.model + (st.runtime ? ' · ' + String(st.runtime).toUpperCase() : '') + ' · 本机推理';
+    if (!st || !st.installed) { aiModelReady = false; aiSetState('模型未安装', 'off'); }
+    else if (st.ready) {
+      aiModelReady = true;
+      AI_LOAD.active = false;
+      if (aiLoadWatch) stopAiLoadWatch(); else updateIsland();
+      aiSetState('本地就绪', 'on');
+    } else if (st.loading) {
+      aiModelReady = false;
+      AI_LOAD.progress = Number(st.load_progress) || 8;
+      AI_LOAD.stage = st.load_stage || '加载模型';
+      startAiLoadWatch();
+      aiSetState(AI_LOAD.progress + '% · ' + AI_LOAD.stage, 'busy');
+    } else { aiModelReady = false; aiSetState('待加载', 'idle'); }
+    return st;
+  } catch (e) {
+    aiSetState('状态未知', 'off');
+    return null;
+  }
+}
+
+async function aiSendChat(value) {
   const input = document.getElementById('aiInput');
   if (input) input.value = '';
   aiBusy = true;
   aiUsing = true;
   aiRender();
-  if (aiModelReady) {
-    AI_LOAD.active = false;
-    updateIsland();
-  } else {
-    startAiLoadWatch();
-  }
   const send = document.getElementById('aiSend');
   if (send) send.disabled = true;
   aiSetState('思考中', 'busy');
+  if (aiCfg.backend === 'api') { AI_LOAD.active = false; updateIsland(); }
+  else if (aiModelReady) { AI_LOAD.active = false; updateIsland(); }
+  else startAiLoadWatch();
   try {
     const r = await api('/api/ai/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ messages: aiHistory })
+      body: JSON.stringify({ messages: aiHistory, mode: 'chat' })
     });
     aiBusy = false;
     if (r && r.ok) {
       aiHistory.push({ role: 'assistant', content: r.reply });
-      aiSetState('本地就绪', 'on');
+      if (r.backend === 'api') aiSetState('API 就绪', 'on');
+      else aiSetState('本地就绪', 'on');
     } else {
-      aiHistory.push({ role: 'assistant', content: '⚠️ ' + ((r && r.error) || '本地模型暂时不可用') });
-      aiSetState('未就绪', 'off');
+      aiHistory.push({ role: 'assistant', content: '错误：' + ((r && r.error) || '模型暂时不可用') });
+      aiSetState(aiCfg.backend === 'api' ? 'API 错误' : '未就绪', 'off');
     }
   } catch (e) {
     aiBusy = false;
-    aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接本地模型服务，请查看 /tmp/ploxos-ai.log' });
+    aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 服务，请稍后重试。' });
     aiSetState('连接失败', 'off');
   }
   aiHistory = aiHistory.slice(-20);
@@ -1205,32 +1279,377 @@ async function aiSend(text) {
   if (input) input.focus();
 }
 
-async function openAssistant() {
-  openPanel('AI 助手', `<button class="pbtn" id="aiClear" title="清空对话（不会关闭应用）">${icon('trash')}</button>`);
-  $('#panelBody').innerHTML = `
-    <div class="ai-app">
-      <div class="ai-head">
-        <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 本地助手</b><span id="aiModel">Qwen2.5-0.5B · Q4_0 · 本机推理</span></div>
-        <span class="ai-badge" id="aiState">检测中</span>
-      </div>
-      <div class="ai-chat" id="aiChat"></div>
-      <div class="ai-quick" id="aiQuick">
-        <button data-ai-prompt="介绍一下 ploxOS 有哪些功能">介绍系统</button>
-        <button data-ai-prompt="怎么把 ploxOS 安装到硬盘？">安装到硬盘</button>
-        <button data-ai-prompt="帮我写一个查看磁盘占用的终端命令">终端命令</button>
-      </div>
-      <div class="ai-compose">
-        <textarea id="aiInput" rows="2" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
-        <button class="btn primary" id="aiSend">发送</button>
-      </div>
-      <div class="ai-hint">模型在本机离线运行，首次回答会加载模型，可能需要几十秒。</div>
-    </div>`;
-  hydrate($('#panelBody'));
+function aiWatchOperate(jobId) {
+  if (!jobId) return;
+  if (aiOperateWatch && aiOperateWatch.timer) clearTimeout(aiOperateWatch.timer);
+  const token = { id: jobId, timer: null, done: false };
+  aiOperateWatch = token;
+  const tick = async () => {
+    if (aiOperateWatch !== token || token.done) return;
+    let r = null;
+    try { r = await api('/api/ai/operate/status?job=' + encodeURIComponent(jobId)); } catch (e) {}
+    if (aiOperateWatch !== token || token.done) return;
+    const job = r && r.job;
+    if (job) {
+      if (job.status === 'running') {
+        aiSetState('操作中 · ' + (job.stage || '执行'), 'busy');
+        token.timer = setTimeout(tick, 1200);
+        return;
+      }
+      token.done = true;
+      if (job.status === 'done') {
+        aiHistory.push({ role: 'assistant', content: '操作任务完成：' + (job.summary || '已完成'), action: 'goto-ai' });
+        aiSetState('操作完成', 'on');
+      } else {
+        aiHistory.push({ role: 'assistant', content: '⚠️ 操作任务未完成：' + (job.error || job.summary || '未知错误'), action: 'goto-ai' });
+        aiSetState('操作失败', 'off');
+      }
+      aiHistory = aiHistory.slice(-20);
+      aiSave();
+      aiRender();
+      aiRenderSheet();
+      return;
+    }
+    token.timer = setTimeout(tick, 1500);
+  };
+  tick();
+}
+
+async function aiSendOperate(value) {
+  const input = document.getElementById('aiInput');
+  if (input) input.value = '';
+  aiBusy = true;
+  aiUsing = true;
   aiRender();
+  const send = document.getElementById('aiSend');
+  if (send) send.disabled = true;
+  aiSetState('创建任务', 'busy');
+  try {
+    const r = await api('/api/ai/operate', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ goal: value })
+    });
+    aiBusy = false;
+    aiUsing = false;
+    if (r && r.ok) {
+      aiHistory.push({ role: 'assistant', content: '已启动操作任务：' + value + '\n' + (r.reply || 'AI 会在隔离的 AI 工作台里执行。'), action: 'goto-ai' });
+      aiSetState('任务已启动', 'busy');
+      const jobId = r.job && r.job.id;
+      if (jobId) aiWatchOperate(jobId);
+      else aiSetState('执行中', 'busy');
+    } else {
+      aiHistory.push({ role: 'assistant', content: '⚠️ 无法启动操作任务：' + ((r && r.error) || '未知错误') });
+      aiSetState('启动失败', 'off');
+    }
+  } catch (e) {
+    aiBusy = false;
+    aiUsing = false;
+    aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 操作层服务。' });
+    aiSetState('连接失败', 'off');
+  }
+  aiHistory = aiHistory.slice(-20);
+  aiSave();
+  aiRender();
+  updateIsland();
+  if (send) send.disabled = false;
+  if (input) input.focus();
+}
+
+async function aiSend(text) {
+  const value = String(text || '').trim();
+  if (!value || aiBusy) return;
+  aiHistory.push({ role: 'user', content: value });
+  aiHistory = aiHistory.slice(-20);
+  aiSave();
+  if (aiMode() === 'operate') return aiSendOperate(value);
+  return aiSendChat(value);
+}
+
+async function aiLoadModels() {
+  try {
+    const r = await api('/api/ai/models');
+    if (r && r.ok) {
+      aiModelsState = {
+        loaded: true,
+        models: r.models || [],
+        recommended: r.recommended || [],
+        jobs: r.jobs || [],
+        active: r.active || null,
+        storage: r.storage || '',
+        free_bytes: r.free_bytes || 0,
+      };
+      if (r.config && r.config.ok) aiCfg = r.config;
+    }
+  } catch (e) {}
+  return aiModelsState;
+}
+function aiRenderJobsHtml() {
+  const jobs = aiModelsState.jobs || [];
+  if (!jobs.length) return '<div class="ai-sec-note">暂无下载或导入任务</div>';
+  return jobs.map(j => {
+    const pct = Math.max(0, Math.min(100, Number(j.pct) || 0));
+    const label = j.status === 'running' ? (j.pct ? pct + '%' : aiFmtBytes(j.bytes)) : (j.status === 'done' ? '已完成' : '失败');
+    const detail = j.error ? escapeHtml(j.error) : (j.status === 'running'
+      ? aiFmtBytes(j.bytes) + (j.total ? ' / ' + aiFmtBytes(j.total) : ' / 计算大小')
+      : (j.status === 'done' ? aiFmtBytes(j.bytes) + ' · 已加入模型库' : ''));
+    return `<div class="ai-job"><div class="ai-job-top"><span>${escapeHtml(j.name || j.kind || '模型任务')}</span><em class="${j.status === 'error' ? 'bad' : (j.status === 'done' ? 'ok' : '')}">${escapeHtml(label)}</em></div>
+      <div class="ai-bar"><i style="width:${j.status === 'done' ? 100 : pct}%"></i></div>
+      <div class="ai-sec-note">${detail}</div></div>`;
+  }).join('');
+}
+function aiUpdateJobListDom() {
+  const el = document.getElementById('aiJobList');
+  if (el) el.innerHTML = aiRenderJobsHtml();
+}
+function aiPollModelJob(jobId) {
+  if (!jobId) return;
+  const tick = async () => {
+    let r = null;
+    try { r = await api('/api/ai/models/job?id=' + encodeURIComponent(jobId)); } catch (e) {}
+    const job = r && r.job;
+    if (!job) return;
+    const jobs = aiModelsState.jobs || [];
+    const idx = jobs.findIndex(x => x.id === jobId);
+    if (idx >= 0) jobs[idx] = job; else jobs.unshift(job);
+    aiModelsState.jobs = jobs;
+    aiUpdateJobListDom();
+    if (job.status === 'running') {
+      setTimeout(tick, 600);
+      return;
+    }
+    if (job.status === 'done') toast('模型已加入模型库：' + (job.model_id || job.name));
+    else toast('错误：' + (job.error || '模型任务失败'));
+    await aiLoadModels();
+    aiRenderSheet();
+    aiRefreshConfig().then(() => { aiRefreshStatus(); });
+  };
+  tick();
+}
+
+function aiSheetModelsHtml() {
+  const st = aiModelsState || {};
+  const active = st.active || {};
+  const models = st.models || [];
+  const recs = st.recommended || [];
+  const modelRows = models.length ? models.map(m => `
+    <div class="ai-model-row ${m.active ? 'on' : ''}">
+      <div class="ai-model-info"><b>${escapeHtml(m.name)}</b><span>${m.source === 'user' ? '导入 / 下载' : '内置'} · ${aiFmtBytes(m.size)}</span></div>
+      ${m.active ? '<span class="ai-mini-tag on">使用中</span>' : `<button type="button" class="ai-mini-btn" data-ai-model-select="${escapeHtml(m.id)}">使用</button>`}
+      ${m.removable ? `<button type="button" class="ai-mini-btn danger" data-ai-model-remove="${escapeHtml(m.id)}">删除</button>` : ''}
+    </div>`).join('') : '<div class="ai-sec-note">未发现本地 GGUF 模型</div>';
+  const recRows = recs.length ? recs.map(r => `
+    <div class="ai-rec-row">
+      <div class="ai-model-info"><b>${escapeHtml(r.name)}</b><span>${escapeHtml(String(r.size_mb || 0))} MB · ${escapeHtml(r.note || '')}</span></div>
+      <button type="button" class="ai-mini-btn primary" data-ai-download-url="${escapeHtml(r.url)}" data-ai-download-name="${escapeHtml((r.id || 'model') + '.gguf')}">下载</button>
+    </div>`).join('') : '';
+  if (!st.loaded) return '<div class="ai-sec-note">正在读取模型库…</div>';
+  return `
+    <div class="ai-sec">
+      <div class="ai-sec-title">当前本地模型</div>
+      <div class="ai-model-now"><b>${escapeHtml(active.name || aiCfg.model || '未检测')}</b>
+        <span>${active.source === 'user' ? '模型库' : '内置'}${active.size ? ' · ' + aiFmtBytes(active.size) : ''}</span></div>
+      <div class="ai-sec-note">模型目录：${escapeHtml(st.storage || '')} · 可用空间 ${aiFmtBytes(st.free_bytes || 0)}</div>
+    </div>
+    <div class="ai-sec">
+      <div class="ai-sec-title">已安装模型 <span class="ai-sec-count">${models.length}</span></div>
+      <div class="ai-model-list">${modelRows}</div>
+    </div>
+    <div class="ai-sec">
+      <div class="ai-sec-title">下载更多模型</div>
+      ${recRows}
+      <div class="ai-inline-form"><input id="aiDlUrl" placeholder="粘贴 GGUF 直链 https://…"><button type="button" class="ai-mini-btn primary" id="aiDlCustom">下载</button></div>
+    </div>
+    <div class="ai-sec">
+      <div class="ai-sec-title">导入本地模型</div>
+      <div class="ai-inline-form"><input id="aiImportPath" placeholder="/home/nova/models/xxx.gguf"><button type="button" class="ai-mini-btn primary" id="aiImportBtn">导入</button></div>
+      <div class="ai-sec-note">填入已有 .gguf 文件路径，系统会校验并复制到模型库；内置模型不会重复复制。</div>
+    </div>
+    <div class="ai-sec">
+      <div class="ai-sec-title">下载 / 导入任务</div>
+      <div id="aiJobList">${aiRenderJobsHtml()}</div>
+    </div>`;
+}
+function aiSheetApiHtml() {
+  const backend = aiCfg.backend === 'api' ? 'api' : 'local';
+  const keyPh = aiCfg.api_key_set ? '已保存密钥（留空保持不变）' : 'sk-…（可留空，用于本地免鉴权接口）';
+  return `
+    <div class="ai-sec">
+      <div class="ai-sec-title">对话后端</div>
+      <div class="ai-backend-row">
+        <button type="button" class="ai-mini-btn ${backend === 'local' ? 'on' : ''}" data-ai-backend="local">本地模型（llama.cpp）</button>
+        <button type="button" class="ai-mini-btn ${backend === 'api' ? 'on' : ''}" data-ai-backend="api">API 接口（OpenAI 兼容）</button>
+      </div>
+      <div class="ai-sec-note">本地模型完全离线；API 模式会把对话内容发送到下面配置的接口。</div>
+    </div>
+    <div class="ai-sec">
+      <div class="ai-sec-title">OpenAI 兼容接口</div>
+      <label class="ai-field"><span>Base URL</span><input id="aiApiBase" placeholder="例如 https://api.openai.com/v1" value="${escapeHtml(aiCfg.api_base || '')}"></label>
+      <label class="ai-field"><span>模型名</span><input id="aiApiModel" placeholder="例如 gpt-4o-mini / deepseek-chat" value="${escapeHtml(aiCfg.api_model || '')}"></label>
+      <label class="ai-field"><span>API Key</span><input id="aiApiKey" type="password" autocomplete="off" placeholder="${escapeHtml(keyPh)}"></label>
+      <div class="ai-btn-row">
+        <button type="button" class="ai-mini-btn primary" id="aiApiSave">保存 API 配置</button>
+        <button type="button" class="ai-mini-btn" id="aiApiTest">测试接口</button>
+        ${aiCfg.api_key_set ? '<button type="button" class="ai-mini-btn danger" id="aiApiClearKey">清除已存密钥</button>' : ''}
+      </div>
+      <div id="aiApiResult" class="ai-sec-note">密钥只保存在本机 ~/.config/ploxos/ai.json（权限 600），不会回显到页面或日志。</div>
+    </div>`;
+}
+function aiRenderSheet() {
+  const body = document.getElementById('aiSheetBody');
+  if (!body) return;
+  const sheet = document.getElementById('aiSheet');
+  if (sheet) sheet.querySelectorAll('[data-ai-tab]').forEach(b => b.classList.toggle('on', b.dataset.aiTab === aiSheetTab));
+  body.innerHTML = aiSheetTab === 'api' ? aiSheetApiHtml() : aiSheetModelsHtml();
+}
+async function aiStartModelDownload(url, name) {
+  if (!url) { toast('请输入模型下载地址'); return; }
+  const r = await api('/api/ai/models/download', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url, name })
+  });
+  if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '无法开始下载')); return; }
+  toast('开始下载模型：' + ((r.job && r.job.name) || name));
+  if (r.job && r.job.id) aiPollModelJob(r.job.id);
+  aiModelsState.jobs = [r.job].concat(aiModelsState.jobs || []);
+  aiUpdateJobListDom();
+}
+async function aiDoImportModel() {
+  const el = document.getElementById('aiImportPath');
+  const p = el ? el.value.trim() : '';
+  if (!p) { toast('请输入 .gguf 文件路径'); return; }
+  const r = await api('/api/ai/models/import', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p })
+  });
+  if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '导入失败')); return; }
+  if (r.existing) { toast('该模型已在模型库中'); await aiLoadModels(); aiRenderSheet(); return; }
+  toast('开始导入模型…');
+  if (r.job && r.job.id) aiPollModelJob(r.job.id);
+  aiModelsState.jobs = [r.job].concat(aiModelsState.jobs || []);
+  aiUpdateJobListDom();
+}
+function aiBindSheet(sheet) {
+  if (!sheet || sheet.dataset.bound) return;
+  sheet.dataset.bound = '1';
+  sheet.addEventListener('click', async e => {
+    const tabBtn = e.target.closest('[data-ai-tab]');
+    if (tabBtn) {
+      aiSheetTab = tabBtn.dataset.aiTab === 'api' ? 'api' : 'models';
+      aiRenderSheet();
+      if (aiSheetTab === 'models') aiLoadModels().then(aiRenderSheet);
+      return;
+    }
+    if (e.target.closest('#aiSheetClose')) return aiCloseSheet();
+    const sel = e.target.closest('[data-ai-model-select]');
+    if (sel) {
+      const r = await api('/api/ai/models/select', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: sel.dataset.aiModelSelect }) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '切换模型失败')); return; }
+      toast('已切换到模型：' + (r.active && r.active.name ? r.active.name : sel.dataset.aiModelSelect));
+      await aiRefreshConfig(); await aiLoadModels(); await aiRefreshStatus(); aiRenderSheet();
+      return;
+    }
+    const rem = e.target.closest('[data-ai-model-remove]');
+    if (rem) {
+      const id = rem.dataset.aiModelRemove;
+      if (!confirm('确定从模型库删除「' + id + '」吗？内置模型不会受影响。')) return;
+      const r = await api('/api/ai/models/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '删除失败')); return; }
+      toast('已删除模型：' + id);
+      await aiRefreshConfig(); await aiLoadModels(); await aiRefreshStatus(); aiRenderSheet();
+      return;
+    }
+    const dl = e.target.closest('[data-ai-download-url]');
+    if (dl) { await aiStartModelDownload(dl.dataset.aiDownloadUrl, dl.dataset.aiDownloadName || ''); return; }
+    if (e.target.closest('#aiDlCustom')) {
+      const inp = document.getElementById('aiDlUrl');
+      await aiStartModelDownload(inp ? inp.value.trim() : '', '');
+      return;
+    }
+    if (e.target.closest('#aiImportBtn')) { await aiDoImportModel(); return; }
+    const be = e.target.closest('[data-ai-backend]');
+    if (be) {
+      const backend = be.dataset.aiBackend === 'api' ? 'api' : 'local';
+      const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backend }) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '切换失败')); return; }
+      aiCfg = r;
+      aiUpdateModeUI(); aiRenderSheet(); aiRefreshStatus();
+      toast(backend === 'api' ? '已切换到 API 接口后端' : '已切换到本地模型后端');
+      return;
+    }
+    if (e.target.closest('#aiApiSave')) {
+      const base = (document.getElementById('aiApiBase') || {}).value || '';
+      const modelName = (document.getElementById('aiApiModel') || {}).value || '';
+      const keyVal = (document.getElementById('aiApiKey') || {}).value || '';
+      const payload = { backend: 'api', api_base: base.trim(), api_model: modelName.trim() };
+      if (keyVal.trim()) payload.api_key = keyVal.trim();
+      const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '保存失败')); return; }
+      aiCfg = r;
+      toast('API 配置已保存（密钥不会回显）');
+      aiUpdateModeUI(); aiRenderSheet(); aiRefreshStatus();
+      return;
+    }
+    if (e.target.closest('#aiApiTest')) {
+      const box = document.getElementById('aiApiResult');
+      if (box) { box.textContent = '正在测试接口…'; box.className = 'ai-sec-note'; }
+      const payload = {
+        api_base: ((document.getElementById('aiApiBase') || {}).value || '').trim(),
+        api_model: ((document.getElementById('aiApiModel') || {}).value || '').trim(),
+        api_key: ((document.getElementById('aiApiKey') || {}).value || '').trim(),
+      };
+      const r = await api('/api/ai/config/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      if (box) {
+        if (r && r.ok) { box.textContent = '连接成功（' + (r.latency_ms || 0) + ' ms）：' + (r.reply || 'OK'); box.className = 'ai-sec-note ok'; }
+        else { box.textContent = '错误：' + ((r && r.error) || '接口测试失败'); box.className = 'ai-sec-note bad'; }
+      }
+      return;
+    }
+    if (e.target.closest('#aiApiClearKey')) {
+      const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clear_api_key: true }) });
+      if (r && r.ok) { aiCfg = r; toast('已清除已保存的 API Key'); aiRenderSheet(); aiRefreshStatus(); }
+      return;
+    }
+  });
+}
+function aiCloseSheet() {
+  const sheet = document.getElementById('aiSheet');
+  if (sheet) sheet.remove();
+}
+function aiOpenSheet(tab) {
+  aiSheetTab = tab === 'api' ? 'api' : 'models';
+  let sheet = document.getElementById('aiSheet');
+  if (!sheet) {
+    sheet = document.createElement('div');
+    sheet.id = 'aiSheet';
+    sheet.className = 'ai-sheet';
+    sheet.innerHTML = `<div class="ai-sheet-card">
+      <div class="ai-sheet-head"><b>模型与 API</b>
+        <div class="ai-tabs"><button type="button" data-ai-tab="models">本地模型</button><button type="button" data-ai-tab="api">API 接口</button></div>
+        <button type="button" class="ai-sheet-close" id="aiSheetClose" aria-label="关闭">×</button></div>
+      <div class="ai-sheet-body" id="aiSheetBody"></div>
+    </div>`;
+    const app = document.getElementById('aiApp');
+    if (app) app.appendChild(sheet);
+    aiBindSheet(sheet);
+  }
+  aiRenderSheet();
+  if (aiSheetTab === 'models') aiLoadModels().then(() => { if (document.getElementById('aiSheet')) aiRenderSheet(); });
+  else aiRefreshConfig().then(() => { if (document.getElementById('aiSheet')) aiRenderSheet(); });
+}
+function bindAIAssistant() {
+  const app = document.getElementById('aiApp');
+  if (!app) return;
+  app.querySelectorAll('[data-ai-mode]').forEach(b => b.addEventListener('click', async () => {
+    const mode = b.dataset.aiMode === 'operate' ? 'operate' : 'chat';
+    if (aiMode() === mode) return;
+    const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) });
+    if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '切换模式失败')); return; }
+    aiCfg = r;
+    aiUpdateModeUI();
+    aiRender();
+    toast(mode === 'operate' ? '已切换到操作模式：AI 会在隔离工作台执行任务' : '已切换到对话模式');
+  }));
   const input = document.getElementById('aiInput');
   const send = document.getElementById('aiSend');
-  const clear = document.getElementById('aiClear');
   if (send) send.addEventListener('click', () => aiSend(input ? input.value : ''));
   if (input) {
     input.addEventListener('keydown', e => {
@@ -1239,45 +1658,71 @@ async function openAssistant() {
         aiSend(input.value);
       }
     });
-    setTimeout(() => input.focus(), 120);
+    setTimeout(() => { try { input.focus(); } catch (err) {} }, 120);
   }
+  const clear = document.getElementById('aiClear');
   if (clear) clear.addEventListener('click', () => {
     aiHistory = [];
     aiSave();
     aiRender();
     toast('对话已清空');
   });
+  const sheetBtn = document.getElementById('aiOpenSheet');
+  if (sheetBtn) sheetBtn.addEventListener('click', () => {
+    const s = document.getElementById('aiSheet');
+    if (s) aiCloseSheet(); else aiOpenSheet('models');
+  });
   const quick = document.getElementById('aiQuick');
   if (quick) quick.addEventListener('click', e => {
     const b = e.target.closest('[data-ai-prompt]');
     if (b) aiSend(b.dataset.aiPrompt);
   });
-  aiSetState('待加载', 'idle');
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const st = await api('/api/ai/status', { signal: ctrl.signal });
-    clearTimeout(timer);
-    const model = document.getElementById('aiModel');
-    if (model && st.model) model.textContent = st.model + (st.runtime ? ' · ' + String(st.runtime).toUpperCase() : '') + ' · 本机推理';
-    if (!st.installed) { aiModelReady = false; aiSetState('模型未安装', 'off'); }
-    else if (st.ready) {
-      aiModelReady = true;
-      AI_LOAD.active = false;
-      if (aiLoadWatch) stopAiLoadWatch(); else updateIsland();
-      aiSetState('本地就绪', 'on');
-    }
-    else if (st.loading) {
-      aiModelReady = false;
-      AI_LOAD.progress = Number(st.load_progress) || 8;
-      AI_LOAD.stage = st.load_stage || '加载模型';
-      startAiLoadWatch();
-      aiSetState(AI_LOAD.progress + '% · ' + AI_LOAD.stage, 'busy');
-    }
-    else { aiModelReady = false; aiSetState('待加载', 'idle'); }
-  } catch (e) {
-    aiSetState('状态未知', 'off');
-  }
+  const chat = document.getElementById('aiChat');
+  if (chat) chat.addEventListener('click', e => {
+    if (!e.target.closest('[data-ai-goto]')) return;
+    if (IS_EMBED) embedPost({ type: 'goto-ai-desk' });
+    else if (typeof switchWorkspace === 'function' && typeof AI_WS_INDEX !== 'undefined') switchWorkspace(AI_WS_INDEX);
+  });
+}
+
+async function openAssistant() {
+  openPanel('AI 提问', '');
+  $('#panelBody').innerHTML = `
+    <div class="ai-app ai-app-v2" id="aiApp">
+      <div class="ai-head">
+        <div class="ai-avatar">${icon('spark')}</div>
+        <div class="ai-id"><b>ploxOS 提问窗口</b><span id="aiModel">正在检测模型…</span></div>
+        <span class="ai-badge" id="aiState">检测中</span>
+        <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
+        <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
+      </div>
+      <div class="ai-modebar">
+        <div class="ai-seg" role="group" aria-label="AI 模式">
+          <button type="button" data-ai-mode="chat" class="on">💬 对话模式</button>
+          <button type="button" data-ai-mode="operate">🖥 操作模式</button>
+        </div>
+        <span class="ai-mode-hint" id="aiModeHint"></span>
+      </div>
+      <div class="ai-chat" id="aiChat"></div>
+      <div class="ai-quick" id="aiQuick"></div>
+      <div class="ai-compose">
+        <textarea id="aiInput" rows="2" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="btn primary" id="aiSend">发送</button>
+      </div>
+      <div class="ai-hint" id="aiHint">模型在本机离线运行，首次回答会加载模型，可能需要几十秒。</div>
+    </div>`;
+  hydrate($('#panelBody'));
+  aiBusy = false;
+  aiUsing = false;
+  aiModelReady = false;
+  if (aiLoadWatch) stopAiLoadWatch();
+  bindAIAssistant();
+  aiRender();
+  await aiRefreshConfig();
+  aiUpdateModeUI();
+  aiRender();
+  const st = await aiRefreshStatus();
+  if (st && aiCfg.backend === 'api' && aiCfg.api_model) aiSetState('API 已配置', 'on');
 }
 
 /* ---------------- 系统保护 / 卡死恢复 ---------------- */
@@ -1637,7 +2082,7 @@ async function openPresentation(path = '') {
     $('#panelBody').innerHTML = `<div class="ppt-error"><div class="ppt-error-ico">${data && data.legacy_ppt ? 'PPT' : '!'}</div><b>${data && data.legacy_ppt ? '旧版 .ppt 格式' : '无法打开演示文稿'}</b><p>${pptEscape(msg)}</p></div>`;
     return;
   }
-  PPT_VIEW = { slides: data.slides || [], idx: 0, ratio: data.ratio || 16 / 9 };
+  PPT_VIEW = { slides: data.slides || [], idx: 0, ratio: data.ratio || 16 / 9, path: path, name: data.name || String(path).split('/').pop() };
   const slides = PPT_VIEW.slides;
   $('#panelBody').innerHTML = `
     <div class="ppt-viewer" id="pptViewer">
@@ -2866,7 +3311,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.50 · Vega</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.52 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -2879,7 +3324,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.50'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.52'}</span>`, noArrow: true });
   },
 };
 
@@ -4228,7 +4673,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.50 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.52 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -7477,7 +7922,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.50')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.52')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}
@@ -7664,110 +8109,3 @@ function bootEmbedApp() {
     if (body) body.innerHTML = '<div class="media-empty">应用启动失败：' + escapeHtml(String(e && e.message || e)) + '</div>';
   }
 }
-
-/* ========== v4.50：内置应用 AI 适配器（只对 AI 工作台窗口开放） ========== */
-window.ploxAIAppCmd = async function (action, args) {
-  const app = (typeof EMBED_APP !== 'undefined' && EMBED_APP) ? EMBED_APP : '';
-  args = args || {};
-  const snap = () => ({
-    ok: true, app: app,
-    title: (($('#panelTitle') || {}).textContent || '').trim(),
-    text: (($('#panelBody') || {}).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300),
-  });
-  try {
-    if (!app) return { ok: false, error: '当前页面不是内置应用嵌入窗口' };
-    if (action === 'get_state') {
-      if (app === 'files') return Object.assign(snap(), { cwd: state.cwd || '' });
-      if (app === 'editor') return Object.assign(snap(), {
-        path: (($('#editPath') || {}).value || ''),
-        length: (($('#editArea') || {}).value || '').length,
-        preview: (($('#editArea') || {}).value || '').slice(0, 200),
-      });
-      if (app === 'terminal') return Object.assign(snap(), { cwd: state.termCwd || '' });
-      if (app === 'calc') return Object.assign(snap(), {
-        expression: (($('#calcIn') || {}).value || ''),
-        result: (($('#calcOut') || {}).textContent || ''),
-      });
-      if (app === 'settings') return Object.assign(snap(), { stack: SET_STACK.slice(), page: SET_STACK[SET_STACK.length - 1] || 'home' });
-      return snap();
-    }
-    if (app === 'settings' && action === 'open_page') {
-      const page = String(args.page || '').trim();
-      if (!SET_PAGES[page]) return { ok: false, error: '未知设置页: ' + page };
-      openSettings(page);
-      return Object.assign(snap(), { page: page });
-    }
-    if (app === 'files' && action === 'navigate') {
-      const path = String(args.path || '').trim();
-      if (!path.startsWith('/')) return { ok: false, error: 'path 必须是绝对路径' };
-      await openFiles(path);
-      return Object.assign(snap(), { cwd: state.cwd || path });
-    }
-    if (app === 'editor' && action === 'open_path') {
-      const path = String(args.path || '').trim();
-      if (!path.startsWith('/')) return { ok: false, error: 'path 必须是绝对路径' };
-      await openFileInEditor(path);
-      return Object.assign(snap(), { path: path, length: (($('#editArea') || {}).value || '').length });
-    }
-    if (app === 'editor' && action === 'set_text') {
-      const area = $('#editArea');
-      if (!area) return { ok: false, error: '编辑器尚未打开' };
-      if (!$('#editPath').value.trim()) {
-        const p = String(args.path || '').trim();
-        if (p) $('#editPath').value = p;
-      }
-      area.value = String(args.text == null ? '' : args.text);
-      area.dispatchEvent(new Event('input', { bubbles: true }));
-      return snapshotEditor();
-    }
-    if (app === 'editor' && action === 'get_text') {
-      const area = $('#editArea');
-      if (!area) return { ok: false, error: '编辑器尚未打开' };
-      return { ok: true, path: (($('#editPath') || {}).value || ''), text: area.value.slice(0, 1200), length: area.value.length };
-    }
-    if (app === 'editor' && action === 'save') {
-      const p = (($('#editPath') || {}).value || '').trim();
-      const area = $('#editArea');
-      if (!p) return { ok: false, error: '请先设置文件路径' };
-      if (!area) return { ok: false, error: '编辑器尚未打开' };
-      await api('/api/fs/write', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: p, content: area.value }) });
-      return { ok: true, path: p, length: area.value.length };
-    }
-    if (app === 'terminal' && action === 'run') {
-      const cmd = String(args.command || '').trim();
-      if (!cmd) return { ok: false, error: 'command 不能为空' };
-      const out = await api('/api/term', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ cmd: cmd, cwd: state.termCwd }) });
-      state.termCwd = out.cwd || state.termCwd;
-      const box = $('#termOut');
-      if (box) {
-        box.insertAdjacentHTML('beforeend', '<div><span class="p">nova@novaos:~$</span> ' + escapeHtml(cmd) + '</div>');
-        if (out.output) box.insertAdjacentHTML('beforeend', '<div>' + escapeHtml(out.output) + '</div>');
-        box.scrollTop = box.scrollHeight;
-      }
-      const output = String(out.output || '');
-      return { ok: true, command: cmd, cwd: state.termCwd, output: output.slice(-800) };
-    }
-    if (app === 'calc' && action === 'set_expression') {
-      const expr = String(args.expression || '').trim();
-      if (!expr) return { ok: false, error: 'expression 不能为空' };
-      const r = await api('/api/calc', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ expr: expr }) });
-      const input = $('#calcIn'), out = $('#calcOut');
-      if (input) input.value = expr;
-      if (out) out.textContent = r.ok ? String(r.value) : '表达式错误';
-      if (!r.ok) return { ok: false, error: '表达式错误' };
-      return { ok: true, expression: expr, value: r.value };
-    }
-    return { ok: false, error: '应用 ' + app + ' 不支持动作 ' + action };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) };
-  }
-
-  function snapshotEditor() {
-    const area = $('#editArea');
-    return { ok: true, path: (($('#editPath') || {}).value || ''),
-      length: area ? area.value.length : 0, preview: area ? area.value.slice(0, 200) : '' };
-  }
-};

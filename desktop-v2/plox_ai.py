@@ -14,10 +14,11 @@ import re
 import threading
 import time
 
-MAX_TARGETS = 180
+MAX_TARGETS = 240
 MAX_CMDS = 300
 MAX_STEPS = 80
-AI_CMDS = {"open_app", "click", "type", "set_value", "app_cmd"}
+AI_CMDS = {"open_app", "click", "hover", "pointer", "drag", "wheel", "scroll_to",
+           "key", "focus", "set_checked", "type", "set_value", "app_cmd"}
 
 _LOCK = threading.Lock()
 _UI = {"targets": [], "apps": [], "screen": {}, "active_window": "", "ts": 0.0}
@@ -155,16 +156,39 @@ def ui_report(payload):
                 continue
             seen.add(tid)
             actions = t.get("actions") if isinstance(t.get("actions"), list) else []
-            actions = [a for a in (_s(x, 16) for x in actions[:6]) if a]
+            actions = [a for a in (_s(x, 16) for x in actions[:12]) if a]
+            raw_opts = t.get("options") if isinstance(t.get("options"), list) else []
+            options = []
+            for o in raw_opts[:24]:
+                if not isinstance(o, dict):
+                    continue
+                options.append({"value": _s(o.get("value"), 60), "label": _s(o.get("label"), 60),
+                                "selected": bool(o.get("selected")), "disabled": bool(o.get("disabled"))})
+            raw_checked = t.get("checked")
             targets.append({
                 "id": tid,
                 "role": _s(t.get("role"), 20) or "element",
+                "tag": _s(t.get("tag"), 16),
+                "type": _s(t.get("type"), 16),
                 "label": _s(t.get("label"), 120),
                 "text": _s(t.get("text"), 160),
                 "value": _s(t.get("value"), 160),
                 "placeholder": _s(t.get("placeholder"), 80),
-                "checked": bool(t.get("checked")),
+                "checked": bool(raw_checked) if raw_checked is not None else False,
                 "disabled": bool(t.get("disabled")),
+                "editable": bool(t.get("editable")),
+                "multiline": bool(t.get("multiline")),
+                "readonly": bool(t.get("readonly")),
+                "required": bool(t.get("required")),
+                "expanded": bool(t.get("expanded")),
+                "pressed": bool(t.get("pressed")),
+                "selected": bool(t.get("selected")),
+                "hint": _s(t.get("hint"), 120),
+                "href": _s(t.get("href"), 160),
+                "min": _s(t.get("min"), 20),
+                "max": _s(t.get("max"), 20),
+                "step": _s(t.get("step"), 20),
+                "options": options,
                 "rect": _rect(t.get("rect")),
                 "frame": _s(t.get("frame"), 24) or "main",
                 "app": _s(t.get("app"), 40),
@@ -221,6 +245,63 @@ def _clean_ws(value):
     return ""
 
 
+def _tid_checked(value, required=True):
+    tid = _s(value, 80)
+    if not tid:
+        if required:
+            return None, "需要 target_id"
+        return "", ""
+    if not re.fullmatch(r"[A-Za-z0-9_:.\-]{1,80}", tid):
+        return None, "invalid target_id"
+    return tid, ""
+
+
+def _mods_checked(raw):
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, (list, tuple)):
+        return None
+    alias = {"ctrl": "ctrl", "control": "ctrl", "shift": "shift", "alt": "alt", "option": "alt",
+             "meta": "meta", "cmd": "meta", "command": "meta", "win": "meta"}
+    out = []
+    for x in raw[:4]:
+        key = _s(x, 12).lower()
+        if key not in alias:
+            return None
+        if alias[key] not in out:
+            out.append(alias[key])
+    return out
+
+
+def _at_checked(raw):
+    if raw is None or raw == "":
+        return None, ""
+    if not isinstance(raw, (list, tuple)) or len(raw) < 2:
+        return None, "at 必须是 [x,y]（0~1 相对坐标）"
+    try:
+        rx = max(0.0, min(1.0, float(raw[0])))
+        ry = max(0.0, min(1.0, float(raw[1])))
+    except Exception:
+        return None, "at 必须是 [x,y]（0~1 相对坐标）"
+    return [round(rx, 4), round(ry, 4)], ""
+
+
+def _int_clamped(value, lo, hi, default=0):
+    try:
+        n = int(round(float(value)))
+    except Exception:
+        n = default
+    return max(lo, min(hi, n))
+
+
+def _num_clamped(value, lo, hi, default=0.0):
+    try:
+        n = float(value)
+    except Exception:
+        n = default
+    return max(lo, min(hi, n))
+
+
 def cmd_push(cmd, **fields):
     global _CMD_SEQ
     cmd = _s(cmd, 20)
@@ -244,20 +325,154 @@ def cmd_push(cmd, **fields):
         if arg:
             rec["arg"] = arg
     elif cmd == "click":
-        tid = _s(fields.get("target_id"), 80)
-        if not re.fullmatch(r"[A-Za-z0-9_:.\-]{1,80}", tid or ""):
-            return {"ok": False, "error": "invalid target_id"}
-        rec["target_id"] = tid
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        button = _s(fields.get("button"), 10).lower() or "left"
+        if button not in ("left", "right", "middle"):
+            return {"ok": False, "error": "button 仅支持 left/right/middle"}
+        mods = _mods_checked(fields.get("modifiers"))
+        if mods is None:
+            return {"ok": False, "error": "modifiers 仅支持 ctrl/shift/alt/meta"}
+        at, err = _at_checked(fields.get("at"))
+        if err:
+            return {"ok": False, "error": err}
+        rec.update(target_id=tid, button=button,
+                   count=_int_clamped(fields.get("count"), 1, 3, 1),
+                   modifiers=mods, hold_ms=_int_clamped(fields.get("hold_ms"), 0, 5000, 0))
+        if at is not None:
+            rec["at"] = at
+    elif cmd == "hover":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        mods = _mods_checked(fields.get("modifiers"))
+        if mods is None:
+            return {"ok": False, "error": "modifiers 仅支持 ctrl/shift/alt/meta"}
+        at, err = _at_checked(fields.get("at"))
+        if err:
+            return {"ok": False, "error": err}
+        rec.update(target_id=tid, modifiers=mods,
+                   duration_ms=_int_clamped(fields.get("duration_ms", 80), 0, 5000, 80),
+                   leave=bool(fields.get("leave")))
+        if at is not None:
+            rec["at"] = at
+    elif cmd == "pointer":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        phase = _s(fields.get("phase"), 10).lower()
+        if phase not in ("move", "down", "up"):
+            return {"ok": False, "error": "pointer.phase 仅支持 move/down/up"}
+        button = _s(fields.get("button"), 10).lower() or "left"
+        if button not in ("left", "right", "middle"):
+            return {"ok": False, "error": "button 仅支持 left/right/middle"}
+        mods = _mods_checked(fields.get("modifiers"))
+        if mods is None:
+            return {"ok": False, "error": "modifiers 仅支持 ctrl/shift/alt/meta"}
+        at, err = _at_checked(fields.get("at"))
+        if err:
+            return {"ok": False, "error": err}
+        rec.update(target_id=tid, phase=phase, button=button, modifiers=mods,
+                   hold_ms=_int_clamped(fields.get("hold_ms"), 0, 5000, 0),
+                   click=bool(fields.get("click", True)))
+        if at is not None:
+            rec["at"] = at
+    elif cmd == "drag":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        mods = _mods_checked(fields.get("modifiers"))
+        if mods is None:
+            return {"ok": False, "error": "modifiers 仅支持 ctrl/shift/alt/meta"}
+        at, err = _at_checked(fields.get("at"))
+        if err:
+            return {"ok": False, "error": err}
+        to, err = _at_checked(fields.get("to"))
+        if err:
+            return {"ok": False, "error": "to 必须是 [x,y]（0~1 相对坐标）"}
+        to_tid = ""
+        if fields.get("to_target_id"):
+            to_tid, err = _tid_checked(fields.get("to_target_id"))
+            if err:
+                return {"ok": False, "error": err}
+        button = _s(fields.get("button"), 10).lower() or "left"
+        if button not in ("left", "right", "middle"):
+            return {"ok": False, "error": "button 仅支持 left/right/middle"}
+        dx = _num_clamped(fields.get("dx", 0), -4000, 4000, 0)
+        dy = _num_clamped(fields.get("dy", 0), -4000, 4000, 0)
+        if not to_tid and to is None and not dx and not dy:
+            return {"ok": False, "error": "drag 需要 to_target_id / to / dx / dy 之一"}
+        rec.update(target_id=tid, button=button, modifiers=mods,
+                   steps=_int_clamped(fields.get("steps", 8), 1, 60, 8),
+                   duration_ms=_int_clamped(fields.get("duration_ms", 220), 20, 5000, 220),
+                   dx=round(dx, 2), dy=round(dy, 2))
+        if at is not None:
+            rec["at"] = at
+        if to is not None:
+            rec["to"] = to
+        if to_tid:
+            rec["to_target_id"] = to_tid
+    elif cmd == "wheel":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        dy = _num_clamped(fields.get("dy", 0), -20000, 20000, 0)
+        dx = _num_clamped(fields.get("dx", 0), -20000, 20000, 0)
+        if not dy and not dx:
+            return {"ok": False, "error": "wheel 需要 dy 或 dx（非零）"}
+        rec.update(target_id=tid, dy=round(dy, 2), dx=round(dx, 2),
+                   times=_int_clamped(fields.get("times", 1), 1, 50, 1))
+    elif cmd == "scroll_to":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        to = _s(fields.get("to"), 10).lower()
+        if to and to not in ("top", "bottom", "left", "right"):
+            return {"ok": False, "error": "scroll_to.to 仅支持 top/bottom/left/right"}
+        rec.update(target_id=tid, to=to)
+        if fields.get("y") is not None:
+            rec["y"] = round(_num_clamped(fields.get("y"), 0, 200000, 0), 2)
+        if fields.get("x") is not None:
+            rec["x"] = round(_num_clamped(fields.get("x"), 0, 200000, 0), 2)
+        if not to and fields.get("y") is None and fields.get("x") is None:
+            return {"ok": False, "error": "scroll_to 需要 to 或 y/x"}
+    elif cmd == "key":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        key = _s(fields.get("key") or fields.get("keys"), 40)
+        if not key or not re.fullmatch(r"[A-Za-z0-9_+ .\-]{1,40}", key):
+            return {"ok": False, "error": "无效按键（示例：Enter、Escape、ArrowDown、ctrl+a）"}
+        mods = _mods_checked(fields.get("modifiers"))
+        if mods is None:
+            return {"ok": False, "error": "modifiers 仅支持 ctrl/shift/alt/meta"}
+        rec.update(target_id=tid, key=key, modifiers=mods,
+                   count=_int_clamped(fields.get("count", 1), 1, 20, 1))
+    elif cmd == "focus":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        rec.update(target_id=tid, select=bool(fields.get("select")))
+    elif cmd == "set_checked":
+        tid, err = _tid_checked(fields.get("target_id"))
+        if err:
+            return {"ok": False, "error": err}
+        rec.update(target_id=tid, checked=bool(fields.get("checked")))
     elif cmd in ("type", "set_value"):
-        tid = _s(fields.get("target_id"), 80)
-        if tid and not re.fullmatch(r"[A-Za-z0-9_:.\-]{1,80}", tid):
-            return {"ok": False, "error": "invalid target_id"}
+        tid, err = _tid_checked(fields.get("target_id"), required=False)
+        if err:
+            return {"ok": False, "error": err}
         text = _s(fields.get("text" if cmd == "type" else "value"), 2000)
         if cmd == "type" and not text:
             return {"ok": False, "error": "empty text"}
         rec["target_id"] = tid
         rec["text"] = text
         rec["submit"] = bool(fields.get("submit"))
+        if cmd == "set_value":
+            by = _s(fields.get("select_by"), 10).lower()
+            if by in ("value", "label", "index"):
+                rec["select_by"] = by
     elif cmd == "app_cmd":
         app = _s(fields.get("app"), 40)
         action = _s(fields.get("action"), 40)

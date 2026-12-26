@@ -1,130 +1,131 @@
-# ploxOS v4.50 AI 操作层与 AI 精简工作台
+# ploxOS v4.52 AI 操作层、全应用语义接口与精细 UI 控制
 
-> 版本：ploxOS v4.50（Vega）｜日期：2026-12-26
-> 目标：让 AI 不靠截图猜坐标，能稳定“看懂”并操作 ploxOS；同时只在独立、按需启动的「AI 工作台」内干活，不打扰宿主用户。
+> 版本：ploxOS v4.52（Vega）｜日期：2026-12-26
+> 目标：把 AI 隔离工作台从 6 个内置应用扩展到 **全部 23 个内置 Web 应用**，并为每个应用补齐语义动作；同时把鼠标、键盘、焦点、拖拽、滚轮、滚动、下拉、勾选、等待等底层 UI 操作做成可被 Agent 直接调用的精细接口。原生 5 个应用继续留在隔离范围之外。
 
-## 1. 设计概览
-
-v4.50 在 v4.49 的语义 UI 控制层上增加了**任务态隔离 + 独立 AI 工作台 + 内置应用语义接口 + 极简自研 Agent**：
+## 1. 架构总览
 
 ```
-AI 模型（本地 llama-server / 任意 OpenAI 兼容 API）
-        │
-        ├── plox_agent.py（极简自研桌面代理，不依赖 OpenClaw）
-        │       └── /api/ai/task/start → /api/ai/context → /api/ai/act → /api/ai/task/end
-        │
+AI 模型（本地 llama-server / OpenAI 兼容 API）
+        │  tool_calls 或 JSON 回退
         ▼
-server.py  /api/ai/task/*  /api/ai/context  /api/ai/act  /api/ai/apps  /api/ai/ui  /api/ai/cmd  /api/ai/result
-        │
-        ├── plox_ai.py       线程安全：任务生命周期、语义 UI 地图、命令队列、执行回执
-        ├── workspace 模块   工作桌面列表末尾固定保留「AI 工作台」（kind=ai）
-        ├── AI_DESK_APPS     6 个内置应用的语义适配器（设置/文件/编辑器/终端/计算器/关于）
-        ├── wm / xdotool     用户桌面窗口、原生窗口控制（任务态禁用）
-        └── shell/ai_bridge.js + wm.js + app.js
-              主桌面 JS 桥：只采集 AI 窗口；离屏保活；应用内语义命令 ploxAIAppCmd
+plox_agent.py（极简自研桌面代理，15 个工具）
+        │  /api/ai/task/start → /api/ai/context → /api/ai/act → /api/ai/task/end
+        ▼
+server.py ── AI_DESK_APPS（23 个内置应用 + 语义动作/参数说明）
+        │    ├─ 精细动作：click / hover / pointer / drag / wheel / scroll_to / key / focus / set_checked / set_value / type / wait_for
+        │    ├─ app_action：调用应用级语义适配器（23 个）
+        │    └─ /api/ai/apps、/api/ai/app_actions?app=
+        ├─ plox_ai.py（任务生命周期、语义 UI 地图、命令队列、结果回执）
+        ├─ shell/ai_bridge.js（语义目标采集、精细键鼠实现、app_cmd 转发）
+        ├─ shell/ai_adapters.js（23 个应用适配器，仅在 iframe 内生效）
+        └─ shell/wm.js（AI 工作台、ai:<app> 离屏窗口、23 应用白名单）
 ```
 
-## 2. AI 精简工作台
+- AI 工作台仍是独立工作桌面（`kind=ai`，默认在末尾，最多 12 个工作桌面含 AI）；任务不切换用户桌面，空闲时销毁所有 AI 窗口。
+- AI 任务进行中只能看到/操作 `ai:true` 的窗口与目标；禁止全局坐标点击、全局按键、切换用户桌面、打开原生应用与外部 URL。
 
-- **固定保留**：多工作桌面默认 `桌面 1 / 桌面 2 / 桌面 3 / 桌面 4 / AI 工作台`，`kind="ai"`，`ai_index` 由后端返回；最多 12 个（含 AI 工作台）。新增普通桌面插在 AI 工作台之前；禁止删除 AI 工作台、禁止参与排序、禁止把用户窗口移入 AI 工作台；至少保留一个用户普通桌面。
-- **空闲零占用**：没有 AI 任务时不创建任何 AI 窗口、iframe 或应用进程；用户桌面不受影响；前端在空闲时停止轮询任务状态。
-- **按需启动**：`POST /api/ai/task/start` 只在后台启动任务并把 AI 工作台标记为活动，返回 `switched:false`，**不会切走用户当前桌面**。任务中 `open_app` 只允许 `AI_DESK_APPS`，在 AI 工作台创建 `ai:<app>` 窗口。
-- **后台离屏保活**：宿主停留在自己的桌面时，AI 窗口处于 `.win.ai-win.ws-hidden.ai-live`，固定在 `left:-20000px`、1920×1080 视口尺寸保持渲染与 DOM 可用，但不显示、不接收鼠标、不抢焦点。`ai_bridge.js` 把离屏窗口坐标归一化为虚拟桌面坐标（x+20000）。
-- **宿主查看**：用户从底部工作桌面面板点击「AI 工作台」即可查看：左侧显示任务目标、状态、耗时、最多 24 条步骤，以及「结束任务」「返回用户桌面」按钮；右侧并排显示 AI 当前打开的应用窗口。切回自己的桌面后 AI 任务继续后台运行。
-- **任务结束即释放**：`POST /api/ai/task/end`（`done/cancelled/error`）会立即销毁全部 `ai:` 窗口与 iframe；再进入 AI 工作台只剩空状态“任务已完成 · 窗口已释放”。
-- **删除保护**：删除当前普通桌面时优先回到前一个普通桌面，不会自动落到 AI 工作台；删除最后一个普通桌面会被拒绝（“至少保留一个用户工作桌面”）。
-- **任务栏**：原生 GTK 任务栏 `nova-taskbar.py` 同步展示 AI 工作台（紫色渐变卡片与“AI”标记），只允许重命名，不允许删除/排序/移入用户窗口。
+## 2. 全应用语义适配器（23 个）
 
-## 3. 任务态 API
+`GET /api/ai/apps` 返回所有可用应用、动作、参数提示与设置页白名单；`GET /api/ai/app_actions?app=<id>` 查询单个应用。每个适配器都支持 `get_state`（结构化当前界面状态）并在真实界面上执行动作，不是 mock。
 
-### 任务生命周期
-
-| 方法 | 路径 | 请求 | 说明 |
-|---|---|---|---|
-| GET | `/api/ai/task` | — | 返回任务快照：`status(idle/active/done/cancelled/error)`、`active`、`goal`、`source`、`workspace`、`elapsed`、`steps`（最多 80 条）、`workspace` 信息 |
-| POST | `/api/ai/task/start` | `{"goal":"...", "source":"..."}` | 启动任务（goal 必填，≤240 字），后台通知前端创建 AI 工作台状态；`switched:false` |
-| POST | `/api/ai/task/step` | `{"kind","text","ok","action","detail"}` | 追加任务步骤；只有任务进行中才接受 |
-| POST | `/api/ai/task/end` | `{"status":"done|cancelled|error","summary","error"}` | 结束任务并推送前端销毁 AI 窗口；非进行中返回 `already_idle:true` |
-
-### GET `/api/ai/context`
-
-任务进行中只暴露 AI 工作台状态：`windows` 只含 `ai:` 窗口（`ai=true`），`ui.targets` 只保留 `ai=true` 的目标，`apps` 只返回 `AI_DESK_APPS` 适配器，并附带 `task`、`ai_workspace`、`app_adapters`、`capabilities`、`hint`。非任务态保持 v4.49 兼容行为（返回用户桌面窗口与全部应用），但 `hint` 会提示先启动任务。
-
-### GET `/api/ai/apps`
-
-返回 6 个内置应用适配器及其动作清单，供 Agent 构造工具列表。
-
-### POST `/api/ai/act`
-
-| action | 参数 | 任务态行为 |
+| 应用 id | 名称 | 语义动作 |
 |---|---|---|
-| `open_app` | `app_id` | 只允许 6 个 AI 高台应用，强制在 AI 工作台后台打开；传 `workspace:"ai"` 但未启动任务会被拒绝 |
-| `app_action` | `app`, `command`, `args` | 调用内置应用语义命令（`command` 可简写为 `cmd`）；必须处于任务中 |
-| `click` | `target_id` | 任务中必须用 `target_id`，禁止全屏坐标点击 |
-| `type` / `set_value` | `target_id`, `text`/`value`, `submit` | 任务中必须提供 `target_id`，禁止向用户桌面注入键鼠 |
-| `window` | `id`, `cmd` ∈ focus/toggle/min/close/tile | 任务中只允许 `ai:` 窗口 |
-| `screenshot` | — | 任务后台运行时拒绝截全屏（避免捕获用户桌面）；宿主切到 AI 工作台后可用 |
-| `wait` | `ms` (50–5000) | 等待 |
-| `tile` | — | 任务中跳过并提示 AI 窗口在宿主查看时自动铺放 |
-| `key` / `open_url` / `switch_workspace` | — | 任务中禁止（避免全局按键、启动宿主浏览器、切走用户桌面） |
-| 非任务态 | 兼容 v4.49 | `click` 坐标兜底、`key`、`open_url`、`switch_workspace`、`tile`、`screenshot`、`window` 原行为保留 |
+| `settings` | 设置 | `open_page`、`back`、`home`、`list_pages`、`set_pref`、`set_prefs`、`get_pref`、`set_theme`、`get_state` |
+| `files` | 文件 | `navigate`、`open_path`、`up`、`refresh`、`mkdir`、`write_file`、`open_selected`、`send_to_transfer`、`vault_add`、`get_state` |
+| `editor` | 文本编辑 | `open_path`、`set_text`、`append_text`、`clear`、`get_text`、`save`、`save_as`、`get_state` |
+| `terminal` | 终端 | `run`、`clear`、`get_state` |
+| `calc` | 计算器 | `set_expression`、`clear`、`get_state` |
+| `about` | 关于 | `get_state` |
+| `market` | 应用市场 | `list`、`search`、`set_category`、`refresh`、`install`、`remove`、`update_index`、`job_status`、`get_state` |
+| `apps` | 应用中心 | `list`、`search`、`open`、`refresh`、`open_store`、`open_compat`、`get_state` |
+| `vault` | 保密箱 | `status`、`setup`、`unlock`、`lock`、`list`、`add`、`extract`、`delete`、`preview`、`rename`、`set_autolock`、`set_force_idle`、`change_password`、`audit`、`get_state` |
+| `transfer` | 文件互传 | `status`、`refresh`、`rename`、`reset_code`、`add_peer`、`remove_peer`、`select_peer`、`select_path`、`send`、`save_settings`、`open_inbox`、`jobs`、`delete_received`、`get_state` |
+| `image` | 图片查看器 | `open_path`、`system_open`、`get_state` |
+| `ppt` | 演示文稿 | `open_path`、`next`、`prev`、`go_to`、`slide_text`、`system_open`、`get_state` |
+| `music` | 音乐 | `list`、`play`、`pause`、`toggle`、`next`、`prev`、`seek`、`set_volume`、`refresh`、`get_state` |
+| `video` | 视频 | `list`、`play`、`pause`、`toggle`、`next`、`prev`、`seek`、`set_volume`、`set_speed`、`fullscreen`、`pip`、`load_subtitle`、`clear_subtitle`、`refresh`、`get_state` |
+| `devices` | 磁盘管理 | `list`、`refresh`、`mount`、`unmount`、`fsck`、`smart`、`eject`、`label`、`format`、`wipe`、`mklabel`、`get_state` |
+| `install` | 系统安装 | `list_disks`、`plan`、`status`、`start`、`reboot`、`refresh`、`get_state` |
+| `printer` | 打印 | `status`、`install_cups`、`add`、`action`、`remove`、`list_models`、`refresh`、`get_state` |
+| `devtools` | 开发者 | `open_tab`、`monitor`、`logs`、`sandbox`、`set_sandbox`、`session`、`set_session`、`tablet`、`power_policy`、`set_power_policy`、`lock_wallpaper`、`clear_lock_wallpaper`、`backup_list`、`backup_export`、`backup_import`、`update_status`、`update_start`、`update_cancel`、`refresh`、`get_state` |
+| `guard` | 系统保护 | `status`、`refresh`、`restart_desktop`、`free_memory`、`get_state` |
+| `defaults` | 默认应用 | `list`、`set`、`set_many`、`reset`、`get_state` |
+| `net` | 网络连接 | `status`、`scan`、`connect`、`wired_up`、`repair`、`restart_nm`、`wifi_power`、`refresh`、`get_state` |
+| `compat` | 兼容层 | `status`、`install_wine`、`wine_progress`、`wine_check`、`prefix_init`、`prefix_create`、`prefix_backup`、`prefix_reset`、`prefix_delete`、`install_component`、`scan_apps`、`register_app`、`unregister_app`、`pe_info`、`run_win`、`run_appimage`、`refresh`、`get_state` |
+| `assistant` | AI 提问 | `set_mode`、`send`、`clear`、`open_models`、`get_state` |
 
-所有队列动作都支持 `"wait":true, "timeout":1.5` 等待前端回执；`app_action` 需前端执行 `ploxAIAppCmd` 并回传结果（detail 上限 600 字）。
+- **设置**共 22 个页面：account/wlan/bluetooth/mobile/more/appearance/display/sound/notify/battery/storage/security/privacy/apps/defaults/defaultdesktop/datetime/update/language/accessibility/system/about，另有 `home` 返回首页。
+- **文件**支持目录浏览、打开/新建文件、送互传、移入保密箱；打开的文件按类型跳到编辑器/图片/PPT/音视频等内置应用。
+- **保密箱** `delete`、**磁盘** `label/format/wipe/mklabel`、**系统安装** `start`、**系统保护** `restart_desktop/free_memory`、**兼容层** `prefix_reset/delete`、**应用市场** `remove`、**文件互传** `send` 等危险动作必须在参数中提供约定的 `confirm`/设备名/传输码，否则拒绝执行。
+- 原生应用 `browser`（ploxOS 浏览器）、`writer`（AbiWord）、`sheetapp`（Gnumeric）、`pdf`（Evince）、`mailapp`（Claws Mail）不在 AI 隔离工作台，`/api/ai/apps` 的 `native_apps` 会说明原因。
 
-## 4. 内置应用语义接口
+## 3. 精细 UI 操作接口（/api/ai/act）
 
-| 应用 | 动作 | 说明 |
+### 3.1 语义目标（`/api/ai/context` → `ui.targets`）
+
+`shell/ai_bridge.js` 只采集 `.win.ai-win` 内的可见元素，最多 240 个目标；每个目标有稳定 `id`（`ai-...`，回写 `data-aiid`）以及：
+
+- `role`：button/link/input/textarea/select/checkbox/radio/switch/tab/menuitem/option/slider/listitem/card/row/track 等；
+- `label`/`text`/`value`/`placeholder`/`hint`/`href`；
+- `checked`、`selected`、`expanded`、`pressed`、`disabled`、`editable`、`readonly`、`required`；
+- 数值控件 `min`/`max`/`step`，下拉 `options`（value/label/selected/disabled）；
+- `rect`、`frame`、`app`、`win_id`、`ai`、`actions`。
+
+`roleOf` 将 `.hs-switch` 识别为 `switch`，`labelOf` 从同行的 `.hs-main b` 生成如「深色模式 [darkTheme]」标签，`checkedOf` 读取 class `on`；根元素 `html`/`body` 不再进入 targets，避免整页文本污染。
+
+### 3.2 动作清单
+
+| 动作 | 参数 | 说明 |
 |---|---|---|
-| `settings` | `open_page(page)`, `get_state()` | 直接打开 22 个白名单设置页（如 `appearance`/`update`/`datetime`/`bluetooth`） |
-| `files` | `navigate(path)`, `get_state()` | 绝对路径导航并返回当前目录条目摘要 |
-| `editor` | `open_path(path)`, `set_text(path?,text)`, `get_text()`, `save(path?)`, `get_state()` | 读写并保存文本文件（AI 测试文件保存在 `~/ai-note.txt`） |
-| `terminal` | `run(command)`, `get_state()` | 通过 `/api/term` 执行命令并返回输出 |
-| `calc` | `set_expression(expression)`, `get_state()` | 设置表达式并返回计算结果 |
-| `about` | `get_state()` | 返回系统版本/设备信息页文本 |
+| `click` | `target_id`、`button`（left/right/middle）、`count`（1..3）、`modifiers`（ctrl/shift/alt/meta）、`at`（控件内相对位置 0..1）、`hold_ms` | 鼠标点击，可右键/双击/三击/组合键/长按；`right_click`、`double_click`、`middle_click` 为兼容别名 |
+| `hover` | `target_id`、`duration_ms`、`at`、`leave`、`modifiers` | 悬停显示菜单/提示；`leave=true` 移出恢复 |
+| `mouse_move` / `mouse_down` / `mouse_up` | `target_id`、`at`、`button`、`modifiers`、`phase` | 底层指针动作，可组合自绘拖拽/长按（`pointer` 命令） |
+| `drag` | `target_id`、`to_target_id` 或 `to`（x,y）或 `dx/dy`、`at`、`steps`、`duration_ms`、`button`、`modifiers` | 拖拽排序/移动窗口/滑块；目标可落在另一控件上 |
+| `wheel` | `target_id`、`dy`、`dx`、`times` | 在其最近的可滚动容器内滚动滚轮（`dy>0` 向下） |
+| `scroll_to` | `target_id`、`to`（top/bottom/left/right）或 `x`/`y` | 滚动到指定位置 |
+| `key` | `target_id`、`key`（如 Enter/Escape/Tab/ArrowDown/ctrl+a）、`modifiers`、`count` | 向控件发送按键；文本输入支持 `ctrl+a` 全选、`Backspace/Delete`、方向键/Home/End 与可打印字符按光标编辑，range 滑块按 `step` 增减 |
+| `type` | `target_id`、`text`、`submit` | 追加输入文本并可回车提交 |
+| `set_value` | `target_id`、`value`、`select_by`（value/label/index） | 设置输入框/文本域/滑块/下拉框；下拉可按显示文字选择 |
+| `set_checked` | `target_id`、`checked`（true/false） | 设置 checkbox/radio/switch 的勾选状态并触发 change |
+| `focus` | `target_id`、`select` | 聚焦控件；`select=true` 同时全选可编辑文本 |
+| `wait_for` | `app`、`role`、`label_contains`、`text_contains`、`value_contains`、`absent`、`timeout_ms`（≤5000） | 轮询等待目标出现或消失（默认 3 秒，支持 `timeout` 秒 / `timeout_ms` 毫秒）；任务态只匹配 AI 目标 |
+| `app_action` | `app`、`command`、`args` | 调用 23 个应用适配器中的语义动作 |
+| `open_app` | `app_id`、`arg` | 在 AI 工作台打开内置应用（23 个白名单） |
+| `window` | `id`、`cmd`（focus/min/close） | 操作 AI 窗口（任务态要求 `id` 以 `ai:` 开头） |
 
-- 前端实现在 `shell/app.js` 的 `window.ploxAIAppCmd`；`shell/ai_bridge.js` 在 `app_cmd` 到达时等待该函数就绪后调用，并把结果回传 `/api/ai/result`。
-- 应用适配器同时维护在 `server.py` 的 `AI_DESK_APPS` 与 `wm.js` 的 `AI_ALLOWED`，新增高台应用需两边同步。
+其他宿主/任务接口：`/api/ai/context`（任务、窗口、目标、适配器、能力清单）、`/api/ai/apps`、`/api/ai/app_actions`、`/api/ai/act`、`/api/ai/task*`；非任务态仍保留 `open_url`、`switch_workspace`、`tile`、`screenshot` 等宿主操作。
 
-## 5. 极简自研 Agent（不使用 OpenClaw）
+### 3.3 执行链路
 
-`desktop-v2/plox_agent.py` 是零第三方依赖的单文件脚本，也是 v4.50 推荐的电脑操作驱动：
+1. 前端周期性（约 0.35 秒）及命令/窗口变化时采集 AI 目标 → `POST /api/ai/ui` → `plox_ai.ui_report` 清洗并保存。
+2. `/api/ai/act` 校验参数与任务态权限 → 入队 `plox_ai.cmd_push` → `ai_bridge.js` 轮询 `/api/ai/cmd/poll` 执行 → 回报 `/api/ai/cmd/result`。
+3. `app_action` 先调用 `ploxAISyncTask()` 再调用 iframe 内的 `ploxAIAppCmd(action, args)`；适配器通过真实的 `api()` 后端读写与 DOM 事件完成操作，返回 `{ok, ...}`。
+4. 任务步骤由 `plox_ai.task_step` 记录到 AI 工作台侧栏。
 
-```bash
-python3 plox_agent.py --goal "打开设置并进入桌面与壁纸" \
-  --server http://127.0.0.1:8765 \
-  --llm-url http://127.0.0.1:8788/v1/chat/completions \
-  --model ploxos-local --max-steps 12
-```
+## 4. 极简自研 Agent（plox_agent.py）
 
-- 启动时 `POST /api/ai/task/start`；每步读取 `/api/ai/context`，把压缩后的任务/窗口/targets/应用适配器发给任意 OpenAI 兼容 `/v1/chat/completions`，解析原生 `tool_calls` 或 JSON 回退（无 tools 的小模型），一次执行一个动作；结束时 `POST /api/ai/task/end` 释放窗口。
-- 工具集：`open_app`、`app_action`、`click`、`type`、`set_value`、`window`、`finish`。
-- 内置系统提示强调“只操作 AI 工作台、只打开适配器应用、点击输入必须用 target_id、优先 app_action、完成后 finish”；带步数上限（默认 12）、超时、重复动作保护、每步日志。
-- 已用本地 stub OpenAI tool-calling 服务端到端验证：`open_app settings` → `app_action settings.open_page appearance` → `finish`，约 1 秒完成，任务记录 4 条步骤；真实本地 Qwen 模型尚未在 QEMU 中跑完整闭环（模型能力有限，建议接较强本地/云端 OpenAI 兼容模型）。
+`plox_agent.py` 零第三方依赖，不依赖 OpenClaw，支持任意 OpenAI 兼容 `/v1/chat/completions`；系统提示词显式列出 23 个可用应用与 15 个工具，`open_app` / `app_action` 的枚举只包含这 23 个应用。
 
-## 6. 宿主回归与 QEMU 验证
+- 流程：`/api/ai/task/start` → 循环（`/api/ai/context` 压缩 → LLM 选工具 → `/api/ai/act` 执行 → 结果回报）→ 完成/失败 `/api/ai/task/end` 释放 AI 窗口。
+- **15 个工具**：`open_app`、`app_action`、`click`（button/count/modifiers/at/hold_ms）、`hover`（duration_ms/at/leave）、`drag`（to_target_id/to/dx/dy/at/steps/duration_ms/button/modifiers）、`wheel`（dy/dx/times）、`scroll_to`（to/x/y）、`key`（key/modifiers/count）、`focus`（select）、`set_checked`（checked）、`type`（text/submit）、`set_value`（value/select_by）、`wait_for`（app/role/label_contains/text_contains/value_contains/absent/timeout_ms）、`window`（focus/min/close）、`finish`。
+- 上下文压缩：`windows` 最多 12 个；无窗口时清空 targets，先让模型 `open_app`；只保留 `ai:true` 目标，优先当前窗口，最多 `max_targets`（默认 80）；目标字段含 `id/label/role/app/value/checked/disabled/expanded/placeholder/options`；只向模型提供已打开应用的适配器与参数提示，并附 `app_catalog`（23 项）。
+- 小模型稳定性：原生 `tool_calls` 优先，不支持 tools 的接口自动切 JSON 回退（提示词列出同样的 15 个工具）；已有成功动作后模型只返回自然语言即按真实动作摘要收尾；重复动作自动收敛；第一步无工具调用最多重试 1 次。
+- 超时适配：本地对话 300s、`max_tokens=512`；本地模型加载等待 240s；Agent 单次 LLM 超时 300s；操作任务总时限 900s。
 
-宿主 Linux + Chromium（Playwright，1920×1080）回归通过：
+## 5. 版本与验证
 
-| 项目 | 结果 |
-|---|---|
-| 工作桌面 | 默认 5 个：`桌面 1/2/3/4/AI 工作台`，`ai_index=4`；空闲 `.win.ai-win` = 0 |
-| 任务启动 | `task/start` 返回 `switched:false`；用户当前桌面保持 0；空闲不轮询任务 |
-| 隔离窗口 | `open_app settings` → `ai:settings` 为 `win ai-win ws-hidden ai-live`，rect `[-20000,0,1920,1080]`；context 的 26 个目标全部 `ai=true` |
-| 内置应用 | `settings.open_page appearance` 标题“桌面与壁纸”；`settings` 搜索框 `set_value` 过滤；`calc 6*7=42`；`terminal.run` 输出 `plox-ai-ok`；`editor` 写/存/读 `ai-note.txt`；`files.navigate /tmp` 返回目录摘要 |
-| 安全拒绝 | 任务中 `switch_workspace`、无 target 坐标点击、`open_url`、打开 `music`、操作非 `ai:` 窗口均返回明确错误 |
-| 宿主查看 | 切到 AI 工作台后侧栏出现、3 个 AI 窗口并排显示；切回桌面 0 后全部 `ws-hidden`、`left=-20000` |
-| 结束释放 | `task/end` 后 AI 窗口 = 0、iframe = 0；再进 AI 工作台显示“任务已完成 · 窗口已释放” |
-| 工作桌面保护 | 禁止删除 AI 工作台；新增桌面插入到 AI 前；删除后 AI 保持末尾；`reorder from/to` 对 AI 被拒绝；删除当前最后一个普通桌面回到前一个普通桌面 |
-| 单元测试 | `tests/test_ai_control_layer.py`（3 项）+ `tests/test_ai_workspace_task.py`（6 项）全部通过 |
-| 极简 Agent | stub LLM 端到端 3 步完成任务，返回码 0，`task/end` 状态 done |
+- 版本统一至 **v4.52 (Vega)**；新增 `tests/test_ai_interfaces_v452.py`（12 项），连同 `test_ai_chat_models_v451.py`（5 项）、`test_ai_control_layer.py`（3 项）、`test_ai_workspace_task.py`（6 项）共 **26 项全部通过**。
+- 宿主直连 Chromium（1440×900，server 8771）真实回归：
+  - 精细输入：click/hover/mouse_move/wheel/scroll_to/focus/drag/mouse_down/mouse_up/right_click/double_click 全部执行成功；下拉 `select_by=label` 选中 60 Hz；滑块 `set_value 32`、`ArrowLeft` step 1；文本输入、`ctrl+a` + `Backspace` 清空；`wait_for` 正确匹配/等待消失。
+  - 23 个应用逐一打开并执行核心动作：settings、files、editor、terminal、calc、about、market、apps、vault、transfer、image、ppt、music、video、devices、install、printer、devtools、guard、defaults、net、compat、assistant 均返回 `ok:true`（宿主缺少守护进程/Wine/CUPS/NetworkManager/安装盘等环境时返回受控说明，不崩溃）。
+  - 修复项：`wait_for` 毫秒/秒解析、`key` 组合键、pointer 动作 phase 丢失、market 搜索摘要 `q` 为空、`MEDIA_ROOTS` 测试目录覆盖、开关 role/checked 上报、`open_app` 识别 `EXTRA_APPS` 4 个应用、`doKey` 真实编辑/滑块语义、guard/compat 错误信息、vault 删除后预览状态重置。
+  - mock LLM 端到端：Agent 自动 `open_app settings → app_action open_page display → 从 context 找到 115% 按钮 click → wait_for 深色模式 → finish`，`fontScale` 实测变为 1.15。
+- QEMU/OVMF 真机验证与截图见 `docs/REPORT-v4.52.md`。
 
-QEMU/OVMF 与截图见 `REPORT-v4.50.md` 和 `screenshots/v4.50/`。
+## 6. 已知限制
 
-## 7. 已知限制
-
-- AI 高台目前只覆盖 6 个 Web 内置应用；浏览器、原生 GTK、Wine 应用尚未纳入 AI 工作台，原生应用仍只支持窗口级控制 + 键鼠坐标兜底（且任务态禁止坐标兜底，避免误操作宿主桌面）。
-- AI 工作台后台窗口使用 WebKit 离屏渲染（`left:-20000px`），低配机器同时开 3 个以上应用会占用一定内存；任务结束/空闲即释放。
-- `plox_agent.py` 真实模型闭环尚未在 QEMU 内验证；本地 Qwen2.5-0.5B 工具调用能力有限，复杂任务建议在设置里接入更强 OpenAI 兼容端点。
-- 设置等页面中纯 `div` 且无 `role`/`data-*` 的可点击项不会进入语义地图；优先使用 `app_action`。
-- 任务态浏览器/原生 X11 应用的深度接口、UI 中的“一键自然语言启动 AI 任务”入口尚未加入；当前由 CLI/API 启动任务，宿主在 AI 工作台查看进度。
-- 若用户未启用账户（自动登录），本机 API 无认证限制；公网暴露前需依赖 loopback 绑定与系统账户。
+- 原生 5 应用（浏览器/AbiWord/Gnumeric/Evince/Claws Mail）与 Wine 应用仍不在 AI 工作台隔离范围，只能由宿主手动操作。
+- 宿主没有守护进程、Wine、CUPS、NetworkManager 或可安装磁盘时，对应适配器返回环境说明；这些功能需在真机/完整 rootfs 验证。
+- `assistant.send`、应用市场安装/卸载、磁盘高危操作、安装器写盘、兼容层安装 Wine、互传真实发送等耗时或破坏性分支未在宿主逐条触发，仅验证了参数校验与安全确认逻辑。
+- API Key 仍以 0600 文件保存在本机配置目录，依赖系统账户隔离。

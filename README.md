@@ -7,7 +7,9 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.50 · Vega**
+- 桌面版本：**v4.52 · Vega**
+- v4.52 更新：AI 隔离工作台语义接口从 6 个内置应用扩展到全部 **23 个内置 Web 应用**（设置、文件、编辑器、终端、计算器、关于、应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问）；新增 `GET /api/ai/app_actions` 与 `desktop-v2/shell/ai_adapters.js`；重写 `ai_bridge.js` 精细 UI 接口（click 右键/双击/三击/修饰键/相对坐标/长按、hover、pointer、drag、wheel、scroll_to、key 真实编辑、focus、set_checked、下拉 select_by、wait_for 规则）；`plox_agent.py` 增至 15 个工具并压缩上下文保留开关/下拉状态；26 项单测、宿主全应用回归与 QEMU/OVMF 真机验证通过。
+- v4.51 更新：AI 工作台新增常驻「AI 提问窗口」（进入 AI 工作台自动创建，离开/结束即销毁）；本地模型「对话模式 / 操作模式」切换；模型库支持 GGUF 直链下载、本地导入、切换/删除与推荐模型；支持 OpenAI 兼容 API 配置、测试与调用；优化 Qwen2.5-0.5B 操作模式与小模型超时；14 项单测、宿主真实模型与 QEMU/OVMF 真机闭环验证通过。
 - v4.50 更新：新增隔离式 AI 工作台与 AI 操作层（固定工作桌面末尾、按需启动零空闲占用、任务态隔离、6 个内置应用语义接口、极简自研 Agent `plox_agent.py`、宿主可切换查看任务与窗口）。
 - v4.49 更新：Vega 稳定维护版：全系统固定 24 小时制（移除 12 小时开关；顶栏 / 锁屏 / 桌面时钟 / 灵动岛 / 任务栏一致；日期和时间手动输入改为 YYYY-MM-DD + HH:MM:SS 24 小时文本框）；系统更新改为应用内下载 ploxOS 分卷（.zip.001/.zip.002）→ 自动合并 → Release SHA256 校验，支持 Range 断点续传、进度条与取消，不再跳转失效的 .iso 直链；窗口首次点击在 iframe pointerdown 捕获阶段聚焦，内部 focus 消息不再重复抢焦；应用沙箱接入 bubblewrap 挂载命名空间（禁止文件 / 仅主目录 / 全部文件）并保留断网隔离与自动回退；修复设置说明内联图标过大。蓝牙、真休眠、双供电与 HP 打印仍需真机验证。
 - v4.48 更新：Vega 灵动岛修正版：修正灵动岛折叠时圆点偏上偏左的问题（隐藏的快捷面板与媒体控制不再参与布局，圆点严格居中）；灵动岛随壁纸主色动态取色，折叠/展开/AI/媒体/通知/快捷面板统一使用与壁纸协调的玻璃底色、描边与辉光，圆点强调色融合当前色系与壁纸主色；无壁纸时跟随当前色系。
@@ -84,7 +86,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.50 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.52 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -92,13 +94,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.50-amd64.iso -boot d
+  -cdrom ploxOS-v4.52-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.50-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.52-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -135,9 +137,27 @@ cd desktop-v2/ai
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
 
-## AI 操作层与 AI 精简工作台（v4.50）
+## AI 操作层与 AI 精简工作台（v4.52）
 
-为了让 AI 不靠截图猜坐标也能稳定理解和操作电脑，同时不打扰宿主用户，`desktop-v2` 在 v4.50 提供结构化 AI 控制层与隔离的「AI 工作台」：
+### v4.52 新增：全应用语义接口 · 精细 UI 控制
+
+- **23 个内置应用语义适配器**：在 6 个基础应用之外新增应用市场、应用中心、保密箱、文件互传、图片查看器、PPT 查看器、音乐、视频、磁盘管理、系统安装、打印、开发者、系统保护、默认应用、网络连接、Wine 兼容层、AI 提问窗口。`/api/ai/apps` 与 `/api/ai/app_actions?app=<id>` 提供动作与参数查询；`/api/ai/act` 的 `app_action` 在 AI 工作台 iframe 内执行真实界面操作。危险动作（删除保密箱、格式化磁盘、写盘安装、卸载软件、重启桌面、重置 Wine 前缀、互传发送等）要求显式确认参数。
+- **精细键鼠与控件接口**：`click`（左/右/中键、1–3 次、ctrl/shift/alt/meta、控件内相对坐标 `at`、`hold_ms` 长按）、`hover`（悬停/移出）、`pointer`（mouse_move/down/up）、`drag`（到另一控件或像素偏移、步数/时长/鼠标键/修饰键）、`wheel`、`scroll_to`（上下左右或坐标）、`key`（组合键、真实文本编辑与 range 滑块 step）、`focus`、`set_checked`、`set_value`（下拉按 label/index/value）、`type`、`wait_for`（app/role/label_contains/text_contains/value_contains/absent/timeout_ms）。
+- **语义目标采集**：`ai_bridge.js` 跳过 `html/body`，覆盖按钮/链接/输入/下拉/开关/标签页/卡片/文件行/PPT 缩略图/音视频轨道/互传设备/可拖拽元素，最多 240 个；上报 `role/checked/disabled/selected/expanded/value/options/min/max/step` 等字段；`.hs-switch` 映射为 `switch` 并带「深色模式 [darkTheme]」标签。
+- **Agent 适配**：`plox_agent.py` 15 个工具新增 `scroll_to`、`focus`、`set_checked`，补全 `click/hover/drag/wheel/key` 参数；上下文只暴露已打开应用适配器并保留目标 `value/checked/disabled/options`。
+- **验证**：`tests/test_ai_interfaces_v452.py` 12 项 + 既有 14 项共 26 项通过；宿主 Chromium 23 应用全量回归、精细键鼠测试与 mock LLM 端到端通过；QEMU/OVMF 真机验证见 `docs/REPORT-v4.52.md`、`docs/AI-CONTROL-LAYER.md` 与 `screenshots/v4.52/`。
+
+### v4.51 新增：AI 提问窗口 · 模型库 · API 接口
+
+- **AI 提问窗口**：进入「AI 工作台」后自动打开常驻提问窗口，左侧为任务侧栏、右侧为对话区；离开 AI 工作台或任务结束时窗口与 iframe 全部销毁。提供「对话模式 / 操作模式」切换、当前后端/模型徽标、清空与快捷提示。
+- **本地模型库**：`模型 / API → 本地模型` 列出已安装 GGUF 模型（使用 / 删除，内置 Qwen 受保护）、推荐模型（Qwen2.5-0.5B 409 MB / Qwen2.5-1.5B 1120 MB / TinyLlama-1.1B 669 MB）、GGUF 直链下载（进度/速度/取消）与本地 `.gguf` 路径导入。后端接口：`/api/ai/models`、`/api/ai/models/{download,import,select,remove,job}`。
+- **OpenAI 兼容 API**：`模型 / API → API 接口` 支持切换本地/API 后端，配置 Base URL、模型名、API Key（仅保存在 `~/.config/ploxos/ai.json`，0600，不回显），支持保存、测试接口、清除密钥；对话模式与操作模式均可使用 API。
+- **本地模型操作模式**：操作模式在本地后端会先懒启动 `llama-server`，再由 `plox_agent.py --timeout 300` 驱动工具调用；无窗口时不暴露 `targets` 并在动作完成后自动收敛摘要，兼容 Qwen2.5-0.5B 小模型；慢机等待放宽（本地对话 300s、操作任务 900s）。
+- **验证**：`tests/test_ai_chat_models_v451.py` 5 项 + 既有 9 项共 14 项通过；QEMU/OVMF 真机完成提问窗口、真实本地模型对话、模型库下载/导入/切换/删除、API 配置/测试/对话与操作模式闭环；详见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.51.md` 与 `screenshots/v4.51/`。
+
+### v4.50 基础：隔离式 AI 工作台
+
+为了让 AI 不靠截图猜坐标也能稳定理解和操作电脑，同时不打扰宿主用户，`desktop-v2` 提供结构化 AI 控制层与隔离的「AI 工作台」：
 
 - **独立 AI 工作台**：多工作桌面末尾固定保留 `AI 工作台`（kind=ai），最多 12 个桌面包含它；不能删除/排序/放入用户窗口；空闲时不创建任何 AI 窗口、iframe 或应用进程，任务开始才后台按需启动，任务结束立即释放。
 - **不切走用户桌面**：`POST /api/ai/task/start` 后台启动任务并返回 `switched:false`；AI 窗口在宿主自己的桌面上保持 `left:-20000px` 离屏渲染、不抢焦点；宿主点击底部工作桌面面板的「AI 工作台」即可查看任务目标、步骤和 AI 当前窗口。
@@ -145,7 +165,7 @@ cd desktop-v2/ai
 - **内置应用接口**：设置（打开 22 个设置页）、文件（目录导航）、编辑器（读写保存文本）、终端（执行命令）、计算器（表达式求值）、关于（系统信息）共 6 个适配器，前端 `window.ploxAIAppCmd` 与后端 `AI_DESK_APPS` 对齐。
 - **极简自研 Agent**：`desktop-v2/plox_agent.py`（零第三方依赖，不依赖 OpenClaw）通过任意 OpenAI 兼容 API 驱动，支持原生 `tool_calls` 与 JSON 回退，自动完成 `task/start → context → act → task/end` 全流程。
 
-宿主 Chromium 回归已覆盖任务启动、隔离窗口、后台离屏、宿主切换查看、任务结束释放、内置应用语义接口、安全拒绝与工作桌面保护；详见 `docs/AI-CONTROL-LAYER.md`。QEMU 真机验证与截图见 v4.50 报告与 `screenshots/v4.50/`。
+v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 进一步扩展到 23 个内置应用与精细键鼠控制；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.52.md` 与 `screenshots/v4.52/`。
 
 ## 兼容命名说明
 
@@ -169,5 +189,5 @@ cd desktop-v2/ai
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.14.md](docs/CHANGELOG-v4.14.md)
+- 版本记录：[docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md) · [docs/CHANGELOG-v4.51.md](docs/CHANGELOG-v4.51.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

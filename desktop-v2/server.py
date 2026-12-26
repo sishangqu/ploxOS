@@ -230,7 +230,8 @@ def raw_file_ok(path):
     return any(real == os.path.realpath(r) or real.startswith(os.path.realpath(r) + os.sep) for r in RAW_ROOTS)
 
 
-MEDIA_ROOTS = ["/home/nova/Music", "/home/nova/Videos", "/usr/share/novaos/media"]
+MEDIA_ROOTS = [p for p in (os.environ.get("PLOXOS_MEDIA_ROOTS") or "").split(":") if p] or [
+    "/home/nova/Music", "/home/nova/Videos", "/usr/share/novaos/media"]
 MEDIA_EXT = {
     "music": (".mp3", ".m4a", ".aac", ".ogg", ".wav", ".flac"),
     "video": (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"),
@@ -244,6 +245,806 @@ AI_PORT = int(os.environ.get("PLOXOS_AI_PORT", "8788"))
 AI_CTX = int(os.environ.get("PLOXOS_AI_CTX", "2048"))
 AI_LOG = "/tmp/ploxos-ai.log"
 AI_MODEL_LABEL = "Qwen2.5-0.5B-Instruct · Q4_0"
+# ---- v4.51：AI 模型库、对话/操作模式与 OpenAI 兼容 API 配置 ----
+_AI_BASE_HOME = HOME if os.path.isdir(HOME) else os.path.expanduser("~")
+AI_CONFIG_DIR = os.environ.get("PLOXOS_AI_CONFIG_DIR") or os.path.join(_AI_BASE_HOME, ".config", "ploxos")
+AI_CONFIG_PATH = os.path.join(AI_CONFIG_DIR, "ai.json")
+AI_MODELS_DIR = os.environ.get("PLOXOS_AI_MODELS_DIR") or os.path.join(_AI_BASE_HOME, ".local", "share", "ploxos", "models")
+AI_CONFIG_LOCK = threading.RLock()
+AI_MODEL_JOBS = {}
+AI_MODEL_JOBS_LOCK = threading.Lock()
+AI_OPERATE_JOBS = {}
+AI_OPERATE_LOCK = threading.Lock()
+AI_OPERATE_PROC = None
+AI_RUN_MODEL_PATH = ""
+AI_CONFIG_DEFAULT = {
+    "model": "", "mode": "chat", "backend": "local",
+    "api_base": "", "api_model": "", "api_key": "",
+}
+AI_RECOMMENDED_MODELS = [
+    {
+        "id": "qwen2.5-0.5b-instruct-q4_0",
+        "name": "Qwen2.5-0.5B-Instruct · Q4_0",
+        "size_mb": 409,
+        "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf",
+        "note": "与内置模型一致，轻量快速，适合 2GB 内存虚拟机",
+    },
+    {
+        "id": "qwen2.5-1.5b-instruct-q4_k_m",
+        "name": "Qwen2.5-1.5B-Instruct · Q4_K_M",
+        "size_mb": 1120,
+        "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        "note": "中文理解与指令遵循更强，建议 4GB 以上内存",
+    },
+    {
+        "id": "tinyllama-1.1b-chat-v1.0.Q4_K_M",
+        "name": "TinyLlama-1.1B-Chat · Q4_K_M",
+        "size_mb": 669,
+        "url": "https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+        "note": "英文对话轻量模型，约 670MB",
+    },
+]
+
+
+def _ai_cfg_sanitize(raw):
+    cfg = dict(AI_CONFIG_DEFAULT)
+    if not isinstance(raw, dict):
+        return cfg
+    cfg["model"] = os.path.basename(str(raw.get("model") or "").strip())[:160]
+    mode = str(raw.get("mode") or "chat").strip().lower()
+    cfg["mode"] = mode if mode in ("chat", "operate") else "chat"
+    backend = str(raw.get("backend") or "local").strip().lower()
+    cfg["backend"] = backend if backend in ("local", "api") else "local"
+    cfg["api_base"] = str(raw.get("api_base") or "").strip()[:500]
+    cfg["api_model"] = str(raw.get("api_model") or "").strip()[:160]
+    cfg["api_key"] = str(raw.get("api_key") or "").strip()[:600]
+    return cfg
+
+
+def _ai_cfg_load():
+    with AI_CONFIG_LOCK:
+        try:
+            if os.path.isfile(AI_CONFIG_PATH):
+                with open(AI_CONFIG_PATH, "r", encoding="utf-8") as f:
+                    return _ai_cfg_sanitize(json.load(f))
+        except Exception:
+            pass
+    return dict(AI_CONFIG_DEFAULT)
+
+
+def _ai_cfg_save(cfg):
+    clean = _ai_cfg_sanitize(cfg)
+    with AI_CONFIG_LOCK:
+        try:
+            os.makedirs(AI_CONFIG_DIR, mode=0o700, exist_ok=True)
+            try:
+                os.chmod(AI_CONFIG_DIR, 0o700)
+            except Exception:
+                pass
+            tmp = AI_CONFIG_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(clean, f, ensure_ascii=False, indent=2)
+            try:
+                os.chmod(tmp, 0o600)
+            except Exception:
+                pass
+            os.replace(tmp, AI_CONFIG_PATH)
+            try:
+                os.chmod(AI_CONFIG_PATH, 0o600)
+            except Exception:
+                pass
+        except Exception as e:
+            print("ai config save failed:", e, flush=True)
+    return clean
+
+
+def _ai_model_label(filename, source="builtin"):
+    fn = os.path.basename(str(filename or ""))
+    if not fn:
+        return AI_MODEL_LABEL
+    if fn == AI_MODEL_FILE or (source == "builtin" and fn == AI_MODEL_FILE):
+        return AI_MODEL_LABEL
+    stem = re.sub(r"(?i)\.gguf$", "", fn)
+    return stem.replace("_", "-")
+
+
+def _ai_model_path_for(model_id):
+    fn = os.path.basename(str(model_id or "").strip())
+    if not fn:
+        return "", ""
+    for root, source in ((AI_MODELS_DIR, "user"), (AI_DIR, "builtin")):
+        p = os.path.join(root, fn)
+        if os.path.isfile(p):
+            return p, source
+    return "", ""
+
+
+def ai_active_model_info():
+    cfg = _ai_cfg_load()
+    wanted = cfg.get("model") or AI_MODEL_FILE
+    p, source = _ai_model_path_for(wanted)
+    if not p:
+        p, source = _ai_model_path_for(AI_MODEL_FILE)
+    if not p:
+        p = os.path.join(AI_MODELS_DIR, AI_MODEL_FILE) if os.path.isfile(os.path.join(AI_MODELS_DIR, AI_MODEL_FILE)) else AI_MODEL_PATH
+        source = "user" if p.startswith(AI_MODELS_DIR) else "builtin"
+    fn = os.path.basename(p)
+    try:
+        size = os.path.getsize(p) if os.path.isfile(p) else 0
+    except Exception:
+        size = 0
+    return {
+        "id": fn,
+        "path": p,
+        "name": _ai_model_label(fn, source),
+        "source": source,
+        "exists": os.path.isfile(p),
+        "size": size,
+    }
+
+
+def ai_models_list():
+    cfg = _ai_cfg_load()
+    active = ai_active_model_info()
+    active_id = active["id"]
+    out, seen = [], set()
+    for root, source in ((AI_MODELS_DIR, "user"), (AI_DIR, "builtin")):
+        try:
+            if not os.path.isdir(root):
+                continue
+            names = sorted(os.listdir(root))
+        except Exception:
+            continue
+        for fn in names:
+            if not fn.lower().endswith(".gguf"):
+                continue
+            if fn in seen:
+                continue
+            p = os.path.join(root, fn)
+            if not os.path.isfile(p):
+                continue
+            seen.add(fn)
+            try:
+                size = os.path.getsize(p)
+            except Exception:
+                size = 0
+            out.append({
+                "id": fn,
+                "name": _ai_model_label(fn, source),
+                "size": size,
+                "source": source,
+                "active": fn == active_id,
+                "removable": source == "user",
+            })
+    return out
+
+
+def _ai_job_public(job):
+    if not job:
+        return None
+    now = time.time()
+    elapsed = int(max(0, now - float(job.get("started") or now)))
+    return {
+        "id": job.get("id", ""),
+        "kind": job.get("kind", ""),
+        "name": job.get("name", ""),
+        "status": job.get("status", ""),
+        "bytes": int(job.get("bytes") or 0),
+        "total": int(job.get("total") or 0),
+        "pct": int(job.get("pct") or 0),
+        "error": job.get("error", ""),
+        "model_id": job.get("model_id", ""),
+        "started": job.get("started", 0),
+        "updated": job.get("updated", 0),
+        "elapsed": elapsed,
+    }
+
+
+def _ai_job_create(kind, name, total=0, target=""):
+    jid = "mj" + secrets.token_hex(5)
+    now = time.time()
+    job = {
+        "id": jid, "kind": kind, "name": name, "status": "running",
+        "bytes": 0, "total": int(total or 0), "pct": 0, "error": "",
+        "model_id": "", "target": target, "started": now, "updated": now,
+    }
+    with AI_MODEL_JOBS_LOCK:
+        AI_MODEL_JOBS[jid] = job
+        if len(AI_MODEL_JOBS) > 24:
+            for old in sorted(AI_MODEL_JOBS.values(), key=lambda j: j.get("started", 0))[:8]:
+                if old.get("status") != "running":
+                    AI_MODEL_JOBS.pop(old.get("id"), None)
+    return job
+
+
+def _ai_job_update(jid, **kw):
+    with AI_MODEL_JOBS_LOCK:
+        job = AI_MODEL_JOBS.get(jid)
+        if not job:
+            return None
+        job.update(kw)
+        job["updated"] = time.time()
+        total = int(job.get("total") or 0)
+        if kw.get("status") == "done":
+            job["pct"] = 100
+        elif total > 0:
+            job["pct"] = max(0, min(100, int(float(job.get("bytes") or 0) * 100 / total)))
+        return job
+
+
+def ai_model_job(job_id=""):
+    with AI_MODEL_JOBS_LOCK:
+        if job_id:
+            job = AI_MODEL_JOBS.get(job_id)
+            if not job:
+                return {"ok": False, "error": "任务不存在"}
+            return {"ok": True, "job": _ai_job_public(job)}
+        jobs = sorted(AI_MODEL_JOBS.values(), key=lambda j: j.get("started", 0), reverse=True)[:8]
+        return {"ok": True, "jobs": [_ai_job_public(j) for j in jobs]}
+
+
+def _ai_unique_model_filename(name):
+    raw = os.path.basename(str(name or "").strip()) or "model.gguf"
+    if not raw.lower().endswith(".gguf"):
+        raw += ".gguf"
+    raw = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._") or "model.gguf"
+    if not raw.lower().endswith(".gguf"):
+        raw += ".gguf"
+    stem = raw[:-5]
+    cand, n = raw, 1
+    while os.path.exists(os.path.join(AI_MODELS_DIR, cand)) or os.path.exists(os.path.join(AI_DIR, cand)):
+        n += 1
+        cand = f"{stem}-{n}.gguf"
+    return cand
+
+
+def _ai_validate_gguf(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"GGUF"
+    except Exception:
+        return False
+
+
+def ai_models_payload():
+    cfg = _ai_cfg_load()
+    active = ai_active_model_info()
+    base_dir = AI_MODELS_DIR
+    probe = base_dir
+    while probe and not os.path.isdir(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    free_bytes = 0
+    try:
+        free_bytes = int(shutil.disk_usage(probe or "/").free)
+    except Exception:
+        pass
+    with AI_MODEL_JOBS_LOCK:
+        jobs = [_ai_job_public(j) for j in sorted(AI_MODEL_JOBS.values(), key=lambda j: j.get("started", 0), reverse=True)[:6]]
+    return {
+        "ok": True,
+        "models": ai_models_list(),
+        "active": active,
+        "storage": AI_MODELS_DIR,
+        "free_bytes": free_bytes,
+        "recommended": AI_RECOMMENDED_MODELS,
+        "jobs": jobs,
+        "config": ai_config_public(cfg),
+    }
+
+
+def _ai_model_download_worker(jid, url, fname):
+    final = os.path.join(AI_MODELS_DIR, fname)
+    part = final + ".part"
+    try:
+        os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.52 AI-Model-Manager"})
+        bytes_n = 0
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            total = 0
+            try:
+                total = int(resp.headers.get("Content-Length") or 0)
+            except Exception:
+                total = 0
+            if total:
+                _ai_job_update(jid, total=total)
+            with open(part, "wb") as f:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    bytes_n += len(chunk)
+                    _ai_job_update(jid, bytes=bytes_n)
+        if bytes_n <= 0:
+            raise RuntimeError("下载内容为空")
+        if not _ai_validate_gguf(part):
+            raise RuntimeError("下载的文件不是有效的 GGUF 模型（缺少 GGUF 文件头）")
+        os.replace(part, final)
+        _ai_job_update(jid, status="done", bytes=bytes_n, model_id=fname, pct=100)
+    except Exception as e:
+        try:
+            if os.path.exists(part):
+                os.unlink(part)
+        except Exception:
+            pass
+        _ai_job_update(jid, status="error", error=str(e)[:240] or "下载失败")
+
+
+def ai_models_download(data):
+    data = data if isinstance(data, dict) else {}
+    url = str(data.get("url") or "").strip()
+    if not url or not re.match(r"^https?://", url, re.I):
+        return {"ok": False, "error": "请输入 http:// 或 https:// 开头的 GGUF 模型下载地址"}
+    if len(url) > 1200:
+        return {"ok": False, "error": "下载地址过长"}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        try:
+            name = os.path.basename(urlparse(url).path) or "model.gguf"
+        except Exception:
+            name = "model.gguf"
+    fname = _ai_unique_model_filename(name)
+    job = _ai_job_create("download", fname, target=fname)
+    jid = job["id"]
+    threading.Thread(target=_ai_model_download_worker, args=(jid, url, fname), daemon=True,
+                     name="ai-model-dl").start()
+    return {"ok": True, "job": _ai_job_public(job)}
+
+
+def _ai_model_import_worker(jid, src, fname):
+    final = os.path.join(AI_MODELS_DIR, fname)
+    part = final + ".part"
+    try:
+        total = os.path.getsize(src)
+        copied = 0
+        with open(src, "rb") as rf, open(part, "wb") as wf:
+            while True:
+                chunk = rf.read(1024 * 1024)
+                if not chunk:
+                    break
+                wf.write(chunk)
+                copied += len(chunk)
+                _ai_job_update(jid, bytes=copied)
+        if copied <= 0:
+            raise RuntimeError("模型文件为空")
+        if not _ai_validate_gguf(part):
+            raise RuntimeError("文件不是有效的 GGUF 模型（缺少 GGUF 文件头）")
+        os.replace(part, final)
+        _ai_job_update(jid, status="done", bytes=copied, model_id=fname, pct=100)
+    except Exception as e:
+        try:
+            if os.path.exists(part):
+                os.unlink(part)
+        except Exception:
+            pass
+        _ai_job_update(jid, status="error", error=str(e)[:240] or "导入失败")
+
+
+def ai_models_import(data):
+    data = data if isinstance(data, dict) else {}
+    raw_path = str(data.get("path") or "").strip()
+    if not raw_path:
+        return {"ok": False, "error": "请填写本地 GGUF 模型文件的绝对路径"}
+    src = os.path.abspath(os.path.expanduser(raw_path))
+    if not os.path.isfile(src):
+        return {"ok": False, "error": "找不到模型文件：" + src[:180]}
+    if not src.lower().endswith(".gguf"):
+        return {"ok": False, "error": "仅支持导入 .gguf 格式模型"}
+    try:
+        size = os.path.getsize(src)
+    except Exception:
+        size = 0
+    if size <= 0:
+        return {"ok": False, "error": "模型文件为空"}
+    if not _ai_validate_gguf(src):
+        return {"ok": False, "error": "不是有效的 GGUF 模型（缺少 GGUF 文件头）"}
+    src_dir = os.path.realpath(os.path.dirname(src))
+    models_real = os.path.realpath(AI_MODELS_DIR)
+    if src_dir == models_real:
+        fn = os.path.basename(src)
+        return {"ok": True, "existing": True, "model_id": fn,
+                "job": {"id": "", "kind": "import", "name": fn, "status": "done",
+                        "bytes": size, "total": size, "pct": 100, "model_id": fn, "error": ""}}
+    if src_dir == os.path.realpath(AI_DIR):
+        fn = os.path.basename(src)
+        return {"ok": True, "existing": True, "model_id": fn,
+                "job": {"id": "", "kind": "import", "name": fn, "status": "done",
+                        "bytes": size, "total": size, "pct": 100, "model_id": fn, "error": ""}}
+    fname = _ai_unique_model_filename(os.path.basename(src))
+    job = _ai_job_create("import", fname, total=size, target=fname)
+    jid = job["id"]
+    threading.Thread(target=_ai_model_import_worker, args=(jid, src, fname), daemon=True,
+                     name="ai-model-import").start()
+    return {"ok": True, "job": _ai_job_public(job)}
+
+
+def ai_models_select(data):
+    data = data if isinstance(data, dict) else {}
+    mid = os.path.basename(str(data.get("id") or "").strip())
+    if not mid or not mid.lower().endswith(".gguf"):
+        return {"ok": False, "error": "无效的模型 ID"}
+    path, _ = _ai_model_path_for(mid)
+    if not path:
+        return {"ok": False, "error": "模型不存在：" + mid}
+    if not _ai_validate_gguf(path):
+        return {"ok": False, "error": "模型文件损坏或不是有效的 GGUF 模型"}
+    cfg = _ai_cfg_load()
+    cfg["model"] = "" if mid == AI_MODEL_FILE else mid
+    _ai_cfg_save(cfg)
+    try:
+        ai_stop_local()
+    except Exception:
+        pass
+    info = ai_active_model_info()
+    return {"ok": True, "active": info, "config": ai_config_public()}
+
+
+def ai_models_remove(data):
+    data = data if isinstance(data, dict) else {}
+    mid = os.path.basename(str(data.get("id") or "").strip())
+    if not mid or not mid.lower().endswith(".gguf"):
+        return {"ok": False, "error": "无效的模型 ID"}
+    p = os.path.realpath(os.path.join(AI_MODELS_DIR, mid))
+    if not p.startswith(os.path.realpath(AI_MODELS_DIR) + os.sep) or not os.path.isfile(p):
+        return {"ok": False, "error": "只能删除导入/下载到模型库的模型，内置模型不可删除"}
+    try:
+        os.unlink(p)
+    except Exception as e:
+        return {"ok": False, "error": "删除失败：" + str(e)[:120]}
+    cfg = _ai_cfg_load()
+    if cfg.get("model") == mid:
+        cfg["model"] = ""
+        _ai_cfg_save(cfg)
+        try:
+            ai_stop_local()
+        except Exception:
+            pass
+    return {"ok": True, "removed": mid, "models": ai_models_list(), "active": ai_active_model_info()}
+
+
+def ai_config_public(cfg=None):
+    cfg = cfg if isinstance(cfg, dict) else _ai_cfg_load()
+    info = ai_active_model_info()
+    key = str(cfg.get("api_key") or "")
+    return {
+        "ok": True,
+        "mode": cfg.get("mode", "chat"),
+        "backend": cfg.get("backend", "local"),
+        "api_base": cfg.get("api_base", ""),
+        "api_model": cfg.get("api_model", ""),
+        "api_key_set": bool(key),
+        "api_key_mask": "••••••••" if key else "",
+        "model": info["name"],
+        "model_id": info["id"],
+        "model_source": info["source"],
+        "model_exists": info["exists"],
+    }
+
+
+def ai_config_set(data):
+    data = data if isinstance(data, dict) else {}
+    with AI_CONFIG_LOCK:
+        try:
+            raw = {}
+            if os.path.isfile(AI_CONFIG_PATH):
+                with open(AI_CONFIG_PATH, "r", encoding="utf-8") as f:
+                    raw = json.load(f) or {}
+        except Exception:
+            raw = {}
+        cfg = _ai_cfg_sanitize(raw)
+        if "mode" in data:
+            mode = str(data.get("mode") or "").strip().lower()
+            if mode not in ("chat", "operate"):
+                return {"ok": False, "error": "mode 只能是 chat 或 operate"}
+            cfg["mode"] = mode
+        if "backend" in data:
+            backend = str(data.get("backend") or "").strip().lower()
+            if backend not in ("local", "api"):
+                return {"ok": False, "error": "backend 只能是 local 或 api"}
+            cfg["backend"] = backend
+        if "api_base" in data:
+            base = str(data.get("api_base") or "").strip()[:500]
+            if base and not re.match(r"^https?://", base, re.I):
+                return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
+            cfg["api_base"] = base
+        if "api_model" in data:
+            cfg["api_model"] = str(data.get("api_model") or "").strip()[:160]
+        if "api_key" in data:
+            key = str(data.get("api_key") or "").strip()
+            # 空字符串表示保留已保存的密钥；前端不会回显真实密钥。
+            if key:
+                cfg["api_key"] = key[:600]
+        if data.get("clear_api_key"):
+            cfg["api_key"] = ""
+        _ai_cfg_save(cfg)
+    return ai_config_public(cfg)
+
+
+def _ai_api_chat_url(cfg):
+    base = str(cfg.get("api_base") or "").strip().rstrip("/")
+    if not base:
+        return ""
+    if re.search(r"/chat/completions$", base, re.I):
+        return base
+    return base + "/chat/completions"
+
+
+def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
+    url = _ai_api_chat_url(cfg)
+    model = str(cfg.get("api_model") or "").strip()
+    if not url:
+        return {"ok": False, "error": "尚未配置 API 接口地址（Base URL）"}
+    if not re.match(r"^https?://", url, re.I):
+        return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
+    if not model:
+        return {"ok": False, "error": "尚未配置 API 模型名"}
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.52"}
+    key = str(cfg.get("api_key") or "").strip()
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                                 headers=headers, method="POST")
+    started = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:400]
+        except Exception:
+            pass
+        return {"ok": False, "error": f"API 返回 HTTP {e.code}" + (("：" + detail) if detail else ""),
+                "latency_ms": int((time.time() - started) * 1000)}
+    except Exception as e:
+        msg = str(e)[:200]
+        return {"ok": False, "error": "调用 API 失败：" + msg,
+                "latency_ms": int((time.time() - started) * 1000)}
+    try:
+        reply = body["choices"][0]["message"]["content"].strip()
+    except Exception:
+        return {"ok": False, "error": "API 返回格式异常（需要 OpenAI 兼容的 choices[0].message.content）"}
+    if not reply:
+        return {"ok": False, "error": "API 返回了空内容"}
+    return {"ok": True, "reply": reply, "model": model, "usage": body.get("usage") or {},
+            "latency_ms": int((time.time() - started) * 1000)}
+
+
+def ai_config_test(data):
+    data = data if isinstance(data, dict) else {}
+    saved = _ai_cfg_load()
+    cfg = dict(saved)
+    if data.get("api_base"):
+        cfg["api_base"] = str(data.get("api_base") or "").strip()[:500]
+    if data.get("api_model"):
+        cfg["api_model"] = str(data.get("api_model") or "").strip()[:160]
+    if data.get("api_key"):
+        cfg["api_key"] = str(data.get("api_key") or "").strip()[:600]
+    res = _ai_api_call(cfg, [{"role": "user", "content": "只回复：OK"}], max_tokens=16, timeout=30, temperature=0)
+    out = {"ok": bool(res.get("ok")), "latency_ms": res.get("latency_ms", 0)}
+    if res.get("ok"):
+        out.update({"reply": str(res.get("reply") or "")[:120], "model": cfg.get("api_model", ""),
+                    "api_key_set": bool(cfg.get("api_key"))})
+    else:
+        out["error"] = res.get("error") or "接口测试失败"
+    return out
+
+
+def _ai_agent_command():
+    py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plox_agent.py")
+    if os.path.isfile(py):
+        return [sys.executable, py]
+    cand = os.environ.get("PLOXOS_AGENT_BIN") or shutil.which("plox-agent") or "/usr/local/bin/plox-agent"
+    if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+        return [cand]
+    return None
+
+
+def _ai_operate_job_public(job):
+    if not job:
+        return None
+    return {k: job.get(k) for k in ("id", "status", "goal", "stage", "started", "updated", "elapsed", "summary", "error") if k in job or k in ("id", "status", "goal", "stage")}
+
+
+def ai_operate_status(job_id=""):
+    with AI_OPERATE_LOCK:
+        if job_id:
+            job = AI_OPERATE_JOBS.get(job_id)
+            if not job:
+                return {"ok": False, "error": "任务不存在"}
+            cur = dict(job)
+        else:
+            if not AI_OPERATE_JOBS:
+                return {"ok": True, "job": None}
+            cur = dict(max(AI_OPERATE_JOBS.values(), key=lambda j: j.get("started", 0)))
+    started = float(cur.get("started") or time.time())
+    cur["elapsed"] = int(max(0, time.time() - started))
+    return {"ok": True, "job": _ai_operate_job_public(cur)}
+
+
+def _ai_operate_update(jid, **kw):
+    with AI_OPERATE_LOCK:
+        job = AI_OPERATE_JOBS.get(jid)
+        if job:
+            job.update(kw)
+            job["updated"] = time.time()
+
+
+def _ai_operate_worker(jid, goal):
+    global AI_OPERATE_PROC
+    cmd = _ai_agent_command()
+    if not cmd:
+        err = "未找到 plox_agent.py 桌面代理"
+        _ai_operate_update(jid, status="error", stage="代理缺失", error=err)
+        try:
+            if plox_ai is not None:
+                snap = plox_ai.task_end(status="error", summary="", error=err)
+                _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+        except Exception:
+            pass
+        return
+    cfg = _ai_cfg_load()
+    if cfg.get("backend") == "api":
+        url = _ai_api_chat_url(cfg)
+        if not url or not cfg.get("api_model"):
+            err = "操作模式使用 API 后端前，请先配置 Base URL 和模型名"
+            _ai_operate_update(jid, status="error", stage="API 配置缺失", error=err)
+            try:
+                if plox_ai is not None:
+                    snap = plox_ai.task_end(status="error", summary="", error=err)
+                    _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+            except Exception:
+                pass
+            return
+        model = cfg["api_model"]
+        api_key = str(cfg.get("api_key") or "")
+    else:
+        _ai_operate_update(jid, stage="加载本地模型")
+        ok, err = ai_start(wait=240)
+        if not ok:
+            _ai_operate_update(jid, status="error", stage="模型启动失败", error=err)
+            try:
+                if plox_ai is not None:
+                    snap = plox_ai.task_end(status="error", summary="", error=err)
+                    _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+            except Exception:
+                pass
+            return
+        url = f"http://127.0.0.1:{AI_PORT}/v1/chat/completions"
+        model = "ploxos-local"
+        api_key = ""
+    env = dict(os.environ)
+    env["PLOXOS_URL"] = f"http://127.0.0.1:{BIND[1]}"
+    env["PLOXOS_LLM_URL"] = url
+    env["PLOXOS_LLM_MODEL"] = model
+    if api_key:
+        env["PLOXOS_LLM_API_KEY"] = api_key
+    else:
+        env.pop("PLOXOS_LLM_API_KEY", None)
+    args = cmd + ["--goal", goal, "--server", f"http://127.0.0.1:{BIND[1]}",
+                  "--llm-url", url, "--model", model, "--max-steps", "10", "--timeout", "300"]
+    _ai_operate_update(jid, stage="规划并执行")
+    try:
+        proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, start_new_session=True)
+        AI_OPERATE_PROC = proc
+    except Exception as e:
+        err = "启动桌面代理失败：" + str(e)[:160]
+        _ai_operate_update(jid, status="error", stage="启动失败", error=err)
+        try:
+            if plox_ai is not None:
+                snap = plox_ai.task_end(status="error", summary="", error=err)
+                _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+        except Exception:
+            pass
+        return
+    deadline = time.time() + 900
+    last_stage_tick = 0
+    while proc.poll() is None:
+        if time.time() > deadline:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+            break
+        now = time.time()
+        if now - last_stage_tick > 0.8:
+            last_stage_tick = now
+            try:
+                if plox_ai is not None:
+                    snap = plox_ai.task_snapshot()
+                    steps = len(snap.get("steps") or [])
+                    _ai_operate_update(jid, stage=f"执行中 · {steps} 步" if steps else "规划并执行")
+            except Exception:
+                pass
+        time.sleep(0.25)
+    out, errout = "", ""
+    try:
+        out, errout = proc.communicate(timeout=5)
+    except Exception:
+        pass
+    rc = proc.returncode
+    AI_OPERATE_PROC = None
+    task = {}
+    try:
+        if plox_ai is not None:
+            task = plox_ai.task_snapshot()
+            if task.get("status") == "active":
+                summary = "桌面代理异常退出（rc=%s）" % rc
+                snap = plox_ai.task_end(status="error", summary="", error=summary)
+                _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+                task = snap
+    except Exception:
+        pass
+    ok = rc == 0 and task.get("status") == "done"
+    summary = str(task.get("summary") or "").strip()
+    if not summary:
+        try:
+            data = json.loads((out or "").strip().splitlines()[-1]) if (out or "").strip() else {}
+            summary = str(data.get("summary") or "")
+        except Exception:
+            pass
+    if not summary:
+        summary = "任务完成" if ok else "任务未完成"
+    err_text = ""
+    if not ok:
+        err_text = str(task.get("error") or "").strip()
+        if not err_text:
+            blob = (errout or out or "").strip()
+            err_text = blob.splitlines()[-1] if blob else "代理执行失败"
+    _ai_operate_update(jid, status="done" if ok else "error", stage="已完成" if ok else "未完成",
+                       summary=summary[:300], error=str(err_text)[:300] if not ok else "")
+
+
+def ai_operate_start(data):
+    data = data if isinstance(data, dict) else {}
+    goal = str(data.get("goal") or data.get("message") or "").strip()[:240]
+    if not goal:
+        return {"ok": False, "error": "请输入要 AI 操作电脑完成的任务"}
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    ws = workspace_info()
+    ai_idx = ws.get("ai_index", -1)
+    if ai_idx < 0:
+        return {"ok": False, "error": "AI 工作台未配置"}
+    if plox_ai.task_active():
+        return {"ok": False, "error": "当前已有 AI 操作任务进行中，请先在 AI 工作台结束后再试"}
+    task = plox_ai.task_start(goal, source="ai_chat", workspace=ai_idx)
+    _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
+    jid = "op" + secrets.token_hex(5)
+    now = time.time()
+    with AI_OPERATE_LOCK:
+        AI_OPERATE_JOBS[jid] = {"id": jid, "status": "running", "goal": goal, "stage": "准备中",
+                                "started": now, "updated": now, "summary": "", "error": ""}
+        if len(AI_OPERATE_JOBS) > 20:
+            for old in sorted(AI_OPERATE_JOBS.values(), key=lambda j: j.get("started", 0))[:8]:
+                if old.get("status") != "running":
+                    AI_OPERATE_JOBS.pop(old.get("id"), None)
+    threading.Thread(target=_ai_operate_worker, args=(jid, goal), daemon=True,
+                     name="ai-operate").start()
+    return {"ok": True, "mode": "operate", "job": _ai_operate_job_public(AI_OPERATE_JOBS[jid]),
+            "task": task, "workspace": ws, "switched": False,
+            "reply": "已创建 AI 操作任务，将在隔离的 AI 工作台中执行；不会操作你当前的工作桌面。",
+            "hint": "切到「AI 工作台」可查看步骤与窗口，任务结束后 AI 窗口会自动销毁。"}
+
+
 AI_DISABLED = os.environ.get("PLOXOS_AI_DISABLED") == "1"
 AI_LOCK = threading.Lock()
 AI_PROC = None
@@ -391,13 +1192,10 @@ def _ai_ready_cached(ttl=0.35):
 
 
 def ai_status():
-    installed = os.path.isfile(AI_MODEL_PATH) and os.path.isfile(AI_SERVER)
-    size = 0
-    try:
-        if os.path.isfile(AI_MODEL_PATH):
-            size = os.path.getsize(AI_MODEL_PATH)
-    except Exception:
-        pass
+    info = ai_active_model_info()
+    cfg = _ai_cfg_load()
+    installed = bool(info["exists"]) and os.path.isfile(AI_SERVER)
+    size = int(info.get("size") or 0)
     proc = AI_PROC
     running = bool(proc and proc.poll() is None)
     ready = _ai_ready_cached(0.35)
@@ -436,18 +1234,66 @@ def ai_status():
         "load_progress": int(max(0, min(100, progress))),
         "load_stage": stage,
         "load_elapsed": elapsed,
-        "model": AI_MODEL_LABEL,
-        "model_file": AI_MODEL_FILE,
+        "model": info["name"],
+        "model_id": info["id"],
+        "model_file": info["id"],
+        "model_source": info["source"],
         "model_size": size,
+        "mode": cfg.get("mode", "chat"),
+        "ai_backend": cfg.get("backend", "local"),
+        "api_model": cfg.get("api_model", ""),
+        "api_key_set": bool(cfg.get("api_key")),
         "backend": "llama.cpp / CPU" + (" (AVX2)" if AI_RUNTIME == "avx2" else ""),
         "runtime": AI_RUNTIME,
         "threads": ai_threads(),
         "port": AI_PORT,
+        "models_dir": AI_MODELS_DIR,
         "error": "安全模式已禁用本地 AI" if AI_DISABLED else AI_ERROR,
         "disabled": AI_DISABLED,
         "mem_limit_mb": 0,  # 不限制虚拟地址空间；由 guard 按 MemAvailable 回收
         "mem_guard": "ploxos-guard",
     }
+
+
+def ai_stop_local():
+    """停止当前本地 llama-server 并清空加载状态（供切换/删除模型使用）。"""
+    global AI_PROC, AI_RUN_MODEL_PATH, AI_LOADING, AI_LOAD_PROGRESS, AI_LOAD_STAGE, AI_ERROR
+    p = AI_PROC
+    AI_PROC = None
+    if p and p.poll() is None:
+        try:
+            os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+        except Exception:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+        try:
+            p.wait(timeout=4)
+        except Exception:
+            try:
+                os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+    # 清理未登记到 AI_PROC 的遗留 llama-server（只匹配当前 AI_PORT）。
+    try:
+        if shutil.which("pkill"):
+            subprocess.run(["pkill", "-f", f"[l]lama-server.*--port {AI_PORT}"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+    except Exception:
+        pass
+    AI_RUN_MODEL_PATH = ""
+    AI_LOADING = False
+    AI_LOAD_PROGRESS = 0
+    AI_LOAD_STAGE = "待加载"
+    AI_ERROR = ""
+    with _AI_HEALTH_LOCK:
+        _AI_HEALTH_CACHE["at"] = -1.0
+        _AI_HEALTH_CACHE["ready"] = False
+    return True
 
 
 def _ai_preexec():
@@ -471,30 +1317,40 @@ def _ai_preexec():
 
 def ai_start(wait=180):
     """懒启动本地 llama-server，返回 (ok, error)。"""
-    global AI_PROC, AI_ERROR, AI_LAST_START
+    global AI_PROC, AI_ERROR, AI_LAST_START, AI_RUN_MODEL_PATH
     global AI_LOADING, AI_LOAD_START, AI_LOAD_STAGE, AI_LOAD_PROGRESS
     if AI_DISABLED:
         AI_ERROR = "安全模式已禁用本地 AI"
         return False, AI_ERROR
+    info = ai_active_model_info()
+    model_path = info["path"]
     if ai_health():
-        AI_ERROR = ""
-        AI_LOADING = False
-        AI_LOAD_PROGRESS = 100
-        AI_LOAD_STAGE = "本地模型已就绪"
-        return True, ""
-    if not os.path.isfile(AI_SERVER):
-        AI_ERROR = "AI 运行时未安装：" + AI_SERVER
-        return False, AI_ERROR
-    if not os.path.isfile(AI_MODEL_PATH):
-        AI_ERROR = "AI 模型未安装：" + AI_MODEL_PATH
-        return False, AI_ERROR
-    with AI_LOCK:
-        if ai_health():
+        if AI_RUN_MODEL_PATH and os.path.realpath(AI_RUN_MODEL_PATH) != os.path.realpath(model_path):
+            ai_stop_local()
+        else:
+            AI_RUN_MODEL_PATH = model_path
             AI_ERROR = ""
             AI_LOADING = False
             AI_LOAD_PROGRESS = 100
             AI_LOAD_STAGE = "本地模型已就绪"
             return True, ""
+    if not os.path.isfile(AI_SERVER):
+        AI_ERROR = "AI 运行时未安装：" + AI_SERVER
+        return False, AI_ERROR
+    if not info["exists"] or not os.path.isfile(model_path):
+        AI_ERROR = "AI 模型未安装：" + model_path
+        return False, AI_ERROR
+    with AI_LOCK:
+        if ai_health():
+            if AI_RUN_MODEL_PATH and os.path.realpath(AI_RUN_MODEL_PATH) != os.path.realpath(model_path):
+                ai_stop_local()
+            else:
+                AI_RUN_MODEL_PATH = model_path
+                AI_ERROR = ""
+                AI_LOADING = False
+                AI_LOAD_PROGRESS = 100
+                AI_LOAD_STAGE = "本地模型已就绪"
+                return True, ""
         if not AI_LOADING:
             AI_LOADING = True
             AI_LOAD_START = time.time()
@@ -512,12 +1368,13 @@ def ai_start(wait=180):
                 threads = ai_threads()
                 log = open(AI_LOG, "ab", buffering=0)
                 AI_PROC = subprocess.Popen(
-                    [AI_SERVER, "-m", AI_MODEL_PATH, "--host", "127.0.0.1",
+                    [AI_SERVER, "-m", model_path, "--host", "127.0.0.1",
                      "--port", str(AI_PORT), "-c", str(AI_CTX), "-t", str(threads),
                      "--no-webui", "-b", "512", "-ub", "512"],
                     cwd=AI_RUNTIME_DIR, env=env, stdout=log, stderr=subprocess.STDOUT,
                     start_new_session=True, preexec_fn=_ai_preexec,
                 )
+                AI_RUN_MODEL_PATH = model_path
                 AI_LAST_START = time.time()
                 AI_LOAD_STAGE = "加载模型权重"
                 AI_LOAD_PROGRESS = 15
@@ -558,6 +1415,7 @@ def ai_start(wait=180):
 
 
 def ai_chat(data):
+    data = data if isinstance(data, dict) else {}
     messages = data.get("messages")
     if not isinstance(messages, list):
         return {"ok": False, "error": "messages 必须是数组"}
@@ -577,15 +1435,34 @@ def ai_chat(data):
         clean.append({"role": role, "content": content})
     if not clean or clean[-1]["role"] != "user":
         return {"ok": False, "error": "请先输入问题"}
-    ok, err = ai_start(wait=180)
+    cfg = _ai_cfg_load()
+    effective_mode = str(data.get("mode") or cfg.get("mode") or "chat").strip().lower()
+    if effective_mode == "operate":
+        res = ai_operate_start({"goal": clean[-1]["content"]})
+        res["mode"] = "operate"
+        return res
+    if cfg.get("backend") == "api":
+        api_res = _ai_api_call(
+            cfg,
+            [{"role": "system", "content": ai_system_prompt()}] + clean,
+            max_tokens=640, timeout=90, temperature=0.6,
+        )
+        if not api_res.get("ok"):
+            return {"ok": False, "error": api_res.get("error") or "API 调用失败",
+                    "backend": "api", "mode": "chat"}
+        return {"ok": True, "reply": api_res["reply"], "model": "API · " + str(api_res.get("model") or cfg.get("api_model")),
+                "backend": "api", "mode": "chat", "usage": api_res.get("usage") or {},
+                "latency_ms": api_res.get("latency_ms", 0)}
+    info = ai_active_model_info()
+    ok, err = ai_start(wait=240)
     if not ok:
-        return {"ok": False, "error": err, "installed": os.path.isfile(AI_MODEL_PATH)}
+        return {"ok": False, "error": err, "installed": bool(info["exists"])}
     payload = {
         "model": "ploxos-local",
         "messages": ([{"role": "system", "content": ai_system_prompt()}] + clean),
         "temperature": 0.6,
         "top_p": 0.9,
-        "max_tokens": 640,
+        "max_tokens": 512,
         "stream": False,
         "cache_prompt": True,
     }
@@ -596,7 +1473,7 @@ def ai_chat(data):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=300) as r:
             body = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = ""
@@ -613,7 +1490,8 @@ def ai_chat(data):
         return {"ok": False, "error": "模型返回格式异常"}
     if not reply:
         return {"ok": False, "error": "模型没有生成内容"}
-    return {"ok": True, "reply": reply, "model": AI_MODEL_LABEL,
+    return {"ok": True, "reply": reply, "model": info["name"],
+            "backend": "local", "mode": "chat",
             "usage": body.get("usage") or {}, "timings": body.get("timings") or {}}
 
 
@@ -695,7 +1573,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.50",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.52",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -826,7 +1704,7 @@ def browser_ai_summarize(data):
     ok, err = ai_start(wait=240)
     if not ok:
         _browser_ai_progress_set(job_id, "error", message=str(err), error=str(err))
-        return {"ok": False, "error": err, "installed": os.path.isfile(AI_MODEL_PATH), "job_id": job_id}
+        return {"ok": False, "error": err, "installed": ai_active_model_info()["exists"], "job_id": job_id}
     max_tok = 160 if question else (90 if mode == "brief" else (300 if mode == "detailed" else 180))
     payload = {
         "model": "ploxos-local",
@@ -907,7 +1785,7 @@ def browser_ai_summarize(data):
         _browser_ai_progress_set(job_id, "error", message=err, error=err)
         return {"ok": False, "error": err, "job_id": job_id}
     elapsed = max(0.1, time.time() - started)
-    result = {"ok": True, "reply": reply, "model": AI_MODEL_LABEL, "mode": mode,
+    result = {"ok": True, "reply": reply, "model": ai_active_model_info()["name"], "mode": mode,
               "chars": len(page_text), "question": bool(question), "cached": False,
               "timings": timings, "elapsed": round(elapsed, 1), "job_id": job_id}
     _browser_ai_progress_set(job_id, "done", partial="", chars=len(reply),
@@ -2315,7 +3193,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.50", "pretty": "ploxOS v4.50 (Vega)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.52", "pretty": "ploxOS v4.52 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -4093,39 +4971,198 @@ AI_SCREENSHOT = "/tmp/ploxos-ai-screen.png"
 AI_DESK_APPS = {
     "settings": {
         "name": "设置", "icon": "gear", "kind": "web",
-        "actions": ["open_page", "get_state"],
+        "actions": ["open_page", "back", "home", "list_pages", "set_pref", "set_prefs", "get_pref", "set_theme", "get_state"],
         "pages": ["account", "wlan", "bluetooth", "mobile", "more", "appearance", "display",
                   "sound", "notify", "battery", "storage", "security", "privacy", "apps",
                   "defaults", "defaultdesktop", "datetime", "update", "language",
                   "accessibility", "system", "about"],
         "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等",
+        "args": {"open_page": "page=设置页 id 或 home", "set_pref": "key,value（如 animWin:false/wallDim:20/scheme:色系id/iconSize:76）",
+                 "set_prefs": "prefs:{key:value,...}", "get_pref": "key 可选", "set_theme": "theme=light|dark|system|toggle",
+                 "back": "{}", "home": "{}", "list_pages": "{}", "get_state": "{}"},
     },
     "files": {
         "name": "文件", "icon": "folder", "kind": "web",
-        "actions": ["navigate", "get_state"],
-        "desc": "文件管理器：浏览目录、打开文件；navigate.path 指定目录",
+        "actions": ["navigate", "open_path", "up", "refresh", "mkdir", "write_file", "open_selected", "send_to_transfer", "vault_add", "get_state"],
+        "desc": "文件管理器：浏览目录、打开/新建文件、送互传或移入保密箱",
+        "args": {"navigate": "path 绝对路径", "open_path": "path 绝对路径", "up": "{}", "refresh": "{}",
+                 "mkdir": "path 或 name", "write_file": "path 或 name + content", "open_selected": "path",
+                 "send_to_transfer": "path", "vault_add": "path, move?=true", "get_state": "{}"},
     },
     "editor": {
         "name": "文本编辑", "icon": "edit", "kind": "web",
-        "actions": ["open_path", "set_text", "get_text", "save", "get_state"],
-        "desc": "文本编辑器：打开/读取/写入/保存文本文件；open_path.path、set_text.text",
+        "actions": ["open_path", "set_text", "append_text", "clear", "get_text", "save", "save_as", "get_state"],
+        "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件",
+        "args": {"open_path": "path", "set_text": "text, path?（先打开再替换）", "append_text": "text", "clear": "{}",
+                 "get_text": "{}", "save": "{}", "save_as": "path, text?", "get_state": "{}"},
     },
     "terminal": {
         "name": "终端", "icon": "terminal", "kind": "web",
-        "actions": ["run", "get_state"],
-        "desc": "内置真实 Bash 终端：run.command 执行命令并返回输出",
+        "actions": ["run", "clear", "get_state"],
+        "desc": "内置真实 Bash 终端：执行命令并返回输出",
+        "args": {"run": "command", "clear": "{}", "get_state": "{}"},
     },
     "calc": {
         "name": "计算器", "icon": "calc", "kind": "web",
-        "actions": ["set_expression", "get_state"],
-        "desc": "计算器：set_expression.expression 计算表达式",
+        "actions": ["set_expression", "clear", "get_state"],
+        "desc": "计算器：计算表达式",
+        "args": {"set_expression": "expression", "clear": "{}", "get_state": "{}"},
     },
     "about": {
         "name": "关于", "icon": "info", "kind": "web",
         "actions": ["get_state"],
         "desc": "版本与硬件信息",
+        "args": {"get_state": "{}"},
+    },
+    "market": {
+        "name": "应用市场", "icon": "store", "kind": "web",
+        "actions": ["list", "search", "set_category", "refresh", "install", "remove", "update_index", "job_status", "get_state"],
+        "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务",
+        "args": {"list": "cat?, q?", "search": "q", "set_category": "cat（如 全部/系统/网络）", "refresh": "{}",
+                 "install": "pkg", "remove": "pkg, confirm:true", "update_index": "{}", "job_status": "{}", "get_state": "{}"},
+    },
+    "apps": {
+        "name": "应用中心", "icon": "apps", "kind": "web",
+        "actions": ["list", "search", "open", "refresh", "open_store", "open_compat", "get_state"],
+        "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）",
+        "args": {"list": "q?", "search": "q", "open": "id", "refresh": "{}", "open_store": "{}", "open_compat": "{}", "get_state": "{}"},
+    },
+    "vault": {
+        "name": "保密箱", "icon": "shield", "kind": "web",
+        "actions": ["status", "setup", "unlock", "lock", "list", "add", "extract", "delete", "preview", "rename",
+                    "set_autolock", "set_force_idle", "change_password", "audit", "get_state"],
+        "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计",
+        "args": {"status": "{}", "setup": "password(>=4位)", "unlock": "password", "lock": "{}", "list": "{}",
+                 "add": "path 或 paths[]，move?=true", "extract": "id 或 name，dest?（默认 Downloads）",
+                 "delete": "id 或 name，confirm:true 或条目名", "preview": "id 或 name", "rename": "id 或 name，to",
+                 "set_autolock": "minutes 0-240（0=关闭）", "set_force_idle": "on=true|false", "change_password": "old,new",
+                 "audit": "limit?（1-120）", "get_state": "{}"},
+    },
+    "transfer": {
+        "name": "文件互传", "icon": "transfer", "kind": "web",
+        "actions": ["status", "refresh", "rename", "reset_code", "add_peer", "remove_peer", "select_peer", "select_path",
+                    "send", "save_settings", "open_inbox", "jobs", "delete_received", "get_state"],
+        "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱",
+        "args": {"status": "{}", "refresh": "{}", "rename": "name", "reset_code": "{}", "add_peer": "addr（IP 或 IP:端口）",
+                 "remove_peer": "id", "select_peer": "id", "select_path": "path", "send": "code(6位)，path?, peer?（或先 select_path/select_peer）",
+                 "save_settings": "name?/port?/disc_port?/bind_ip?/iface?", "open_inbox": "{}", "jobs": "{}",
+                 "delete_received": "name", "get_state": "{}"},
+    },
+    "image": {
+        "name": "图片查看器", "icon": "image", "kind": "web",
+        "actions": ["open_path", "system_open", "get_state"],
+        "desc": "图片查看器：打开图片、用系统应用打开",
+        "args": {"open_path": "path", "system_open": "{}", "get_state": "{}"},
+    },
+    "ppt": {
+        "name": "演示文稿", "icon": "doc", "kind": "web",
+        "actions": ["open_path", "next", "prev", "go_to", "slide_text", "system_open", "get_state"],
+        "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字",
+        "args": {"open_path": "path", "next": "{}", "prev": "{}", "go_to": "page（1 起）", "slide_text": "{}",
+                 "system_open": "{}", "get_state": "{}"},
+    },
+    "music": {
+        "name": "音乐", "icon": "music", "kind": "web",
+        "actions": ["list", "play", "pause", "toggle", "next", "prev", "seek", "set_volume", "refresh", "get_state"],
+        "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量",
+        "args": {"list": "{}", "play": "index（0 起）或 name 或 path", "pause": "{}", "toggle": "{}", "next": "{}", "prev": "{}",
+                 "seek": "seconds 或 ratio(0-1)", "set_volume": "value(0-100)", "refresh": "{}", "get_state": "{}"},
+    },
+    "video": {
+        "name": "视频", "icon": "video", "kind": "web",
+        "actions": ["list", "play", "pause", "toggle", "next", "prev", "seek", "set_volume", "set_speed", "fullscreen",
+                    "pip", "load_subtitle", "clear_subtitle", "refresh", "get_state"],
+        "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度",
+        "args": {"list": "{}", "play": "index（0 起）或 name 或 path", "pause": "{}", "toggle": "{}", "next": "{}", "prev": "{}",
+                 "seek": "seconds 或 ratio(0-1)", "set_volume": "value(0-100)", "set_speed": "rate(0.25-4)",
+                 "fullscreen": "on?=true|false", "pip": "on?=true|false", "load_subtitle": "path", "clear_subtitle": "{}",
+                 "refresh": "{}", "get_state": "{}"},
+    },
+    "devices": {
+        "name": "磁盘管理", "icon": "disk", "kind": "web",
+        "actions": ["list", "refresh", "mount", "unmount", "fsck", "smart", "eject", "label", "format", "wipe", "mklabel", "get_state"],
+        "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）",
+        "args": {"list": "{}", "refresh": "{}", "mount": "device（/dev/...）", "unmount": "device", "fsck": "device",
+                 "smart": "device", "eject": "device", "label": "device,label,confirm=设备名",
+                 "format": "device,fstype(ext4|vfat|exfat|ntfs|swap),label?,confirm=设备名",
+                 "wipe": "device,confirm=设备名", "mklabel": "device,scheme(gpt|msdos),confirm=设备名", "get_state": "{}"},
+    },
+    "install": {
+        "name": "系统安装", "icon": "down", "kind": "web",
+        "actions": ["list_disks", "plan", "status", "start", "reboot", "refresh", "get_state"],
+        "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认",
+        "args": {"list_disks": "{}", "plan": "disk（/dev/...）", "status": "{}",
+                 "start": "disk, confirm:'ERASE', erase_disk:true, username?, password?", "reboot": "{}",
+                 "refresh": "{}", "get_state": "{}"},
+    },
+    "printer": {
+        "name": "打印", "icon": "printer", "kind": "web",
+        "actions": ["status", "install_cups", "add", "action", "remove", "list_models", "refresh", "get_state"],
+        "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务",
+        "args": {"status": "{}", "install_cups": "{}", "add": "name,uri,model?,default?", "action": "act(default|test|enable|disable|cancel),name",
+                 "remove": "name", "list_models": "q?", "refresh": "{}", "get_state": "{}"},
+    },
+    "devtools": {
+        "name": "开发者", "icon": "code", "kind": "web",
+        "actions": ["open_tab", "monitor", "logs", "sandbox", "set_sandbox", "session", "set_session", "tablet",
+                    "power_policy", "set_power_policy", "lock_wallpaper", "clear_lock_wallpaper",
+                    "backup_list", "backup_export", "backup_import", "update_status", "update_start", "update_cancel",
+                    "refresh", "get_state"],
+        "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新",
+        "args": {"open_tab": "tab=monitor|logs|sandbox|session|tablet", "monitor": "{}", "logs": "source,lines?",
+                 "sandbox": "{}", "set_sandbox": "app,files(none|read|write)?,network?,background?", "session": "{}",
+                 "set_session": "protocol(x11|wayland),wayland_compositor?", "tablet": "{}", "power_policy": "{}",
+                 "set_power_policy": "plugged?/battery?:{screenOff,sleep,performance}", "lock_wallpaper": "path",
+                 "clear_lock_wallpaper": "{}", "backup_list": "{}", "backup_export": "{}", "backup_import": "path",
+                 "update_status": "{}", "update_start": "{}", "update_cancel": "{}", "refresh": "{}", "get_state": "{}"},
+    },
+    "guard": {
+        "name": "系统保护", "icon": "shield", "kind": "web",
+        "actions": ["status", "refresh", "restart_desktop", "free_memory", "get_state"],
+        "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）",
+        "args": {"status": "{}", "refresh": "{}", "restart_desktop": "confirm:'RESTART'", "free_memory": "confirm:'FREE'", "get_state": "{}"},
+    },
+    "defaults": {
+        "name": "默认应用", "icon": "apps", "kind": "web",
+        "actions": ["list", "set", "set_many", "reset", "get_state"],
+        "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）",
+        "args": {"list": "{}", "set": "kind,app", "set_many": "defaults:{kind:app,...}（或直接传映射）", "reset": "{}", "get_state": "{}"},
+    },
+    "net": {
+        "name": "网络连接", "icon": "wifi", "kind": "web",
+        "actions": ["status", "scan", "connect", "wired_up", "repair", "restart_nm", "wifi_power", "refresh", "get_state"],
+        "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager",
+        "args": {"status": "{}", "scan": "{}", "connect": "ssid,password?", "wired_up": "{}", "repair": "{}",
+                 "restart_nm": "{}", "wifi_power": "on=true|false", "refresh": "{}", "get_state": "{}"},
+    },
+    "compat": {
+        "name": "兼容层", "icon": "compat", "kind": "web",
+        "actions": ["status", "install_wine", "wine_progress", "wine_check", "prefix_init", "prefix_create", "prefix_backup",
+                    "prefix_reset", "prefix_delete", "install_component", "scan_apps", "register_app", "unregister_app",
+                    "pe_info", "run_win", "run_appimage", "refresh", "get_state"],
+        "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）",
+        "args": {"status": "{}", "install_wine": "{}", "wine_progress": "{}", "wine_check": "{}",
+                 "prefix_init": "name?（默认当前/ default）", "prefix_create": "name?", "prefix_backup": "name?",
+                 "prefix_reset": "name?,confirm:name", "prefix_delete": "name?,confirm:name",
+                 "install_component": "component,prefix?", "scan_apps": "prefix?",
+                 "register_app": "path,prefix?", "unregister_app": "id", "pe_info": "path",
+                 "run_win": "path,prefix?,force?", "run_appimage": "path", "refresh": "{}", "get_state": "{}"},
+    },
+    "assistant": {
+        "name": "AI 提问", "icon": "spark", "kind": "web",
+        "actions": ["set_mode", "send", "clear", "open_models", "get_state"],
+        "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板",
+        "args": {"set_mode": "mode=chat|operate", "send": "text", "clear": "{}", "open_models": "{}", "get_state": "{}"},
     },
 }
+
+AI_NATIVE_APPS = [
+    {"id": "browser", "name": "ploxOS 浏览器", "kind": "native", "reason": "原生独立浏览器窗口，不在 AI 工作台 iframe 隔离范围"},
+    {"id": "writer", "name": "文档（AbiWord）", "kind": "native", "reason": "原生 GTK 应用，不在 AI 工作台 iframe 隔离范围"},
+    {"id": "sheetapp", "name": "表格（Gnumeric）", "kind": "native", "reason": "原生 GTK 应用，不在 AI 工作台 iframe 隔离范围"},
+    {"id": "pdf", "name": "PDF（Evince）", "kind": "native", "reason": "原生 GTK 应用，不在 AI 工作台 iframe 隔离范围"},
+    {"id": "mailapp", "name": "邮件（Claws Mail）", "kind": "native", "reason": "原生 GTK 应用，不在 AI 工作台 iframe 隔离范围"},
+]
 
 
 def _ai_xdotool(args, timeout=3):
@@ -4208,11 +5245,37 @@ def ai_apps():
     for aid, a in AI_DESK_APPS.items():
         item = {"id": aid, "name": a.get("name", aid), "icon": a.get("icon", "apps"),
                 "kind": a.get("kind", "web"), "actions": list(a.get("actions") or []),
-                "desc": a.get("desc", "")}
+                "args": dict(a.get("args") or {}), "desc": a.get("desc", "")}
         if a.get("pages"):
             item["pages"] = list(a["pages"])
         apps.append(item)
-    return {"ok": True, "apps": apps, "workspace": workspace_info()}
+    return {"ok": True, "apps": apps, "native_apps": AI_NATIVE_APPS,
+            "note": "apps 为可在 AI 隔离工作台打开并做语义/精细键鼠操作的内置 Web 应用；"
+                    "native_apps 为原生窗口应用，不在 AI 工作台隔离范围，只能由宿主手动操作。",
+            "workspace": workspace_info()}
+
+
+def ai_app_actions(app_id=""):
+    aid = str(app_id or "").strip()
+    if aid:
+        a = AI_DESK_APPS.get(aid)
+        if not a:
+            return {"ok": False, "error": "未知内置应用：" + aid + "；可用：" + ", ".join(sorted(AI_DESK_APPS))}
+        return {"ok": True, "app": aid, "name": a.get("name", aid), "desc": a.get("desc", ""),
+                "actions": list(a.get("actions") or []), "args": dict(a.get("args") or {}),
+                "pages": list(a.get("pages") or [])}
+    return {"ok": True, "apps": {aid: {"name": a.get("name", aid), "desc": a.get("desc", ""),
+                                      "actions": list(a.get("actions") or []), "args": dict(a.get("args") or {})}
+                                for aid, a in AI_DESK_APPS.items()},
+            "native_apps": AI_NATIVE_APPS}
+
+
+def _ai_public_adapter(a):
+    item = {"name": a.get("name", ""), "kind": a.get("kind", "web"),
+            "actions": list(a.get("actions") or []), "desc": a.get("desc", "")}
+    if a.get("pages"):
+        item["pages"] = list(a["pages"])
+    return item
 
 
 def ai_context():
@@ -4230,6 +5293,11 @@ def ai_context():
     desk = ai_desktop_state(ai_only=task_active)
     ui = plox_ai.ui_snapshot()
     ui_targets = ui.get("targets") or []
+    open_ids = []
+    for w in desk.get("wins") or []:
+        wid = str(w.get("id") or "")
+        if wid.startswith("ai:"):
+            open_ids.append(wid[3:])
     if task_active:
         # 任务进行中只暴露 AI 工作台内的语义目标，禁止把用户桌面元素交给模型。
         ui_targets = [t for t in ui_targets if t.get("ai")]
@@ -4242,7 +5310,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.50"),
+        "version": current_version().get("version", "4.52"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -4256,14 +5324,32 @@ def ai_context():
                "stale": ui.get("stale", True), "active_window": active,
                "screen": ui.get("screen", {})},
         "apps": apps,
-        "app_adapters": AI_DESK_APPS,
+        "app_adapters": {aid: _ai_public_adapter(a) for aid, a in AI_DESK_APPS.items()},
+        "open_app_actions": {aid: dict(AI_DESK_APPS[aid].get("args") or {}) for aid in open_ids if aid in AI_DESK_APPS},
+        "native_apps": AI_NATIVE_APPS,
         "screenshot": {"available": bool(os.path.exists(shutil.which("import") or "/usr/bin/import")),
                        "url": "/api/ai/screenshot"},
-        "capabilities": ["open_app", "click", "type", "set_value", "app_action", "key",
-                         "window", "tile", "wait", "screenshot", "task_start", "task_end"],
-        "hint": "AI 工作台任务进行中：先看 task 与 windows；open_app 只接受 app_adapters 中的内置应用，"
-                "点击/输入优先用 target_id；内置应用可用 app_action 调 open_page/navigate/run 等语义命令；"
-                "任务结束调用 /api/ai/task/end 会销毁 AI 工作台窗口并释放资源。"
+        "capabilities": ["open_app", "app_action", "click", "right_click", "middle_click", "double_click",
+                         "hover", "mouse_move", "mouse_down", "mouse_up", "drag", "wheel", "scroll_to",
+                         "type", "set_value", "set_checked", "focus", "key", "wait_for", "window", "tile",
+                         "wait", "screenshot", "task_start", "task_end"],
+        "input_capabilities": {
+            "click": "target_id, button(left|right|middle), count(1-3), modifiers[ctrl/shift/alt/meta], at[0..1,0..1], hold_ms",
+            "hover": "target_id, duration_ms, at, leave(移出后收起悬停菜单)",
+            "mouse_move/mouse_down/mouse_up": "target_id, button, at, modifiers（可组合长按/自绘拖拽）",
+            "drag": "target_id, at; to_target_id+to 或 dx/dy（相对元素像素）; steps, duration_ms",
+            "wheel": "target_id（滚动其最近的可滚动容器）, dy, dx, times",
+            "scroll_to": "target_id, to(top|bottom|left|right) 或 y/x",
+            "key": "target_id, key(Enter/Escape/Tab/ArrowDown/ctrl+a/...), modifiers, count",
+            "focus": "target_id, select?（聚焦/全选文本）",
+            "set_checked": "target_id, checked=true|false（复选框/单选框/开关）",
+            "set_value": "target_id, value, select_by?(value|label|index)",
+            "wait_for": "app?, label_contains?, role?, text_contains?, absent?, timeout_ms(<=5000)",
+        },
+        "hint": "AI 工作台任务进行中：先看 task 与 windows；open_app 只接受 app_adapters 中的内置应用；"
+                "优先用 app_action 调语义动作（当前已打开应用的参数见 open_app_actions，全部见 /api/ai/app_actions）；"
+                "其余按钮/开关/下拉可用 target_id 配合 click/right_click/double_click/hover/drag/wheel/key/set_value/set_checked；"
+                "原生应用（browser/writer/sheetapp/pdf/mailapp）不在 AI 工作台隔离范围。任务结束调用 /api/ai/task/end。"
                 if task_active else
                 "当前没有进行中的 AI 桌面任务；先 POST /api/ai/task/start {\"goal\":\"...\"} 启动 AI 工作台。"
                 "用户桌面控制需在任务内通过隔离的 AI 工作台执行。",
@@ -4352,6 +5438,89 @@ def ai_task_end(data):
     return snap
 
 
+def _ai_pick(data, *names):
+    return {k: data[k] for k in names if k in data}
+
+
+def _ai_need_tid(data, action):
+    tid = str(data.get("target_id") or data.get("id") or "").strip()
+    if not tid:
+        return None, {"ok": False, "error": "AI 工作台任务进行中，%s 必须提供 target_id（禁止全屏坐标/全局注入，避免影响用户桌面）" % action}
+    return tid, None
+
+
+def _ai_queue_input(cmd, data, tid, label, *extra):
+    fields = {"target_id": tid, "ws": "ai"}
+    fields.update(_ai_pick(data, *extra))
+    r = _ai_queue(cmd, data, **fields)
+    _ai_task_log(cmd, r, label + " " + tid)
+    return r
+
+
+def ai_act_wait_for(data):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    app = str(data.get("app") or "").strip()
+    role = str(data.get("role") or "").strip().lower()
+    lc = str(data.get("label_contains") if data.get("label_contains") is not None else data.get("label") or "").strip().lower()
+    tc = str(data.get("text_contains") or "").strip().lower()
+    vc = str(data.get("value_contains") or "").strip().lower()
+    absent = bool(data.get("absent"))
+    if not (app or role or lc or tc or vc):
+        return {"ok": False, "error": "wait_for 需要 app/label_contains/role/text_contains/value_contains 至少一项"}
+    try:
+        raw_to = data.get("timeout_ms")
+        if raw_to is None:
+            timeout = float(data.get("timeout", 3.0) or 3.0)
+        else:
+            timeout = float(raw_to) / 1000.0
+    except Exception:
+        timeout = 3.0
+    timeout = max(0.1, min(5.0, timeout))
+    started = time.time()
+    deadline = started + timeout
+    last_match = None
+    active = plox_ai.task_active()
+
+    def match(t):
+        if active and not t.get("ai"):
+            return False
+        if app and str(t.get("app") or "") != app:
+            return False
+        if role and str(t.get("role") or "").lower() != role:
+            return False
+        label = str(t.get("label") or "").lower()
+        text = (str(t.get("text") or "") + " " + str(t.get("label") or "")).lower()
+        value = str(t.get("value") or "").lower()
+        if lc and lc not in label:
+            return False
+        if tc and tc not in text:
+            return False
+        if vc and vc not in value:
+            return False
+        return True
+
+    while True:
+        ui = plox_ai.ui_snapshot()
+        hits = [t for t in (ui.get("targets") or []) if match(t)]
+        if hits:
+            last_match = hits[0]
+        ok = (not hits) if absent else bool(hits)
+        if ok:
+            target = None
+            if hits:
+                h = hits[0]
+                target = {"id": h.get("id"), "role": h.get("role"), "label": h.get("label"),
+                          "value": h.get("value"), "app": h.get("app"), "disabled": bool(h.get("disabled"))}
+            return {"ok": True, "matched": bool(hits), "target": target,
+                    "waited_ms": int((time.time() - started) * 1000)}
+        if time.time() >= deadline:
+            return {"ok": False, "error": "wait_for 等待超时（%.1f 秒）" % timeout,
+                    "last_target": ({"id": last_match.get("id"), "label": last_match.get("label")} if last_match else None),
+                    "waited_ms": int((time.time() - started) * 1000)}
+        time.sleep(0.12)
+
+
 def ai_act(data):
     if plox_ai is None:
         return {"ok": False, "error": "AI 操作层模块未加载"}
@@ -4365,6 +5534,9 @@ def ai_act(data):
         aid = str(data.get("app_id") or data.get("id") or "").strip()
         if task_active:
             if aid not in AI_DESK_APPS:
+                native = next((x for x in AI_NATIVE_APPS if x["id"] == aid), None)
+                if native:
+                    return {"ok": False, "error": native["reason"] + "：" + aid}
                 return {"ok": False, "error": "AI 工作台不允许打开该应用：" + aid +
                                                 "；允许：" + ", ".join(sorted(AI_DESK_APPS))}
             r = _ai_queue("open_app", data, app_id=aid, ws="ai", background=True,
@@ -4384,26 +5556,35 @@ def ai_act(data):
         cmd = str(data.get("command") or data.get("cmd") or "").strip().lower()
         adapter = AI_DESK_APPS.get(app)
         if not adapter:
-            return {"ok": False, "error": "未知的内置应用：" + app}
+            native = next((x for x in AI_NATIVE_APPS if x["id"] == app), None)
+            if native:
+                return {"ok": False, "error": native["reason"] + "：" + app}
+            return {"ok": False, "error": "未知的内置应用：" + app + "；可用：" + ", ".join(sorted(AI_DESK_APPS))}
         if cmd not in (adapter.get("actions") or []):
             return {"ok": False, "error": "应用 %s 不支持动作 %s；支持：%s" %
                                            (app, cmd, "/".join(adapter.get("actions") or []))}
         args = data.get("args") if isinstance(data.get("args"), dict) else {}
         if app == "settings" and cmd == "open_page":
             page = str(args.get("page") or "").strip()
-            if page not in (adapter.get("pages") or []):
-                return {"ok": False, "error": "未知设置页：" + page}
+            if page != "home" and page not in (adapter.get("pages") or []):
+                return {"ok": False, "error": "未知设置页：" + page + "；可用：" + ", ".join(adapter.get("pages") or [])}
             args = {"page": page}
-        if app == "terminal" and cmd == "run":
-            command = str(args.get("command") or "").strip()[:2000]
+        elif app == "settings" and cmd in ("set_pref", "set_prefs", "set_theme", "get_pref"):
+            pass
+        elif app == "terminal" and cmd == "run":
+            command = str(args.get("command") or args.get("cmd") or "").strip()[:2000]
             if not command:
                 return {"ok": False, "error": "run 需要 args.command"}
             args = {"command": command}
-        if app == "files" and cmd == "navigate":
+        elif app == "files" and cmd in ("navigate", "open_path", "open_selected"):
             path = str(args.get("path") or "").strip()[:500]
             if not path.startswith("/"):
-                return {"ok": False, "error": "navigate 需要绝对路径 args.path"}
-            args = {"path": path}
+                return {"ok": False, "error": "%s 需要绝对路径 args.path" % cmd}
+            args = dict(args); args["path"] = path
+        elif cmd == "list_pages" and app == "settings":
+            args = {}
+        if data.get("wait") is True and data.get("timeout") is None:
+            data = dict(data); data["timeout"] = 4.0
         r = _ai_queue("app_cmd", data, app=app, action=cmd, args=args, ws="ai")
         _ai_task_log("app_action", r, "内置应用 %s.%s" % (app, cmd))
         return r
@@ -4411,9 +5592,7 @@ def ai_act(data):
     if action == "click":
         tid = str(data.get("target_id") or data.get("id") or "").strip()
         if tid:
-            r = _ai_queue("click", data, target_id=tid)
-            _ai_task_log("click", r, "点击目标 " + tid)
-            return r
+            return _ai_queue_input("click", data, tid, "点击目标", "button", "count", "modifiers", "at", "hold_ms")
         if task_active:
             return {"ok": False, "error": "AI 任务进行中请使用 target_id，禁止全屏坐标点击（避免影响用户桌面）"}
         if "x" not in data or "y" not in data:
@@ -4428,6 +5607,101 @@ def ai_act(data):
         r.update(x=x, y=y)
         return r
 
+    if action in ("right_click", "middle_click", "double_click"):
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        btn_name = "right" if action == "right_click" else ("middle" if action == "middle_click" else "left")
+        cnt = 2 if action == "double_click" else 1
+        if tid:
+            merged = dict(data)
+            merged.setdefault("button", btn_name)
+            merged.setdefault("count", cnt)
+            return _ai_queue_input("click", merged, tid, action + " 目标", "button", "count", "modifiers", "at", "hold_ms")
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中 %s 必须提供 target_id" % action}
+        args = []
+        if "x" in data and "y" in data:
+            try:
+                sw, sh_ = _screen_size(env)
+                args += ["mousemove", "--sync", str(max(0, min(sw - 1, int(float(data["x"]))))),
+                         str(max(0, min(sh_ - 1, int(float(data["y"])))))]
+            except Exception:
+                return {"ok": False, "error": "无效坐标"}
+        xbtn = 3 if btn_name == "right" else (2 if btn_name == "middle" else 1)
+        if cnt == 2:
+            args += ["click", "--repeat", "2", "--delay", "70", str(xbtn)]
+        else:
+            args += ["click", str(xbtn)]
+        return _ai_xdotool(args)
+
+    if action in ("hover", "mouse_move"):
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if tid:
+            if action == "hover":
+                return _ai_queue_input("hover", data, tid, "悬停目标", "at", "duration_ms", "leave", "modifiers")
+            d0 = dict(data); d0.update({"phase": "move", "at": data.get("at"), "modifiers": data.get("modifiers")})
+            return _ai_queue_input("pointer", d0, tid, "移动鼠标到目标", "phase", "at", "modifiers")
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中 %s 必须提供 target_id" % action}
+        if "x" in data and "y" in data:
+            try:
+                sw, sh_ = _screen_size(env)
+                x = max(0, min(sw - 1, int(float(data["x"]))))
+                y = max(0, min(sh_ - 1, int(float(data["y"]))))
+            except Exception:
+                return {"ok": False, "error": "无效坐标"}
+            return _ai_xdotool(["mousemove", "--sync", x, y])
+        return {"ok": False, "error": "需要 target_id 或 x,y"}
+
+    if action in ("mouse_down", "mouse_up"):
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if not tid:
+            return {"ok": False, "error": "%s 仅支持 AI 工作台 target_id 控件" % action}
+        d0 = dict(data); d0.update({"phase": "down" if action == "mouse_down" else "up",
+                                     "button": data.get("button"), "at": data.get("at"),
+                                     "modifiers": data.get("modifiers"), "hold_ms": data.get("hold_ms"),
+                                     "click": data.get("click", True)})
+        return _ai_queue_input("pointer", d0, tid, action + " 目标", "phase", "button", "at", "modifiers", "hold_ms", "click")
+
+    if action == "drag":
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if not tid:
+            return {"ok": False, "error": "drag 需要起点 target_id（可用 to_target_id 或 dx/dy 指定终点）"}
+        return _ai_queue_input("drag", data, tid, "拖拽目标", "at", "to_target_id", "to", "dx", "dy",
+                               "steps", "duration_ms", "button", "modifiers")
+
+    if action in ("wheel", "scroll"):
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if tid:
+            return _ai_queue_input("wheel", data, tid, "滚动目标", "dy", "dx", "times")
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中 %s 必须提供 target_id（滚动其最近的可滚动容器）" % action}
+        dy = float(data.get("dy", data.get("delta_y", 0)) or 0)
+        dx = float(data.get("dx", data.get("delta_x", 0)) or 0)
+        times = max(1, min(20, int(data.get("times", 1) or 1)))
+        n = min(20, max(1, int(max(abs(dy), abs(dx)) / 100) or 1)) * times
+        btn = "5" if dy > 0 else ("4" if dy < 0 else ("7" if dx > 0 else "6"))
+        return _ai_xdotool(["click", "--repeat", str(n), "--delay", "25", btn])
+
+    if action == "scroll_to":
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if not tid:
+            return {"ok": False, "error": "scroll_to 需要 target_id"}
+        return _ai_queue_input("scroll_to", data, tid, "滚动到位置", "to", "y", "x")
+
+    if action == "focus":
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if not tid:
+            return {"ok": False, "error": "focus 需要 target_id"}
+        return _ai_queue_input("focus", data, tid, "聚焦目标", "select")
+
+    if action == "set_checked":
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if not tid:
+            return {"ok": False, "error": "set_checked 需要 target_id"}
+        if "checked" not in data:
+            return {"ok": False, "error": "set_checked 需要 checked=true|false"}
+        return _ai_queue_input("set_checked", data, tid, "设置勾选状态", "checked")
+
     if action in ("type", "set_value"):
         text = str(data.get("text" if action == "type" else "value") or "")[:2000]
         tid = str(data.get("target_id") or "").strip()
@@ -4436,6 +5710,8 @@ def ai_act(data):
                 return {"ok": False, "error": "AI 任务进行中必须提供 target_id，禁止向用户桌面发送键鼠输入"}
             fields = {"target_id": tid, "submit": bool(data.get("submit")), "ws": "ai"}
             fields["text" if action == "type" else "value"] = text
+            if action == "set_value" and data.get("select_by") in ("value", "label", "index"):
+                fields["select_by"] = data["select_by"]
             r = _ai_queue(action, data, **fields)
             _ai_task_log(action, r, ("输入到 " if action == "type" else "设置值 ") + tid)
             return r
@@ -4444,6 +5720,8 @@ def ai_act(data):
         if tid or data.get("web"):
             fields = {"target_id": tid, "submit": bool(data.get("submit"))}
             fields["text" if action == "type" else "value"] = text
+            if action == "set_value" and data.get("select_by") in ("value", "label", "index"):
+                fields["select_by"] = data["select_by"]
             r = _ai_queue(action, data, **fields)
             _ai_task_log(action, r, ("输入到 " if action == "type" else "设置值 ") + tid)
             return r
@@ -4457,12 +5735,26 @@ def ai_act(data):
         return r
 
     if action == "key":
+        tid = str(data.get("target_id") or "").strip()
         if task_active:
-            return {"ok": False, "error": "AI 任务进行中禁止全局按键注入；请用 target_id 点击/输入或 app_action"}
-        keys = str(data.get("keys") or data.get("key") or "").strip()
+            if not tid:
+                return {"ok": False, "error": "AI 任务进行中 key 必须提供 target_id（仅向 AI 工作台控件发按键）；禁止全局按键注入"}
+            return _ai_queue_input("key", data, tid, "按键", "key", "keys", "modifiers", "count")
+        if tid:
+            return _ai_queue_input("key", data, tid, "按键", "key", "keys", "modifiers", "count")
+        keys = str(data.get("keys") or "").strip()
+        if not keys:
+            k0 = str(data.get("key") or "").strip()
+            mods0 = data.get("modifiers") if isinstance(data.get("modifiers"), list) else []
+            keys = "+".join([str(x) for x in mods0[:4]] + ([k0] if k0 else []))
         if not re.fullmatch(r"[A-Za-z0-9_+\-]{1,40}", keys or ""):
             return {"ok": False, "error": "无效按键（示例：Return、ctrl+l、Escape）"}
         return _ai_xdotool(["key", "--clearmodifiers", "--", keys])
+
+    if action == "wait_for":
+        if task_active:
+            data = dict(data)
+        return ai_act_wait_for(data)
 
     if action == "open_url":
         if task_active:
@@ -4525,8 +5817,9 @@ def ai_act(data):
     if action == "screenshot":
         return ai_screenshot()
 
-    return {"ok": False, "error": "未知 action；支持 open_app/click/type/set_value/app_action/key/open_url/"
-                                   "switch_workspace/window/tile/wait/screenshot"}
+    return {"ok": False, "error": "未知 action；支持 open_app/app_action/click/right_click/middle_click/double_click/"
+                                   "hover/mouse_move/mouse_down/mouse_up/drag/wheel/scroll/scroll_to/type/set_value/"
+                                   "set_checked/focus/key/wait_for/open_url/switch_workspace/window/tile/wait/screenshot"}
 
 
 # ---------- v4.44 / v4.50：多工作桌面（虚拟工作区）与 AI 精简工作台 ----------
@@ -5246,7 +6539,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.50")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.52")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -5351,7 +6644,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.50")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.52")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -5563,10 +6856,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "ts": time.time(), "pid": os.getpid()})
         if path == "/api/ai/status":
             return self._json(ai_status())
+        if path == "/api/ai/config":
+            return self._json(ai_config_public())
+        if path == "/api/ai/models":
+            return self._json(ai_models_payload())
+        if path == "/api/ai/models/job":
+            q = parse_qs(parsed.query)
+            return self._json(ai_model_job((q.get("id", [""])[0] or "").strip()[:64]))
+        if path == "/api/ai/operate/status":
+            q = parse_qs(parsed.query)
+            return self._json(ai_operate_status((q.get("job", [""])[0] or "").strip()[:64]))
         if path == "/api/ai/context":
             return self._json(ai_context())
         if path == "/api/ai/apps":
             return self._json(ai_apps())
+        if path == "/api/ai/app_actions":
+            q = parse_qs(parsed.query)
+            return self._json(ai_app_actions((q.get("app") or [""])[0]))
         if path == "/api/ai/task":
             return self._json(ai_task_state())
         if path == "/api/ai/cmd":
@@ -5899,6 +7205,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(calc(str(data.get("expr", ""))))
         if path == "/api/ai/chat":
             return self._json(ai_chat(data))
+        if path == "/api/ai/config":
+            return self._json(ai_config_set(data))
+        if path == "/api/ai/config/test":
+            return self._json(ai_config_test(data))
+        if path == "/api/ai/models/download":
+            return self._json(ai_models_download(data))
+        if path == "/api/ai/models/import":
+            return self._json(ai_models_import(data))
+        if path == "/api/ai/models/select":
+            return self._json(ai_models_select(data))
+        if path == "/api/ai/models/remove":
+            return self._json(ai_models_remove(data))
+        if path == "/api/ai/operate":
+            return self._json(ai_operate_start(data))
         if path == "/api/browser/ai":
             return self._json(browser_ai_summarize(data))
         if path == "/api/guard":
@@ -6948,7 +8268,7 @@ def market_list(q="", cat="全部"):
         row["version"] = vers.get(it["pkg"], "")
         items.append(row)
     du = shutil.disk_usage("/")
-    return {"ok": True, "items": items, "cats": MARKET_CATS,
+    return {"ok": True, "items": items, "cats": MARKET_CATS, "cat": cat or "全部", "q": q,
             "total": len(MARKET_CATALOG),
             "installed": sum(1 for x in MARKET_CATALOG if vers.get(x["pkg"])),
             "free": du.free, "total_bytes": du.total,

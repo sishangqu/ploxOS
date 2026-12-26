@@ -1,15 +1,15 @@
 {
-  "version": "4.50",
+  "version": "4.52",
   "name": "Vega",
   "date": "2026-12-26",
-  "notes": "v4.50（Vega）：新增隔离式「AI 工作台」——多工作桌面末尾固定保留、任务未启动零窗口零 iframe、AI 任务后台按需启动不切走用户桌面、宿主可切换查看任务步骤与 AI 窗口、任务结束自动释放；新增 AI 任务生命周期 API、6 个内置应用语义接口（设置/文件/编辑器/终端/计算器/关于）和极简自研桌面代理 plox_agent.py（不依赖 OpenClaw）；完成工作桌面删除/排序保护与 /etc/issue、/etc/os-release 版本同步。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50",
+  "notes": "v4.52（Vega）：AI 隔离工作台语义接口扩展到全部 23 个内置 Web 应用（新增应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问等适配器及 /api/ai/app_actions）；重写 AI 精细 UI 操作层，支持右键/双击/三击/修饰键/长按/相对坐标点击、悬停、指针按下抬起、拖拽、滚轮、滚动到位置、组合键与真实文本编辑、聚焦、勾选、下拉按 label 选择及 wait_for 等待；Agent 扩展至 15 个工具并保留目标开关/下拉状态；26 项单元测试、宿主 23 应用全量回归与 QEMU/OVMF 真机验证通过；同步更新 rootfs、引导菜单、官网与 Release 分卷。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.52",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.002",
-    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.52"
   },
-  "zip_bytes": 2102753329
+  "zip_bytes": 0
 }
