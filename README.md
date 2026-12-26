@@ -7,8 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.49 · Vega**
-- v4.49 Slim（2026-12-25）：镜像重打包压缩至 zip 2,102,717,683 B / ISO 2,109,396,992 B（约 1.96 GiB，低于 GitHub 2 GiB 单文件上限），squashfs 改为 xz 并移除非 x86 固件/文档，功能保持 v4.49；原 v4.49 备份保留。
+- 桌面版本：**v4.50 · Vega**
+- v4.50 更新：新增隔离式 AI 工作台与 AI 操作层（固定工作桌面末尾、按需启动零空闲占用、任务态隔离、6 个内置应用语义接口、极简自研 Agent `plox_agent.py`、宿主可切换查看任务与窗口）。
 - v4.49 更新：Vega 稳定维护版：全系统固定 24 小时制（移除 12 小时开关；顶栏 / 锁屏 / 桌面时钟 / 灵动岛 / 任务栏一致；日期和时间手动输入改为 YYYY-MM-DD + HH:MM:SS 24 小时文本框）；系统更新改为应用内下载 ploxOS 分卷（.zip.001/.zip.002）→ 自动合并 → Release SHA256 校验，支持 Range 断点续传、进度条与取消，不再跳转失效的 .iso 直链；窗口首次点击在 iframe pointerdown 捕获阶段聚焦，内部 focus 消息不再重复抢焦；应用沙箱接入 bubblewrap 挂载命名空间（禁止文件 / 仅主目录 / 全部文件）并保留断网隔离与自动回退；修复设置说明内联图标过大。蓝牙、真休眠、双供电与 HP 打印仍需真机验证。
 - v4.48 更新：Vega 灵动岛修正版：修正灵动岛折叠时圆点偏上偏左的问题（隐藏的快捷面板与媒体控制不再参与布局，圆点严格居中）；灵动岛随壁纸主色动态取色，折叠/展开/AI/媒体/通知/快捷面板统一使用与壁纸协调的玻璃底色、描边与辉光，圆点强调色融合当前色系与壁纸主色；无壁纸时跟随当前色系。
 - v4.47 更新：Vega 壁纸、色系与通知中心版：设置新增「桌面与壁纸」，支持上传 JPG / PNG / WebP 背景图（自动压缩到 1920×1080 内、可调壁纸压暗 0~55%）与 8 种色系（极光蓝 / 海盐青 / 森野绿 / 樱花粉 / 暮光紫 / 琥珀暖阳 / 玫瑰金 / 曜石灰）；底部任务栏恢复红色「↻ 应用」应用重启按钮；应用通知统一聚合到系统通知（来源识别、1.2 秒去重、最多 80 条）；点击任务栏右下角时间弹出时钟 + 通知面板（秒级时钟、日期/天气、通知列表、全部清除、未读红点、Esc 关闭）；顶栏移除网络连接显示；后端新增 `/api/extras/wallpaper`、`/api/extras/wallpaper/image`、`/api/extras/notifications`。
@@ -84,7 +84,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.49 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.50 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -92,13 +92,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.49-amd64.iso -boot d
+  -cdrom ploxOS-v4.50-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.49-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.50-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -134,6 +134,18 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## AI 操作层与 AI 精简工作台（v4.50）
+
+为了让 AI 不靠截图猜坐标也能稳定理解和操作电脑，同时不打扰宿主用户，`desktop-v2` 在 v4.50 提供结构化 AI 控制层与隔离的「AI 工作台」：
+
+- **独立 AI 工作台**：多工作桌面末尾固定保留 `AI 工作台`（kind=ai），最多 12 个桌面包含它；不能删除/排序/放入用户窗口；空闲时不创建任何 AI 窗口、iframe 或应用进程，任务开始才后台按需启动，任务结束立即释放。
+- **不切走用户桌面**：`POST /api/ai/task/start` 后台启动任务并返回 `switched:false`；AI 窗口在宿主自己的桌面上保持 `left:-20000px` 离屏渲染、不抢焦点；宿主点击底部工作桌面面板的「AI 工作台」即可查看任务目标、步骤和 AI 当前窗口。
+- **语义 UI 地图**：`GET /api/ai/context` 任务中只暴露 AI 窗口与 `ai=true` 目标、内置应用适配器、任务快照；`POST /api/ai/act` 支持 `open_app`、`app_action`、`click`、`type`、`set_value`、`window`、`wait`、`screenshot` 等；任务态禁止切桌面、坐标点击、全局按键、打开宿主浏览器和操作非 `ai:` 窗口。
+- **内置应用接口**：设置（打开 22 个设置页）、文件（目录导航）、编辑器（读写保存文本）、终端（执行命令）、计算器（表达式求值）、关于（系统信息）共 6 个适配器，前端 `window.ploxAIAppCmd` 与后端 `AI_DESK_APPS` 对齐。
+- **极简自研 Agent**：`desktop-v2/plox_agent.py`（零第三方依赖，不依赖 OpenClaw）通过任意 OpenAI 兼容 API 驱动，支持原生 `tool_calls` 与 JSON 回退，自动完成 `task/start → context → act → task/end` 全流程。
+
+宿主 Chromium 回归已覆盖任务启动、隔离窗口、后台离屏、宿主切换查看、任务结束释放、内置应用语义接口、安全拒绝与工作桌面保护；详见 `docs/AI-CONTROL-LAYER.md`。QEMU 真机验证与截图见 v4.50 报告与 `screenshots/v4.50/`。
 
 ## 兼容命名说明
 

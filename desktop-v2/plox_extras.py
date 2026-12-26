@@ -1,4 +1,4 @@
-"""ploxOS v4.49 Vega — 系统扩展模块。
+"""ploxOS v4.50 Vega — 系统扩展模块。
 
 提供：快速状态采样（/dev/shm 共享快路径）、电源策略、配置导出导入、
 蓝牙/打印机/手绘板外设管理、ploxOS 自身增量更新检测、应用沙箱权限。
@@ -587,7 +587,7 @@ def backup_import(path):
 # --------------------------------------------------------------------------
 UPDATE_MANIFEST = "https://raw.githubusercontent.com/sishangqu/ploxOS/main/update.json"
 UPDATE_DL_DIR = os.path.join(HOME, ".cache", "ploxos-updates")
-_UPDATE_UA = "ploxOS/4.49"
+_UPDATE_UA = "ploxOS/4.50"
 _UPDATE_LOCK = threading.Lock()
 _UPDATE_CANCEL = {"flag": False}
 _UPDATE_JOB = {

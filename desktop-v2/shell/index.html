@@ -137,6 +137,24 @@
   <button data-dctx="home">回到主页</button>
 </div>
 
+<aside id="aiDesk" class="ai-desk" aria-label="AI 工作台" aria-hidden="true" data-ai-ws="ai">
+  <div class="ai-desk-head">
+    <div class="ai-desk-brand">
+      <span class="ai-orb"><i></i></span>
+      <div><b>AI 工作台</b><em id="aiDeskSub">空闲 · 不占用资源</em></div>
+    </div>
+    <button id="aiDeskBack" class="ai-desk-btn" data-aidesk-act="back">返回「我的桌面」</button>
+  </div>
+  <div class="ai-desk-body">
+    <div class="ai-task-kicker">当前 AI 任务</div>
+    <h3 id="aiDeskGoal">暂无任务</h3>
+    <p id="aiDeskStatus" class="ai-desk-status">AI 桌面按需启动：只有需要操作电脑桌面的 AI 任务才会创建窗口；没有任务时不会加载应用或 iframe。</p>
+    <div class="ai-steps-head"><span>任务进程</span><button id="aiDeskEnd" class="ai-desk-end" data-aidesk-act="end" hidden disabled>结束 AI 任务</button></div>
+    <div id="aiDeskSteps" class="ai-steps"><div class="ai-step-empty">等待任务开始…</div></div>
+  </div>
+  <div class="ai-desk-foot">AI 的窗口只属于这个精简桌面；切到其他工作桌面不会影响你的操作。任务结束后所有 AI 窗口和 iframe 都会被销毁。</div>
+</aside>
+
 <section id="wm" class="wm" aria-label="应用窗口工作区"></section>
 
 <section id="panel" class="panel" aria-hidden="true">
@@ -228,7 +246,7 @@
       <div class="auth-loading"><i class="auth-spin"></i><b>正在启动</b><em>检查本地账户…</em></div>
     </div>
   </div>
-  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.49</span></div>
+  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.50</span></div>
 </div>
 
 <div id="screenOff" class="screen-off" hidden></div>
@@ -236,5 +254,6 @@
 </div>
 <script src="/static/app.js"></script>
 <script src="/static/wm.js"></script>
+<script src="/static/ai_bridge.js"></script>
 </body>
 </html>

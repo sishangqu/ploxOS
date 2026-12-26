@@ -49,6 +49,11 @@ try:
 except Exception as _extras_err:
     plox_extras = None
     print("plox_extras import failed:", _extras_err, flush=True)
+try:
+    import plox_ai
+except Exception as _ai_bridge_err:
+    plox_ai = None
+    print("plox_ai import failed:", _ai_bridge_err, flush=True)
 from urllib.parse import urlparse, parse_qs, unquote, quote
 
 SHELL_DIR = os.path.dirname(os.path.abspath(__file__)) + "/shell"
@@ -690,7 +695,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.49",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.50",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -2310,7 +2315,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.49", "pretty": "ploxOS v4.49 (Vega)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.50", "pretty": "ploxOS v4.50 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -4018,10 +4023,26 @@ def _vault_api_raw(vid):
 
 
 # ---------- v4.28：Web 桌面窗口状态上报 / 原生任务栏命令队列 ----------
-WM_STATE = {"wins": [], "viewport": {}, "wm": {}, "ts": 0.0}
+WM_STATE = {"wins": [], "ai_wins": [], "viewport": {}, "wm": {}, "ts": 0.0}
 WM_CMD_QUEUE = []
 WM_CMD_SEQ = 0
 WM_LOCK = threading.Lock()
+
+
+def _wm_clean_win(w):
+    if not isinstance(w, dict):
+        return None
+    rect = w.get("rect") if isinstance(w.get("rect"), dict) else {}
+    return {
+        "id": str(w.get("id") or "")[:60], "app_id": str(w.get("app_id") or "")[:40],
+        "name": str(w.get("name") or "")[:80],
+        "title": str(w.get("title") or "")[:160], "icon": str(w.get("icon") or "apps")[:30],
+        "cls": str(w.get("cls") or "g-apps")[:30], "min": bool(w.get("min")),
+        "focused": bool(w.get("focused")), "mode": str(w.get("mode") or "auto")[:12],
+        "topmost": bool(w.get("topmost")), "bottommost": bool(w.get("bottommost")),
+        "ws": int(w.get("ws", 0) or 0), "ai": bool(w.get("ai")),
+        "rect": {k: int(rect.get(k, 0) or 0) for k in ("x", "y", "w", "h")},
+    }
 
 
 def wm_report(payload):
@@ -4031,22 +4052,21 @@ def wm_report(payload):
         clean = []
         if isinstance(wins, list):
             for w in wins[:80]:
-                if not isinstance(w, dict):
-                    continue
-                rect = w.get("rect") if isinstance(w.get("rect"), dict) else {}
-                clean.append({
-                    "id": str(w.get("id") or "")[:60], "app_id": str(w.get("app_id") or "")[:40],
-                    "name": str(w.get("name") or "")[:80],
-                    "title": str(w.get("title") or "")[:160], "icon": str(w.get("icon") or "apps")[:30],
-                    "cls": str(w.get("cls") or "g-apps")[:30], "min": bool(w.get("min")),
-                    "focused": bool(w.get("focused")), "mode": str(w.get("mode") or "auto")[:12],
-                    "topmost": bool(w.get("topmost")), "bottommost": bool(w.get("bottommost")),
-                    "rect": {k: int(rect.get(k, 0) or 0) for k in ("x", "y", "w", "h")},
-                })
+                cw = _wm_clean_win(w)
+                if cw:
+                    clean.append(cw)
+        aiw = payload.get("ai_wins") if isinstance(payload, dict) else []
+        ai_clean = []
+        if isinstance(aiw, list):
+            for w in aiw[:40]:
+                cw = _wm_clean_win(w)
+                if cw:
+                    cw["ai"] = True
+                    ai_clean.append(cw)
         with WM_LOCK:
-            WM_STATE = {"wins": clean, "viewport": payload.get("viewport") or {},
+            WM_STATE = {"wins": clean, "ai_wins": ai_clean, "viewport": payload.get("viewport") or {},
                         "wm": payload.get("wm") or {}, "ts": time.time()}
-        return {"ok": True, "count": len(clean)}
+        return {"ok": True, "count": len(clean), "ai_count": len(ai_clean)}
     except Exception as e:
         return {"ok": False, "error": str(e)[:120]}
 
@@ -4065,13 +4085,460 @@ def wm_cmd_push(cmd, wid=""):
         return {"ok": True, "seq": WM_CMD_SEQ}
 
 
-# ---------- v4.44：多工作桌面（虚拟工作区）状态与同步 ----------
+# ---------- AI 操作层：AI 工作台上下文 / 应用适配器 / 统一动作 / 截图 ----------
+AI_SCREENSHOT = "/tmp/ploxos-ai-screen.png"
+
+# v4.50：AI 精简工作台内置应用适配器。这里的应用都是 Web 内置应用，
+# 通过 ai_bridge.js 在 AI 专属窗口（id=ai:<app>）内调用，不会触碰用户桌面。
+AI_DESK_APPS = {
+    "settings": {
+        "name": "设置", "icon": "gear", "kind": "web",
+        "actions": ["open_page", "get_state"],
+        "pages": ["account", "wlan", "bluetooth", "mobile", "more", "appearance", "display",
+                  "sound", "notify", "battery", "storage", "security", "privacy", "apps",
+                  "defaults", "defaultdesktop", "datetime", "update", "language",
+                  "accessibility", "system", "about"],
+        "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等",
+    },
+    "files": {
+        "name": "文件", "icon": "folder", "kind": "web",
+        "actions": ["navigate", "get_state"],
+        "desc": "文件管理器：浏览目录、打开文件；navigate.path 指定目录",
+    },
+    "editor": {
+        "name": "文本编辑", "icon": "edit", "kind": "web",
+        "actions": ["open_path", "set_text", "get_text", "save", "get_state"],
+        "desc": "文本编辑器：打开/读取/写入/保存文本文件；open_path.path、set_text.text",
+    },
+    "terminal": {
+        "name": "终端", "icon": "terminal", "kind": "web",
+        "actions": ["run", "get_state"],
+        "desc": "内置真实 Bash 终端：run.command 执行命令并返回输出",
+    },
+    "calc": {
+        "name": "计算器", "icon": "calc", "kind": "web",
+        "actions": ["set_expression", "get_state"],
+        "desc": "计算器：set_expression.expression 计算表达式",
+    },
+    "about": {
+        "name": "关于", "icon": "info", "kind": "web",
+        "actions": ["get_state"],
+        "desc": "版本与硬件信息",
+    },
+}
+
+
+def _ai_xdotool(args, timeout=3):
+    exe = shutil.which("xdotool") or "/usr/bin/xdotool"
+    if not os.path.exists(exe):
+        return {"ok": False, "error": "未安装 xdotool，无法执行键鼠动作"}
+    try:
+        r = subprocess.run([exe] + [str(a) for a in args], env=_wm_env(),
+                           capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            return {"ok": False, "error": (r.stderr or "xdotool 执行失败").strip()[:160]}
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:160]}
+
+
+def ai_ws_index():
+    try:
+        return int(workspace_info().get("ai_index", -1))
+    except Exception:
+        return -1
+
+
+def ai_screenshot():
+    if plox_ai is not None and plox_ai.task_active():
+        if int(workspace_info().get("current", 0) or 0) != ai_ws_index():
+            return {"ok": False,
+                    "error": "AI 任务正在后台 AI 工作台运行，为避免捕获用户桌面，仅支持 target_id 语义操作；"
+                             "宿主切换到 AI 工作台后可截图"}
+    tool = shutil.which("import") or "/usr/bin/import"
+    if not os.path.exists(tool):
+        return {"ok": False, "error": "未安装 ImageMagick（import），无法截图"}
+    try:
+        r = subprocess.run([tool, "-window", "root", AI_SCREENSHOT], env=_wm_env(),
+                           capture_output=True, timeout=6)
+        if r.returncode != 0 or not os.path.exists(AI_SCREENSHOT):
+            return {"ok": False, "error": "截图失败：" + (r.stderr or b"").decode("utf-8", "replace")[:120]}
+        return {"ok": True, "path": AI_SCREENSHOT,
+                "url": "/api/ai/screenshot?ts=%d" % int(time.time() * 1000)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:160]}
+
+
+def ai_desktop_state(ai_only=False):
+    with WM_LOCK:
+        web_wins = [dict(w) for w in (WM_STATE.get("ai_wins") or [] if ai_only else WM_STATE["wins"])]
+        viewport = dict(WM_STATE.get("viewport") or {})
+        wm_meta = dict(WM_STATE.get("wm") or {})
+        ts = WM_STATE.get("ts", 0.0)
+    native_wins = [] if ai_only else _ws_filter_native(_wm_native_windows())
+    wins = []
+    for w in web_wins + native_wins:
+        item = dict(w)
+        is_native = bool(w.get("native") or str(w.get("id", "")).startswith("x11:"))
+        item["kind"] = "native" if is_native else "web"
+        item["actions"] = ["focus", "min", "close", "toggle", "tile"] if not is_native else \
+            ["focus", "min", "close", "toggle"]
+        wins.append(item)
+    active = next((w.get("id") for w in wins if w.get("focused")), "")
+    if not active and wins:
+        active = wins[-1].get("id", "")
+    return {"wins": wins, "native_count": len(native_wins), "viewport": viewport,
+            "wm": wm_meta, "ts": ts, "active_window": active}
+
+
+def _ai_fallback_apps():
+    out = []
+    for root, kind in ((APP_ROOT, "custom"), ("/usr/share/applications", "system")):
+        try:
+            for a in desktop_apps(root, limit=80):
+                out.append({"id": a.get("id", ""), "name": a.get("name", ""),
+                            "desc": a.get("comment", ""), "kind": kind})
+        except Exception:
+            pass
+    return out[:120]
+
+
+def ai_apps():
+    apps = []
+    for aid, a in AI_DESK_APPS.items():
+        item = {"id": aid, "name": a.get("name", aid), "icon": a.get("icon", "apps"),
+                "kind": a.get("kind", "web"), "actions": list(a.get("actions") or []),
+                "desc": a.get("desc", "")}
+        if a.get("pages"):
+            item["pages"] = list(a["pages"])
+        apps.append(item)
+    return {"ok": True, "apps": apps, "workspace": workspace_info()}
+
+
+def ai_context():
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    env = _wm_env()
+    sw, sh_ = _screen_size(env)
+    try:
+        ws = workspace_info()
+    except Exception:
+        ws = {}
+    task = plox_ai.task_snapshot()
+    task_active = bool(task.get("active"))
+    ai_idx = int(ws.get("ai_index", -1)) if ws else -1
+    desk = ai_desktop_state(ai_only=task_active)
+    ui = plox_ai.ui_snapshot()
+    ui_targets = ui.get("targets") or []
+    if task_active:
+        # 任务进行中只暴露 AI 工作台内的语义目标，禁止把用户桌面元素交给模型。
+        ui_targets = [t for t in ui_targets if t.get("ai")]
+        apps = []
+        for aid, a in AI_DESK_APPS.items():
+            apps.append({"id": aid, "name": a.get("name", aid), "kind": a.get("kind", "web"),
+                         "desc": a.get("desc", ""), "actions": list(a.get("actions") or [])})
+    else:
+        apps = ui.get("apps") or _ai_fallback_apps()
+    active = ui.get("active_window") or desk.get("active_window") or ""
+    return {
+        "ok": True,
+        "version": current_version().get("version", "4.50"),
+        "ts": time.time(),
+        "screen": {"w": sw, "h": sh_},
+        "workspace": ws,
+        "ai_workspace": {"index": ai_idx, "name": WS_AI_NAME,
+                         "viewing": bool(ws and int(ws.get("current", 0) or 0) == ai_idx),
+                         "task_active": task_active},
+        "task": task,
+        "active_window": active,
+        "windows": desk["wins"],
+        "ui": {"targets": ui_targets, "apps": apps, "age": ui.get("age"),
+               "stale": ui.get("stale", True), "active_window": active,
+               "screen": ui.get("screen", {})},
+        "apps": apps,
+        "app_adapters": AI_DESK_APPS,
+        "screenshot": {"available": bool(os.path.exists(shutil.which("import") or "/usr/bin/import")),
+                       "url": "/api/ai/screenshot"},
+        "capabilities": ["open_app", "click", "type", "set_value", "app_action", "key",
+                         "window", "tile", "wait", "screenshot", "task_start", "task_end"],
+        "hint": "AI 工作台任务进行中：先看 task 与 windows；open_app 只接受 app_adapters 中的内置应用，"
+                "点击/输入优先用 target_id；内置应用可用 app_action 调 open_page/navigate/run 等语义命令；"
+                "任务结束调用 /api/ai/task/end 会销毁 AI 工作台窗口并释放资源。"
+                if task_active else
+                "当前没有进行中的 AI 桌面任务；先 POST /api/ai/task/start {\"goal\":\"...\"} 启动 AI 工作台。"
+                "用户桌面控制需在任务内通过隔离的 AI 工作台执行。",
+    }
+
+
+def _ai_task_log(action, res, label=""):
+    if plox_ai is None or not plox_ai.task_active():
+        return
+    ok = bool(res.get("ok", True))
+    text = label or ("执行 " + str(action or ""))
+    if not ok:
+        text = text + " 失败：" + str(res.get("error") or res.get("detail") or "")[:120]
+    try:
+        plox_ai.task_step(kind="action", text=text, ok=ok, action=str(action or ""),
+                          detail=str(res.get("error") or "")[:120])
+    except Exception:
+        pass
+
+
+def _ai_queue(cmd, data, **fields):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    r = plox_ai.cmd_push(cmd, **fields)
+    if r.get("ok") and data.get("wait"):
+        try:
+            timeout = max(0.2, min(5.0, float(data.get("timeout", 2.0))))
+        except Exception:
+            timeout = 2.0
+        res = plox_ai.wait_result(r.get("seq"), timeout)
+        r["result"] = res
+        r["confirmed"] = bool(res and res.get("ok"))
+        if res is None:
+            r["ok"] = False
+            r["error"] = "等待前端确认超时（可稍后重试/检查 AI 工作台）"
+        elif not res.get("ok"):
+            r["ok"] = False
+            r["error"] = res.get("detail") or "前端执行失败"
+    return r
+
+
+def ai_task_start(data):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    goal = str((data or {}).get("goal") or "").strip()[:240]
+    if not goal:
+        return {"ok": False, "error": "goal 不能为空"}
+    source = str((data or {}).get("source") or "api").strip()[:20]
+    ws = workspace_info()
+    ai_idx = ws.get("ai_index", -1)
+    if ai_idx < 0:
+        return {"ok": False, "error": "AI 工作台未配置"}
+    task = plox_ai.task_start(goal, source=source, workspace=ai_idx)
+    _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
+    return {"ok": True, "task": task, "workspace": ws, "switched": False,
+            "hint": "AI 工作台已在后台按需启动，不会切换用户当前桌面；宿主可从工作桌面面板切到「AI 工作台」查看。"}
+
+
+def ai_task_state():
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    snap = plox_ai.task_snapshot()
+    try:
+        snap["workspace"] = workspace_info()
+    except Exception:
+        snap["workspace"] = {}
+    return snap
+
+
+def ai_task_step(data):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    data = data if isinstance(data, dict) else {}
+    return plox_ai.task_step(kind=data.get("kind", "info"), text=data.get("text", ""),
+                             ok=bool(data.get("ok", True)), action=data.get("action", ""),
+                             detail=data.get("detail", ""))
+
+
+def ai_task_end(data):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    data = data if isinstance(data, dict) else {}
+    snap = plox_ai.task_end(status=data.get("status", "done"),
+                            summary=data.get("summary", ""), error=data.get("error", ""))
+    _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+    return snap
+
+
+def ai_act(data):
+    if plox_ai is None:
+        return {"ok": False, "error": "AI 操作层模块未加载"}
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "invalid payload"}
+    action = str(data.get("action") or "").strip().lower()[:24]
+    env = _wm_env()
+    task_active = plox_ai.task_active()
+
+    if action == "open_app":
+        aid = str(data.get("app_id") or data.get("id") or "").strip()
+        if task_active:
+            if aid not in AI_DESK_APPS:
+                return {"ok": False, "error": "AI 工作台不允许打开该应用：" + aid +
+                                                "；允许：" + ", ".join(sorted(AI_DESK_APPS))}
+            r = _ai_queue("open_app", data, app_id=aid, ws="ai", background=True,
+                          arg=str(data.get("arg") or "")[:400])
+            _ai_task_log("open_app", r, "打开应用 " + aid)
+            return r
+        if str(data.get("workspace") or "").strip().lower() in ("ai", "ai 工作台", "ai工作台"):
+            return {"ok": False, "error": "AI 工作台未启动：请先 POST /api/ai/task/start 启动任务"}
+        r = _ai_queue("open_app", data, app_id=aid)
+        _ai_task_log("open_app", r, "打开应用 " + aid)
+        return r
+
+    if action == "app_action":
+        if not task_active:
+            return {"ok": False, "error": "AI 工作台未启动：请先 POST /api/ai/task/start 启动任务"}
+        app = str(data.get("app") or "").strip()
+        cmd = str(data.get("command") or data.get("cmd") or "").strip().lower()
+        adapter = AI_DESK_APPS.get(app)
+        if not adapter:
+            return {"ok": False, "error": "未知的内置应用：" + app}
+        if cmd not in (adapter.get("actions") or []):
+            return {"ok": False, "error": "应用 %s 不支持动作 %s；支持：%s" %
+                                           (app, cmd, "/".join(adapter.get("actions") or []))}
+        args = data.get("args") if isinstance(data.get("args"), dict) else {}
+        if app == "settings" and cmd == "open_page":
+            page = str(args.get("page") or "").strip()
+            if page not in (adapter.get("pages") or []):
+                return {"ok": False, "error": "未知设置页：" + page}
+            args = {"page": page}
+        if app == "terminal" and cmd == "run":
+            command = str(args.get("command") or "").strip()[:2000]
+            if not command:
+                return {"ok": False, "error": "run 需要 args.command"}
+            args = {"command": command}
+        if app == "files" and cmd == "navigate":
+            path = str(args.get("path") or "").strip()[:500]
+            if not path.startswith("/"):
+                return {"ok": False, "error": "navigate 需要绝对路径 args.path"}
+            args = {"path": path}
+        r = _ai_queue("app_cmd", data, app=app, action=cmd, args=args, ws="ai")
+        _ai_task_log("app_action", r, "内置应用 %s.%s" % (app, cmd))
+        return r
+
+    if action == "click":
+        tid = str(data.get("target_id") or data.get("id") or "").strip()
+        if tid:
+            r = _ai_queue("click", data, target_id=tid)
+            _ai_task_log("click", r, "点击目标 " + tid)
+            return r
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中请使用 target_id，禁止全屏坐标点击（避免影响用户桌面）"}
+        if "x" not in data or "y" not in data:
+            return {"ok": False, "error": "需要 target_id 或 x,y"}
+        try:
+            sw, sh_ = _screen_size(env)
+            x = max(0, min(sw - 1, int(float(data.get("x")))))
+            y = max(0, min(sh_ - 1, int(float(data.get("y")))))
+        except Exception:
+            return {"ok": False, "error": "无效坐标"}
+        r = _ai_xdotool(["mousemove", "--sync", x, y, "click", 1])
+        r.update(x=x, y=y)
+        return r
+
+    if action in ("type", "set_value"):
+        text = str(data.get("text" if action == "type" else "value") or "")[:2000]
+        tid = str(data.get("target_id") or "").strip()
+        if task_active:
+            if not tid:
+                return {"ok": False, "error": "AI 任务进行中必须提供 target_id，禁止向用户桌面发送键鼠输入"}
+            fields = {"target_id": tid, "submit": bool(data.get("submit")), "ws": "ai"}
+            fields["text" if action == "type" else "value"] = text
+            r = _ai_queue(action, data, **fields)
+            _ai_task_log(action, r, ("输入到 " if action == "type" else "设置值 ") + tid)
+            return r
+        if action == "type" and not text:
+            return {"ok": False, "error": "text 不能为空"}
+        if tid or data.get("web"):
+            fields = {"target_id": tid, "submit": bool(data.get("submit"))}
+            fields["text" if action == "type" else "value"] = text
+            r = _ai_queue(action, data, **fields)
+            _ai_task_log(action, r, ("输入到 " if action == "type" else "设置值 ") + tid)
+            return r
+        if action != "type":
+            return {"ok": False, "error": "set_value 需要 target_id"}
+        r = _ai_xdotool(["type", "--delay", "12", "--clearmodifiers", "--", text], timeout=8)
+        if r.get("ok") and data.get("submit"):
+            r2 = _ai_xdotool(["key", "--clearmodifiers", "--", "Return"])
+            if not r2.get("ok"):
+                r.update(ok=False, error=r2.get("error", "回车失败"))
+        return r
+
+    if action == "key":
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中禁止全局按键注入；请用 target_id 点击/输入或 app_action"}
+        keys = str(data.get("keys") or data.get("key") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_+\-]{1,40}", keys or ""):
+            return {"ok": False, "error": "无效按键（示例：Return、ctrl+l、Escape）"}
+        return _ai_xdotool(["key", "--clearmodifiers", "--", keys])
+
+    if action == "open_url":
+        if task_active:
+            return {"ok": False, "error": "AI 工作台任务进行中不启动宿主原生浏览器；请使用内置应用"}
+        url = str(data.get("url") or "").strip()[:600]
+        try:
+            u = urlparse(url)
+        except Exception:
+            return {"ok": False, "error": "无效 URL"}
+        if u.scheme not in ("http", "https") or not u.netloc:
+            return {"ok": False, "error": "仅允许 http/https URL"}
+        browser = "/usr/bin/plox-browser"
+        cmd = [browser, url] if os.path.exists(browser) else (["xdg-open", url] if shutil.which("xdg-open") else [])
+        if not cmd:
+            return {"ok": False, "error": "未找到 plox-browser/xdg-open"}
+        try:
+            subprocess.Popen(cmd, start_new_session=True, env=env)
+            return {"ok": True, "url": url, "browser": os.path.basename(cmd[0])}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:160]}
+
+    if action == "switch_workspace":
+        if task_active:
+            return {"ok": False, "error": "AI 任务进行中不能切换用户工作桌面；宿主可手动切到「AI 工作台」查看"}
+        if data.get("delta") is not None:
+            return workspace_switch(delta=data.get("delta"))
+        return workspace_switch(to=data.get("to", data.get("index")))
+
+    if action == "window":
+        cmd = str(data.get("cmd") or "").strip().lower()
+        if cmd not in ("focus", "toggle", "min", "close", "tile"):
+            return {"ok": False, "error": "窗口命令仅支持 focus/toggle/min/close/tile"}
+        wid = str(data.get("id") or data.get("window_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "需要窗口 id"}
+        if task_active and not wid.startswith("ai:"):
+            return {"ok": False, "error": "AI 任务只能操作 AI 工作台窗口（id 以 ai: 开头）"}
+        if wid.startswith("x11:"):
+            return wm_native_cmd(cmd, wid[4:])
+        r = wm_cmd_push(cmd, wid)
+        _ai_task_log("window", r, "窗口 " + cmd + " " + wid)
+        return r
+
+    if action == "tile":
+        if task_active:
+            return {"ok": True, "skipped": True,
+                    "hint": "AI 工作台窗口在宿主切换到该桌面时自动铺放；无需额外铺屏"}
+        r_native = tile_windows()
+        r_web = wm_cmd_push("tile", "")
+        return {"ok": bool(r_native.get("ok", True)), "native": r_native, "web": r_web}
+
+    if action == "wait":
+        try:
+            ms = max(50, min(5000, int(float(data.get("ms", 300)))))
+        except Exception:
+            ms = 300
+        time.sleep(ms / 1000.0)
+        return {"ok": True, "waited_ms": ms}
+
+    if action == "screenshot":
+        return ai_screenshot()
+
+    return {"ok": False, "error": "未知 action；支持 open_app/click/type/set_value/app_action/key/open_url/"
+                                   "switch_workspace/window/tile/wait/screenshot"}
+
+
+# ---------- v4.44 / v4.50：多工作桌面（虚拟工作区）与 AI 精简工作台 ----------
 # v4.46：支持最多 12 个工作桌面，可新建 / 命名 / 重命名 / 删除 / 排序
+# v4.50：末尾固定保留「AI 工作台」，只给 AI 操作任务使用，用户可切换查看。
 WS_DEFAULT_NAMES = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+WS_AI_NAME = "AI 工作台"
 WS_MAX = 12
 WS_CFG = os.path.join(HOME, ".config", "ploxos", "workspaces.json")
 _WS_LOCK = threading.Lock()
-_WS_STATE = {"current": 0, "names": list(WS_DEFAULT_NAMES), "ver": 1, "loaded": False}
+_WS_STATE = {"current": 0, "names": list(WS_DEFAULT_NAMES),
+             "kinds": ["normal"] * len(WS_DEFAULT_NAMES), "ver": 1, "loaded": False}
 _WS_NATIVE = {}          # 原生 X11/Wine 窗口 wid -> 工作桌面编号（按工作桌面隔离显示）
 _WS_SWITCH_HIDDEN = set()  # 因切换工作桌面而被最小化的原生窗口，回到所属桌面时恢复
 
@@ -4086,29 +4553,91 @@ def _ws_clean_names(raw):
     return out or list(WS_DEFAULT_NAMES)
 
 
+def _ws_clean_kinds(raw, n):
+    kinds = []
+    if isinstance(raw, list):
+        for x in raw[:n]:
+            v = str(x or "").strip().lower()
+            kinds.append("ai" if v == "ai" else "normal")
+    while len(kinds) < n:
+        kinds.append("normal")
+    # 只保留一个 AI 工作台
+    seen_ai = False
+    for i in range(len(kinds)):
+        if kinds[i] == "ai":
+            if seen_ai:
+                kinds[i] = "normal"
+            seen_ai = True
+    return kinds
+
+
+def _ws_ensure_ai(names, kinds):
+    """确保有且只有一个 AI 工作台，并固定放在最右侧。"""
+    names = list(names)
+    kinds = list(kinds)
+    ai_idx = -1
+    for i, k in enumerate(kinds):
+        if k == "ai":
+            ai_idx = i
+            break
+    if ai_idx < 0:
+        for i, nm in enumerate(names):
+            if nm in (WS_AI_NAME, "AI 桌面"):
+                ai_idx = i
+                kinds[i] = "ai"
+                break
+    if ai_idx < 0:
+        if len(names) >= WS_MAX:
+            names = names[:WS_MAX - 1]
+            kinds = kinds[:WS_MAX - 1]
+        names.append(WS_AI_NAME)
+        kinds.append("ai")
+        ai_idx = len(names) - 1
+    elif ai_idx != len(names) - 1:
+        n = names.pop(ai_idx)
+        kinds.pop(ai_idx)
+        names.append(n)
+        kinds.append("ai")
+    return names[:WS_MAX], kinds[:WS_MAX], len(names[:WS_MAX]) - 1
+
+
 def _ws_load_locked():
     if _WS_STATE.get("loaded"):
         return
     _WS_STATE["loaded"] = True
     names = list(WS_DEFAULT_NAMES)
+    kinds = ["normal"] * len(names)
     cur = 0
     try:
         with open(WS_CFG, "r", encoding="utf-8") as f:
             cfg = json.load(f) or {}
         names = _ws_clean_names(cfg.get("names"))
+        kinds = _ws_clean_kinds(cfg.get("kinds"), len(names))
         cur = int(cfg.get("current", 0) or 0) % len(names)
     except Exception:
         names = list(WS_DEFAULT_NAMES)
+        kinds = ["normal"] * len(names)
+        cur = 0
+    names, kinds, ai_idx = _ws_ensure_ai(names, kinds)
+    if cur == ai_idx or cur >= len(names) or cur < 0:
         cur = 0
     _WS_STATE["names"] = names
+    _WS_STATE["kinds"] = kinds
     _WS_STATE["current"] = cur
+    try:
+        _ws_persist(cur, names, kinds)
+    except Exception:
+        pass
 
 
 def _ws_snap_locked():
     _ws_load_locked()
     names = list(_WS_STATE.get("names") or WS_DEFAULT_NAMES)
+    kinds = _ws_clean_kinds(_WS_STATE.get("kinds"), len(names))
     cur = int(_WS_STATE.get("current", 0) or 0) % len(names)
+    ai_index = len(names) - 1 if kinds and kinds[-1] == "ai" else -1
     return {"ok": True, "current": cur, "total": len(names), "names": names,
+            "kinds": kinds, "ai_index": ai_index, "ai_name": WS_AI_NAME,
             "ver": int(_WS_STATE.get("ver", 1) or 1)}
 
 
@@ -4117,12 +4646,14 @@ def workspace_info():
         return _ws_snap_locked()
 
 
-def _ws_persist(cur, names):
+def _ws_persist(cur, names, kinds=None):
     try:
         os.makedirs(os.path.dirname(WS_CFG), exist_ok=True)
+        if kinds is None:
+            kinds = ["normal"] * len(names)
         tmp = WS_CFG + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"current": cur, "names": list(names)}, f, ensure_ascii=False, indent=2)
+            json.dump({"current": cur, "names": list(names), "kinds": list(kinds)}, f, ensure_ascii=False, indent=2)
         os.replace(tmp, WS_CFG)
     except Exception:
         pass
@@ -4242,7 +4773,8 @@ def workspace_switch(to=None, delta=None):
         info = _ws_snap_locked()
         total = info["total"]
         cur = info["current"]
-        names = info["names"]
+        names = list(info["names"])
+        kinds = list(info["kinds"])
         try:
             if to is not None and str(to) != "":
                 nxt = int(to) % total
@@ -4257,37 +4789,45 @@ def workspace_switch(to=None, delta=None):
         info = _ws_snap_locked()
         info["changed"] = changed
     if changed:
-        _ws_persist(nxt, names)
+        _ws_persist(nxt, names, kinds)
         _ws_native_apply(cur, nxt)
         _ws_push_cmd("workspace", ws=nxt)
     return info
 
 
 def workspace_add(name=None):
-    """新建工作桌面（最多 12 个）：追加并自动切换过去。"""
+    """新建工作桌面（最多 12 个，含 AI 工作台）：插在 AI 工作台之前并切换过去。"""
     with _WS_LOCK:
         info = _ws_snap_locked()
         names = list(info["names"])
+        kinds = list(info["kinds"])
         if len(names) >= WS_MAX:
-            return {"ok": False, "error": "最多只能创建 12 个工作桌面", **info}
+            return {"ok": False, "error": "最多只能创建 12 个工作桌面（含 AI 工作台）", **info}
         old_cur = info["current"]
+        total_old = len(names)
+        ai_idx = len(names) - 1 if kinds and kinds[-1] == "ai" else len(names)
         raw = " ".join(str(name or "").split()).strip()[:20]
         if not raw:
             n = len(names) + 1
             while ("桌面 %d" % n) in names:
                 n += 1
             raw = "桌面 %d" % n
-        names.append(raw)
-        new_idx = len(names) - 1
-        map_ = list(range(len(names) - 1))
+        new_idx = ai_idx
+        names.insert(new_idx, raw)
+        kinds.insert(new_idx, "normal")
+        map_ = [(i if i < new_idx else i + 1) for i in range(total_old)]
         _WS_STATE["names"] = names
+        _WS_STATE["kinds"] = kinds
         _WS_STATE["current"] = new_idx
         _WS_STATE["ver"] = info["ver"] + 1
-        _ws_persist(new_idx, names)
+        _ws_persist(new_idx, names, kinds)
         info = _ws_snap_locked()
         info["added"] = new_idx
+    for wid, ws in list(_WS_NATIVE.items()):
+        if 0 <= ws < len(map_):
+            _WS_NATIVE[wid] = map_[ws]
     _ws_native_apply(old_cur, new_idx)
-    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    _ws_push_cmd("workspace_sync", names=info["names"], kinds=info["kinds"], current=info["current"], map=map_)
     return info
 
 
@@ -4295,6 +4835,7 @@ def workspace_rename(index, name):
     with _WS_LOCK:
         info = _ws_snap_locked()
         names = list(info["names"])
+        kinds = list(info["kinds"])
         try:
             idx = int(index)
         except Exception:
@@ -4307,9 +4848,9 @@ def workspace_rename(index, name):
         names[idx] = new_name
         _WS_STATE["names"] = names
         _WS_STATE["ver"] = info["ver"] + 1
-        _ws_persist(info["current"], names)
+        _ws_persist(info["current"], names, kinds)
         info = _ws_snap_locked()
-    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"],
+    _ws_push_cmd("workspace_sync", names=info["names"], kinds=info["kinds"], current=info["current"],
                  map=list(range(len(info["names"]))))
     return info
 
@@ -4318,6 +4859,7 @@ def workspace_delete(index):
     with _WS_LOCK:
         info = _ws_snap_locked()
         names = list(info["names"])
+        kinds = list(info["kinds"])
         total = len(names)
         try:
             idx = int(index)
@@ -4325,16 +4867,27 @@ def workspace_delete(index):
             return {"ok": False, "error": "无效的工作桌面编号", **info}
         if idx < 0 or idx >= total:
             return {"ok": False, "error": "无效的工作桌面编号", **info}
+        if kinds[idx] == "ai":
+            return {"ok": False, "error": "AI 工作台是系统保留桌面，不能删除", **info}
+        if sum(1 for k in kinds if k != "ai") <= 1:
+            return {"ok": False, "error": "至少保留一个用户工作桌面", **info}
         if total <= 1:
             return {"ok": False, "error": "至少保留一个工作桌面", **info}
         old_cur = info["current"]
         if idx < old_cur:
             new_cur = old_cur - 1
         elif idx == old_cur:
-            new_cur = min(idx, total - 2)
+            # 删除当前桌面时优先回到前一个普通桌面，绝不自动落到 AI 工作台
+            if idx > 0 and kinds[idx - 1] != "ai":
+                new_cur = idx - 1
+            elif idx < total - 1 and kinds[idx + 1] != "ai":
+                new_cur = idx
+            else:
+                new_cur = 0
         else:
             new_cur = old_cur
         names.pop(idx)
+        kinds.pop(idx)
         map_ = []
         for i in range(total):
             if i == idx:
@@ -4344,18 +4897,18 @@ def workspace_delete(index):
             else:
                 map_.append(i - 1)
         _WS_STATE["names"] = names
+        _WS_STATE["kinds"] = kinds
         _WS_STATE["current"] = new_cur
         _WS_STATE["ver"] = info["ver"] + 1
-        _ws_persist(new_cur, names)
+        _ws_persist(new_cur, names, kinds)
         info = _ws_snap_locked()
-    # 原生窗口跟随所属桌面重新编号；已被移到当前桌面的原生窗口恢复显示
     for wid, ws in list(_WS_NATIVE.items()):
         if 0 <= ws < len(map_):
             _WS_NATIVE[wid] = map_[ws]
     _ws_restore_native(new_cur)
     with _WM_NATIVE_LOCK:
         _WM_NATIVE_CACHE["ts"] = 0.0
-    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    _ws_push_cmd("workspace_sync", names=info["names"], kinds=info["kinds"], current=info["current"], map=map_)
     return info
 
 
@@ -4363,7 +4916,9 @@ def workspace_reorder(src, dst):
     with _WS_LOCK:
         info = _ws_snap_locked()
         names = list(info["names"])
+        kinds = list(info["kinds"])
         total = len(names)
+        ai_idx = len(names) - 1 if kinds and kinds[-1] == "ai" else total
         try:
             a, b = int(src), int(dst)
         except Exception:
@@ -4372,26 +4927,31 @@ def workspace_reorder(src, dst):
             return {"ok": False, "error": "无效的排序位置", **info}
         if a == b:
             return info
+        if a >= ai_idx or b >= ai_idx:
+            return {"ok": False, "error": "AI 工作台固定在最右侧，不能参与排序", **info}
         old_cur = info["current"]
-        ids = list(range(total))
+        ids = list(range(ai_idx))
         moved = ids.pop(a)
         ids.insert(b, moved)
+        ids.append(ai_idx)
         map_ = [0] * total
         for new_pos, old_pos in enumerate(ids):
             map_[old_pos] = new_pos
         new_names = [names[old_pos] for old_pos in ids]
+        new_kinds = [kinds[old_pos] for old_pos in ids]
         new_cur = map_[old_cur]
         _WS_STATE["names"] = new_names
+        _WS_STATE["kinds"] = new_kinds
         _WS_STATE["current"] = new_cur
         _WS_STATE["ver"] = info["ver"] + 1
-        _ws_persist(new_cur, new_names)
+        _ws_persist(new_cur, new_names, new_kinds)
         info = _ws_snap_locked()
     for wid, ws in list(_WS_NATIVE.items()):
         if 0 <= ws < len(map_):
             _WS_NATIVE[wid] = map_[ws]
     with _WM_NATIVE_LOCK:
         _WM_NATIVE_CACHE["ts"] = 0.0
-    _ws_push_cmd("workspace_sync", names=info["names"], current=info["current"], map=map_)
+    _ws_push_cmd("workspace_sync", names=info["names"], kinds=info["kinds"], current=info["current"], map=map_)
     return info
 
 
@@ -4407,6 +4967,8 @@ def workspace_move_window(win_id, target):
             return {"ok": False, "error": "无效的桌面编号", **info}
         if idx < 0 or idx >= total:
             return {"ok": False, "error": "无效的桌面编号", **info}
+        if info.get("ai_index") == idx:
+            return {"ok": False, "error": "AI 工作台为 AI 专用，不能手动放入用户窗口", **info}
         wid = str(win_id or "").strip()
         if not wid:
             return {"ok": False, "error": "缺少窗口编号", **info}
@@ -4684,7 +5246,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.49")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.50")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -4789,7 +5351,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.49")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.50")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -5001,6 +5563,29 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "ts": time.time(), "pid": os.getpid()})
         if path == "/api/ai/status":
             return self._json(ai_status())
+        if path == "/api/ai/context":
+            return self._json(ai_context())
+        if path == "/api/ai/apps":
+            return self._json(ai_apps())
+        if path == "/api/ai/task":
+            return self._json(ai_task_state())
+        if path == "/api/ai/cmd":
+            q = parse_qs(parsed.query)
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.cmd_poll(q.get("since", ["0"])[0]))
+        if path == "/api/ai/bridge":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.status())
+        if path == "/api/ai/screenshot":
+            if not os.path.exists(AI_SCREENSHOT):
+                return self._json({"ok": False, "error": "尚未截图"}, 404)
+            try:
+                with open(AI_SCREENSHOT, "rb") as f:
+                    return self._send(200, f.read(), "image/png", cache=False)
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:120]}, 500)
         if path == "/api/browser/ai/progress":
             q = parse_qs(parsed.query)
             return self._json(browser_ai_progress((q.get("job_id", [""])[0] or "").strip()[:96]))
@@ -5134,6 +5719,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(workspace_reorder(data.get("from"), data.get("to")))
         if path == "/api/workspaces/move_window":
             return self._json(workspace_move_window(data.get("id"), data.get("ws")))
+
+        # ---------- AI 操作层：UI 地图上报 / 动作执行 / 结果回传 ----------
+        if path == "/api/ai/ui":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.ui_report(data))
+        if path == "/api/ai/result":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.result_report(data))
+        if path == "/api/ai/act":
+            return self._json(ai_act(data))
+        if path == "/api/ai/task/start":
+            return self._json(ai_task_start(data))
+        if path == "/api/ai/task/step":
+            return self._json(ai_task_step(data))
+        if path == "/api/ai/task/end":
+            return self._json(ai_task_end(data))
 
         # ---------- v4.24：Web 桌面首帧就绪通知（任务栏按顺序滑入） ----------
         if path == "/api/shell/ready":

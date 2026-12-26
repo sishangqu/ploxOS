@@ -568,8 +568,8 @@ def rrect(cr, x, y, w, h, r):
 DOCK_W = 48
 DOCK_H = 52
 DOCK_BASE = 46  # 图标底边基线：聚焦/运行时图标向上“跳出来”
-WS_TOTAL = 4
-WS_NAMES = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+WS_TOTAL = 5
+WS_NAMES = ["桌面 1", "桌面 2", "桌面 3", "桌面 4", "AI 工作台"]
 
 
 class DockButton(Gtk.Button):
@@ -834,7 +834,9 @@ class WorkspacePanel(Gtk.Window):
         self.connect("key-press-event", self.on_key)
         self.connect("delete-event", lambda *a: (self.hide_panel(), True)[1])
 
-        self._names = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+        self._names = ["桌面 1", "桌面 2", "桌面 3", "桌面 4", "AI 工作台"]
+        self._kinds = ["normal", "normal", "normal", "normal", "ai"]
+        self._ai_index = 4
         self._current = 0
         self._wins = []
         self._sw = 1920
@@ -894,6 +896,27 @@ class WorkspacePanel(Gtk.Window):
                     self._names = nm
                     changed = True
             try:
+                kinds = info.get("kinds")
+                if isinstance(kinds, list) and len(kinds) == len(self._names):
+                    nk = ["ai" if str(x).strip().lower() == "ai" else "normal" for x in kinds]
+                    if nk != self._kinds:
+                        self._kinds = nk
+                        changed = True
+            except Exception:
+                pass
+            try:
+                ai_idx = info.get("ai_index")
+                if ai_idx is not None:
+                    ai_idx = int(ai_idx)
+                    if ai_idx != self._ai_index:
+                        self._ai_index = ai_idx
+                        changed = True
+            except Exception:
+                pass
+            if not isinstance(getattr(self, "_kinds", None), list) or len(self._kinds) != len(self._names):
+                self._kinds = [("ai" if i == len(self._names) - 1 else "normal") for i in range(len(self._names))]
+                self._ai_index = len(self._names) - 1
+            try:
                 cur = int(info.get("current", self._current))
             except Exception:
                 cur = self._current
@@ -901,7 +924,7 @@ class WorkspacePanel(Gtk.Window):
             if cur != self._current:
                 self._current = cur
                 changed = True
-            self._last_ws = (list(self._names), self._current)
+            self._last_ws = (list(self._names), self._current, list(self._kinds), self._ai_index)
 
         if wins is not None:
             ids = {str(w.get("id")) for w in wins if isinstance(w, dict)}
@@ -922,6 +945,15 @@ class WorkspacePanel(Gtk.Window):
 
         if changed and self._open and not self._closing:
             self.area.queue_draw()
+
+    def _is_ai_ws(self, idx):
+        try:
+            i = int(idx)
+            if 0 <= i < len(self._kinds):
+                return self._kinds[i] == "ai"
+            return i == self._ai_index
+        except Exception:
+            return False
 
     def _set_toast(self, text, err=False):
         self._toast = str(text or "")
@@ -1097,6 +1129,9 @@ class WorkspacePanel(Gtk.Window):
         if target == self._current:
             self._set_toast("窗口已在当前桌面「%s」" % self._names[target], True)
             return
+        if self._is_ai_ws(target):
+            self._set_toast("AI 工作台为 AI 专用，不能手动放入用户窗口", True)
+            return
         orig = None
         for w in self._wins:
             if str(w.get("id")) == wid:
@@ -1130,7 +1165,7 @@ class WorkspacePanel(Gtk.Window):
     # 新建
     def request_add(self):
         if len(self._names) >= self.MAX:
-            self._set_toast("最多只能创建 12 个桌面", True)
+            self._set_toast("最多只能创建 12 个桌面（含 AI 工作台）", True)
             return
         self._api_post("/api/workspaces/add", {"name": ""}, self._on_add_result)
 
@@ -1153,6 +1188,9 @@ class WorkspacePanel(Gtk.Window):
         n = len(self._names)
         if not (0 <= frm < n and 0 <= to < n) or frm == to:
             return
+        if self._is_ai_ws(frm) or self._is_ai_ws(to):
+            self._set_toast("AI 工作台固定在最右侧，不能参与排序", True)
+            return
 
         def done(data):
             if not data.get("ok"):
@@ -1172,6 +1210,9 @@ class WorkspacePanel(Gtk.Window):
             self._set_toast("至少保留一个桌面", True)
             return
         if not (0 <= idx < n):
+            return
+        if self._is_ai_ws(idx):
+            self._set_toast("AI 工作台是系统保留桌面，不能删除", True)
             return
         name = self._names[idx]
         self._prompting = True
@@ -1279,13 +1320,17 @@ class WorkspacePanel(Gtk.Window):
     # ---------------- 菜单 ----------------
     def _open_menu(self, idx, ax=None, ay=None):
         n = len(self._names)
-        items = [("rename", "重命名"), ("left", "向左移动"), ("right", "向右移动"), ("delete", "删除桌面")]
-        if idx <= 0:
-            items = [it for it in items if it[0] != "left"]
-        if idx >= n - 1:
-            items = [it for it in items if it[0] != "right"]
-        if n <= 1:
-            items = [it for it in items if it[0] != "delete"]
+        ai_idx = self._ai_index if 0 <= self._ai_index < n else n
+        if self._is_ai_ws(idx):
+            items = [("rename", "重命名")]
+        else:
+            items = [("rename", "重命名"), ("left", "向左移动"), ("right", "向右移动"), ("delete", "删除桌面")]
+            if idx <= 0:
+                items = [it for it in items if it[0] != "left"]
+            if idx >= ai_idx - 1:
+                items = [it for it in items if it[0] != "right"]
+            if n <= 1:
+                items = [it for it in items if it[0] != "delete"]
         mw = 178
         ih = 36
         sepH = 7
@@ -1935,7 +1980,8 @@ class WorkspacePanel(Gtk.Window):
             cr.save()
             rrect(cr, x, yy, w, dh, rad)
             cr.clip()
-            pal = self.PALETTES[i % len(self.PALETTES)]
+            is_ai = self._is_ai_ws(i)
+            pal = ((0.30, 0.30, 0.82), (0.52, 0.32, 0.86)) if is_ai else self.PALETTES[i % len(self.PALETTES)]
             g = cairo.LinearGradient(x, yy, x + w, yy + dh)
             g.add_color_stop_rgb(0, *pal[0])
             g.add_color_stop_rgb(1, *pal[1])
@@ -1977,6 +2023,13 @@ class WorkspacePanel(Gtk.Window):
                 cr.set_source_rgba(0.45, 0.75, 1.0, 0.10)
                 cr.paint()
             cr.restore()
+
+            # AI 工作台标记
+            if is_ai:
+                rrect(cr, x + 10, yy + 10, 32, 18, 9)
+                cr.set_source_rgba(0.16, 0.12, 0.50, 0.78)
+                cr.fill()
+                self._text(cr, "AI", x + 26, yy + 23.3, 10.5, (1, 1, 1, 0.96), bold=True, align="center")
 
             # 预览边框
             rrect(cr, x + 0.75, yy + 0.75, w - 1.5, dh - 1.5, rad)

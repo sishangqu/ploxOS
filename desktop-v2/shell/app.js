@@ -2866,7 +2866,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.49 · Vega</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.50 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -2879,7 +2879,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.49'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.50'}</span>`, noArrow: true });
   },
 };
 
@@ -4228,7 +4228,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.49 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.50 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -7477,7 +7477,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.49')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.50')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}
@@ -7664,3 +7664,110 @@ function bootEmbedApp() {
     if (body) body.innerHTML = '<div class="media-empty">应用启动失败：' + escapeHtml(String(e && e.message || e)) + '</div>';
   }
 }
+
+/* ========== v4.50：内置应用 AI 适配器（只对 AI 工作台窗口开放） ========== */
+window.ploxAIAppCmd = async function (action, args) {
+  const app = (typeof EMBED_APP !== 'undefined' && EMBED_APP) ? EMBED_APP : '';
+  args = args || {};
+  const snap = () => ({
+    ok: true, app: app,
+    title: (($('#panelTitle') || {}).textContent || '').trim(),
+    text: (($('#panelBody') || {}).innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+  });
+  try {
+    if (!app) return { ok: false, error: '当前页面不是内置应用嵌入窗口' };
+    if (action === 'get_state') {
+      if (app === 'files') return Object.assign(snap(), { cwd: state.cwd || '' });
+      if (app === 'editor') return Object.assign(snap(), {
+        path: (($('#editPath') || {}).value || ''),
+        length: (($('#editArea') || {}).value || '').length,
+        preview: (($('#editArea') || {}).value || '').slice(0, 200),
+      });
+      if (app === 'terminal') return Object.assign(snap(), { cwd: state.termCwd || '' });
+      if (app === 'calc') return Object.assign(snap(), {
+        expression: (($('#calcIn') || {}).value || ''),
+        result: (($('#calcOut') || {}).textContent || ''),
+      });
+      if (app === 'settings') return Object.assign(snap(), { stack: SET_STACK.slice(), page: SET_STACK[SET_STACK.length - 1] || 'home' });
+      return snap();
+    }
+    if (app === 'settings' && action === 'open_page') {
+      const page = String(args.page || '').trim();
+      if (!SET_PAGES[page]) return { ok: false, error: '未知设置页: ' + page };
+      openSettings(page);
+      return Object.assign(snap(), { page: page });
+    }
+    if (app === 'files' && action === 'navigate') {
+      const path = String(args.path || '').trim();
+      if (!path.startsWith('/')) return { ok: false, error: 'path 必须是绝对路径' };
+      await openFiles(path);
+      return Object.assign(snap(), { cwd: state.cwd || path });
+    }
+    if (app === 'editor' && action === 'open_path') {
+      const path = String(args.path || '').trim();
+      if (!path.startsWith('/')) return { ok: false, error: 'path 必须是绝对路径' };
+      await openFileInEditor(path);
+      return Object.assign(snap(), { path: path, length: (($('#editArea') || {}).value || '').length });
+    }
+    if (app === 'editor' && action === 'set_text') {
+      const area = $('#editArea');
+      if (!area) return { ok: false, error: '编辑器尚未打开' };
+      if (!$('#editPath').value.trim()) {
+        const p = String(args.path || '').trim();
+        if (p) $('#editPath').value = p;
+      }
+      area.value = String(args.text == null ? '' : args.text);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      return snapshotEditor();
+    }
+    if (app === 'editor' && action === 'get_text') {
+      const area = $('#editArea');
+      if (!area) return { ok: false, error: '编辑器尚未打开' };
+      return { ok: true, path: (($('#editPath') || {}).value || ''), text: area.value.slice(0, 1200), length: area.value.length };
+    }
+    if (app === 'editor' && action === 'save') {
+      const p = (($('#editPath') || {}).value || '').trim();
+      const area = $('#editArea');
+      if (!p) return { ok: false, error: '请先设置文件路径' };
+      if (!area) return { ok: false, error: '编辑器尚未打开' };
+      await api('/api/fs/write', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: p, content: area.value }) });
+      return { ok: true, path: p, length: area.value.length };
+    }
+    if (app === 'terminal' && action === 'run') {
+      const cmd = String(args.command || '').trim();
+      if (!cmd) return { ok: false, error: 'command 不能为空' };
+      const out = await api('/api/term', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cmd: cmd, cwd: state.termCwd }) });
+      state.termCwd = out.cwd || state.termCwd;
+      const box = $('#termOut');
+      if (box) {
+        box.insertAdjacentHTML('beforeend', '<div><span class="p">nova@novaos:~$</span> ' + escapeHtml(cmd) + '</div>');
+        if (out.output) box.insertAdjacentHTML('beforeend', '<div>' + escapeHtml(out.output) + '</div>');
+        box.scrollTop = box.scrollHeight;
+      }
+      const output = String(out.output || '');
+      return { ok: true, command: cmd, cwd: state.termCwd, output: output.slice(-800) };
+    }
+    if (app === 'calc' && action === 'set_expression') {
+      const expr = String(args.expression || '').trim();
+      if (!expr) return { ok: false, error: 'expression 不能为空' };
+      const r = await api('/api/calc', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expr: expr }) });
+      const input = $('#calcIn'), out = $('#calcOut');
+      if (input) input.value = expr;
+      if (out) out.textContent = r.ok ? String(r.value) : '表达式错误';
+      if (!r.ok) return { ok: false, error: '表达式错误' };
+      return { ok: true, expression: expr, value: r.value };
+    }
+    return { ok: false, error: '应用 ' + app + ' 不支持动作 ' + action };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+
+  function snapshotEditor() {
+    const area = $('#editArea');
+    return { ok: true, path: (($('#editPath') || {}).value || ''),
+      length: area ? area.value.length : 0, preview: area ? area.value.slice(0, 200) : '' };
+  }
+};

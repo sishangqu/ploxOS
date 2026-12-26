@@ -1,14 +1,15 @@
 {
-  "version": "4.49",
+  "version": "4.50",
   "name": "Vega",
-  "date": "2026-12-25",
-  "notes": "v4.49 稳定维护版：全系统固定 24 小时制（移除 12 小时开关，顶栏/桌面/锁屏/灵动岛/任务栏一致）；系统更新不再使用失效的 .iso 直链，改为应用内下载 .zip.001/.zip.002 分卷 → 自动合并 → Release SHA256 校验，支持断点续传与进度/取消；修复首次点击窗口内控件不生效；应用沙箱启用 bubblewrap 真实文件系统隔离（禁止文件/仅主目录/全部文件）并保留断网隔离；蓝牙、真休眠、双供电策略与 HP 打印真机联调仍需实体硬件验证。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49",
+  "date": "2026-12-26",
+  "notes": "v4.50（Vega）：新增隔离式「AI 工作台」——多工作桌面末尾固定保留、任务未启动零窗口零 iframe、AI 任务后台按需启动不切走用户桌面、宿主可切换查看任务步骤与 AI 窗口、任务结束自动释放；新增 AI 任务生命周期 API、6 个内置应用语义接口（设置/文件/编辑器/终端/计算器/关于）和极简自研桌面代理 plox_agent.py（不依赖 OpenClaw）；完成工作桌面删除/排序保护与 /etc/issue、/etc/os-release 版本同步。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50"
   },
-  "zip_bytes": 2730981570
+  "zip_bytes": 2102753329
 }

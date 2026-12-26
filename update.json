@@ -1,15 +1,15 @@
 {
-  "version": "4.49",
+  "version": "4.50",
   "name": "Vega",
-  "date": "2026-12-25",
-  "notes": "v4.49 稳定维护版（Slim 重打包，2026-12-25）：全系统固定 24 小时制；应用内分卷下载+断点续传+SHA256 校验；首次点击修复；bubblewrap 应用沙箱。 Slim 版将 squashfs 改为 xz 压缩并精简约 400 MB 无用固件/文档，ISO 2.11 GB、zip 2.10 GB（1.96 GiB），低于 GitHub 2 GiB 单文件限制，功能不变。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49",
+  "date": "2026-12-26",
+  "notes": "v4.50（Vega）：新增隔离式「AI 工作台」——多工作桌面末尾固定保留、任务未启动零窗口零 iframe、AI 任务后台按需启动不切走用户桌面、宿主可切换查看任务步骤与 AI 窗口、任务结束自动释放；新增 AI 任务生命周期 API、6 个内置应用语义接口（设置/文件/编辑器/终端/计算器/关于）和极简自研桌面代理 plox_agent.py（不依赖 OpenClaw）；完成工作桌面删除/排序保护与 /etc/issue、/etc/os-release 版本同步。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip.002",
-    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-amd64.zip",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.49/ploxOS-v4.49-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.49"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-amd64.zip",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.50/ploxOS-v4.50-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.50"
   },
-  "zip_bytes": 2102717683
+  "zip_bytes": 2102753329
 }
