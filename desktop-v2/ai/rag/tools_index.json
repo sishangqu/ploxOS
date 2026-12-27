@@ -1,0 +1,3497 @@
+{
+  "meta": {
+    "source": "server.py:AI_DESK_APPS",
+    "version": "4.54",
+    "doc_count": 282,
+    "app_count": 25
+  },
+  "apps": {
+    "settings": {
+      "id": "settings",
+      "name": "设置",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等",
+      "actions": [
+        "open_page",
+        "back",
+        "home",
+        "list_pages",
+        "set_pref",
+        "set_prefs",
+        "get_pref",
+        "set_theme",
+        "get_state"
+      ],
+      "args": {
+        "open_page": "page=设置页 id 或 home",
+        "set_pref": "key,value（key: fontScale缩放0.75-1.5/dateFmt:iso|cn|ymd|mdy/animWin/wallDim/scheme/iconSize）",
+        "set_prefs": "prefs:{key:value,...}",
+        "get_pref": "key 可选",
+        "set_theme": "theme=light|dark|system|toggle",
+        "back": "{}",
+        "home": "{}",
+        "list_pages": "{}",
+        "get_state": "{}"
+      },
+      "pages": [
+        "account",
+        "wlan",
+        "bluetooth",
+        "mobile",
+        "more",
+        "appearance",
+        "display",
+        "sound",
+        "notify",
+        "battery",
+        "storage",
+        "security",
+        "privacy",
+        "apps",
+        "defaults",
+        "defaultdesktop",
+        "datetime",
+        "update",
+        "language",
+        "accessibility",
+        "system",
+        "about"
+      ]
+    },
+    "files": {
+      "id": "files",
+      "name": "文件",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱",
+      "actions": [
+        "navigate",
+        "open_path",
+        "up",
+        "refresh",
+        "mkdir",
+        "write_file",
+        "open_selected",
+        "rename",
+        "rename_sequence",
+        "organize",
+        "find_large",
+        "send_to_transfer",
+        "vault_add",
+        "get_state"
+      ],
+      "args": {
+        "navigate": "path 绝对路径",
+        "open_path": "path 绝对路径",
+        "up": "{}",
+        "refresh": "{}",
+        "mkdir": "path 或 name",
+        "write_file": "path 或 name + content",
+        "open_selected": "path",
+        "rename": "path, name（同一目录内新文件名）",
+        "rename_sequence": "path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
+        "organize": "root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
+        "find_large": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
+        "send_to_transfer": "path",
+        "vault_add": "path, move?=true",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "editor": {
+      "id": "editor",
+      "name": "文本编辑",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面",
+      "actions": [
+        "open_path",
+        "set_text",
+        "append_text",
+        "clear",
+        "get_text",
+        "save",
+        "save_as",
+        "create_card_html",
+        "get_state"
+      ],
+      "args": {
+        "open_path": "path",
+        "set_text": "text, path?（先打开再替换）",
+        "append_text": "text",
+        "clear": "{}",
+        "get_text": "{}",
+        "save": "{}",
+        "save_as": "path, text?",
+        "create_card_html": "path（保存 .html 路径，如 /home/user/Desktop/card.html）",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "terminal": {
+      "id": "terminal",
+      "name": "终端",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告",
+      "actions": [
+        "run",
+        "system_report",
+        "clear",
+        "get_state"
+      ],
+      "args": {
+        "run": "command",
+        "system_report": "path?（默认 /home/user/Desktop/system-report.txt）",
+        "clear": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "calc": {
+      "id": "calc",
+      "name": "计算器",
+      "desc": "计算器：计算表达式",
+      "actions": [
+        "set_expression",
+        "clear",
+        "get_state"
+      ],
+      "args": {
+        "set_expression": "expression",
+        "clear": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "about": {
+      "id": "about",
+      "name": "关于",
+      "desc": "版本与硬件信息",
+      "actions": [
+        "get_state"
+      ],
+      "args": {
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "market": {
+      "id": "market",
+      "name": "应用市场",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务",
+      "actions": [
+        "list",
+        "search",
+        "set_category",
+        "refresh",
+        "install",
+        "remove",
+        "update_index",
+        "job_status",
+        "get_state"
+      ],
+      "args": {
+        "list": "cat?, q?",
+        "search": "q",
+        "set_category": "cat（如 全部/系统/网络）",
+        "refresh": "{}",
+        "install": "pkg",
+        "remove": "pkg, confirm:true",
+        "update_index": "{}",
+        "job_status": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "apps": {
+      "id": "apps",
+      "name": "应用中心",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）",
+      "actions": [
+        "list",
+        "search",
+        "open",
+        "refresh",
+        "open_store",
+        "open_compat",
+        "get_state"
+      ],
+      "args": {
+        "list": "q?",
+        "search": "q",
+        "open": "id",
+        "refresh": "{}",
+        "open_store": "{}",
+        "open_compat": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "vault": {
+      "id": "vault",
+      "name": "保密箱",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计",
+      "actions": [
+        "status",
+        "setup",
+        "unlock",
+        "lock",
+        "list",
+        "add",
+        "extract",
+        "delete",
+        "preview",
+        "rename",
+        "set_autolock",
+        "set_force_idle",
+        "change_password",
+        "audit",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "setup": "password(>=4位)",
+        "unlock": "password",
+        "lock": "{}",
+        "list": "{}",
+        "add": "path 或 paths[]，move?=true",
+        "extract": "id 或 name，dest?（默认 Downloads）",
+        "delete": "id 或 name，confirm:true 或条目名",
+        "preview": "id 或 name",
+        "rename": "id 或 name，to",
+        "set_autolock": "minutes 0-240（0=关闭）",
+        "set_force_idle": "on=true|false",
+        "change_password": "old,new",
+        "audit": "limit?（1-120）",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "transfer": {
+      "id": "transfer",
+      "name": "文件互传",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱",
+      "actions": [
+        "status",
+        "refresh",
+        "rename",
+        "reset_code",
+        "add_peer",
+        "remove_peer",
+        "select_peer",
+        "select_path",
+        "send",
+        "save_settings",
+        "open_inbox",
+        "jobs",
+        "delete_received",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "refresh": "{}",
+        "rename": "name",
+        "reset_code": "{}",
+        "add_peer": "addr（IP 或 IP:端口）",
+        "remove_peer": "id",
+        "select_peer": "id",
+        "select_path": "path",
+        "send": "code(6位)，path?, peer?（或先 select_path/select_peer）",
+        "save_settings": "name?/port?/disc_port?/bind_ip?/iface?",
+        "open_inbox": "{}",
+        "jobs": "{}",
+        "delete_received": "name",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "image": {
+      "id": "image",
+      "name": "图片查看器",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开",
+      "actions": [
+        "open_path",
+        "create_wallpapers",
+        "system_open",
+        "get_state"
+      ],
+      "args": {
+        "open_path": "path",
+        "create_wallpapers": "dir?（默认 /home/user/Desktop/壁纸）, count?=3, query?（主题描述）",
+        "system_open": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "ppt": {
+      "id": "ppt",
+      "name": "演示文稿",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字",
+      "actions": [
+        "open_path",
+        "next",
+        "prev",
+        "go_to",
+        "slide_text",
+        "system_open",
+        "get_state"
+      ],
+      "args": {
+        "open_path": "path",
+        "next": "{}",
+        "prev": "{}",
+        "go_to": "page（1 起）",
+        "slide_text": "{}",
+        "system_open": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "music": {
+      "id": "music",
+      "name": "音乐",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量",
+      "actions": [
+        "list",
+        "play",
+        "shuffle",
+        "pause",
+        "toggle",
+        "next",
+        "prev",
+        "seek",
+        "set_volume",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "list": "{}",
+        "play": "index（0 起）或 name 或 path",
+        "shuffle": "{}（从播放列表随机选一首播放）",
+        "pause": "{}",
+        "toggle": "{}",
+        "next": "{}",
+        "prev": "{}",
+        "seek": "seconds 或 ratio(0-1)",
+        "set_volume": "value(0-100)",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "video": {
+      "id": "video",
+      "name": "视频",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度",
+      "actions": [
+        "list",
+        "play",
+        "pause",
+        "toggle",
+        "next",
+        "prev",
+        "seek",
+        "set_volume",
+        "set_speed",
+        "fullscreen",
+        "pip",
+        "load_subtitle",
+        "clear_subtitle",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "list": "{}",
+        "play": "index（0 起）或 name 或 path",
+        "pause": "{}",
+        "toggle": "{}",
+        "next": "{}",
+        "prev": "{}",
+        "seek": "seconds 或 ratio(0-1)",
+        "set_volume": "value(0-100)",
+        "set_speed": "rate(0.25-4)",
+        "fullscreen": "on?=true|false",
+        "pip": "on?=true|false",
+        "load_subtitle": "path",
+        "clear_subtitle": "{}",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "devices": {
+      "id": "devices",
+      "name": "磁盘管理",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）",
+      "actions": [
+        "list",
+        "refresh",
+        "mount",
+        "unmount",
+        "fsck",
+        "smart",
+        "eject",
+        "label",
+        "format",
+        "wipe",
+        "mklabel",
+        "get_state"
+      ],
+      "args": {
+        "list": "{}",
+        "refresh": "{}",
+        "mount": "device（/dev/...）",
+        "unmount": "device",
+        "fsck": "device",
+        "smart": "device",
+        "eject": "device",
+        "label": "device,label,confirm=设备名",
+        "format": "device,fstype(ext4|vfat|exfat|ntfs|swap),label?,confirm=设备名",
+        "wipe": "device,confirm=设备名",
+        "mklabel": "device,scheme(gpt|msdos),confirm=设备名",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "install": {
+      "id": "install",
+      "name": "系统安装",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认",
+      "actions": [
+        "list_disks",
+        "plan",
+        "status",
+        "start",
+        "reboot",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "list_disks": "{}",
+        "plan": "disk（/dev/...）",
+        "status": "{}",
+        "start": "disk, confirm:'ERASE', erase_disk:true, username?, password?",
+        "reboot": "{}",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "printer": {
+      "id": "printer",
+      "name": "打印",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务",
+      "actions": [
+        "status",
+        "install_cups",
+        "add",
+        "action",
+        "remove",
+        "list_models",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "install_cups": "{}",
+        "add": "name,uri,model?,default?",
+        "action": "act(default|test|enable|disable|cancel),name",
+        "remove": "name",
+        "list_models": "q?",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "devtools": {
+      "id": "devtools",
+      "name": "开发者",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新",
+      "actions": [
+        "open_tab",
+        "monitor",
+        "logs",
+        "sandbox",
+        "set_sandbox",
+        "session",
+        "set_session",
+        "tablet",
+        "power_policy",
+        "set_power_policy",
+        "lock_wallpaper",
+        "clear_lock_wallpaper",
+        "backup_list",
+        "backup_export",
+        "backup_import",
+        "update_status",
+        "update_start",
+        "update_cancel",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "open_tab": "tab=monitor|logs|sandbox|session|tablet",
+        "monitor": "{}",
+        "logs": "source,lines?",
+        "sandbox": "{}",
+        "set_sandbox": "app,files(none|read|write)?,network?,background?",
+        "session": "{}",
+        "set_session": "protocol(x11|wayland),wayland_compositor?",
+        "tablet": "{}",
+        "power_policy": "{}",
+        "set_power_policy": "plugged?/battery?:{screenOff,sleep,performance}",
+        "lock_wallpaper": "path",
+        "clear_lock_wallpaper": "{}",
+        "backup_list": "{}",
+        "backup_export": "{}",
+        "backup_import": "path",
+        "update_status": "{}",
+        "update_start": "{}",
+        "update_cancel": "{}",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "guard": {
+      "id": "guard",
+      "name": "系统保护",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）",
+      "actions": [
+        "status",
+        "refresh",
+        "restart_desktop",
+        "free_memory",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "refresh": "{}",
+        "restart_desktop": "confirm:'RESTART'",
+        "free_memory": "confirm:'FREE'",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "defaults": {
+      "id": "defaults",
+      "name": "默认应用",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）",
+      "actions": [
+        "list",
+        "set",
+        "set_many",
+        "reset",
+        "get_state"
+      ],
+      "args": {
+        "list": "{}",
+        "set": "kind,app",
+        "set_many": "defaults:{kind:app,...}（或直接传映射）",
+        "reset": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "net": {
+      "id": "net",
+      "name": "网络连接",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager",
+      "actions": [
+        "status",
+        "scan",
+        "connect",
+        "wired_up",
+        "repair",
+        "restart_nm",
+        "wifi_power",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "scan": "{}",
+        "connect": "ssid,password?",
+        "wired_up": "{}",
+        "repair": "{}",
+        "restart_nm": "{}",
+        "wifi_power": "on=true|false",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "compat": {
+      "id": "compat",
+      "name": "兼容层",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）",
+      "actions": [
+        "status",
+        "install_wine",
+        "wine_progress",
+        "wine_check",
+        "prefix_init",
+        "prefix_create",
+        "prefix_backup",
+        "prefix_reset",
+        "prefix_delete",
+        "install_component",
+        "scan_apps",
+        "register_app",
+        "unregister_app",
+        "pe_info",
+        "run_win",
+        "run_appimage",
+        "refresh",
+        "get_state"
+      ],
+      "args": {
+        "status": "{}",
+        "install_wine": "{}",
+        "wine_progress": "{}",
+        "wine_check": "{}",
+        "prefix_init": "name?（默认当前/ default）",
+        "prefix_create": "name?",
+        "prefix_backup": "name?",
+        "prefix_reset": "name?,confirm:name",
+        "prefix_delete": "name?,confirm:name",
+        "install_component": "component,prefix?",
+        "scan_apps": "prefix?",
+        "register_app": "path,prefix?",
+        "unregister_app": "id",
+        "pe_info": "path",
+        "run_win": "path,prefix?,force?",
+        "run_appimage": "path",
+        "refresh": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "browser": {
+      "id": "browser",
+      "name": "浏览器",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
+      "actions": [
+        "search",
+        "open_path",
+        "list_tabs",
+        "close_tabs",
+        "save_links",
+        "get_state"
+      ],
+      "args": {
+        "search": "query（搜索关键词，如 Linux 桌面美化教程）",
+        "open_path": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
+        "list_tabs": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
+        "close_tabs": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
+        "save_links": "path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "screenshot": {
+      "id": "screenshot",
+      "name": "截图工具",
+      "desc": "截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间",
+      "actions": [
+        "capture",
+        "get_state"
+      ],
+      "args": {
+        "capture": "dir?（默认 /home/user/Desktop/screenshot）, prefix?=Screenshot, filename?（可选）",
+        "get_state": "{}"
+      },
+      "pages": []
+    },
+    "assistant": {
+      "id": "assistant",
+      "name": "AI 提问",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板",
+      "actions": [
+        "set_mode",
+        "send",
+        "clear",
+        "open_models",
+        "get_state"
+      ],
+      "args": {
+        "set_mode": "mode=chat|operate",
+        "send": "text",
+        "clear": "{}",
+        "open_models": "{}",
+        "get_state": "{}"
+      },
+      "pages": []
+    }
+  },
+  "docs": [
+    {
+      "id": "app:settings",
+      "type": "app",
+      "app": "settings",
+      "action": "",
+      "title": "设置 (settings)",
+      "text": "settings 设置 系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作:open_page back home list_pages set_pref set_prefs get_pref set_theme get_state 页面:account wlan bluetooth mobile more appearance display sound notify battery storage security privacy apps defaults defaultdesktop datetime update language accessibility system about",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.open_page",
+      "type": "action",
+      "app": "settings",
+      "action": "open_page",
+      "title": "settings.open_page",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.open_page 参数 page=设置页 id 或 home",
+      "args_hint": "page=设置页 id 或 home",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.back",
+      "type": "action",
+      "app": "settings",
+      "action": "back",
+      "title": "settings.back",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.back 参数 {}",
+      "args_hint": "{}",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.home",
+      "type": "action",
+      "app": "settings",
+      "action": "home",
+      "title": "settings.home",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.home 参数 {}",
+      "args_hint": "{}",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.list_pages",
+      "type": "action",
+      "app": "settings",
+      "action": "list_pages",
+      "title": "settings.list_pages",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.list_pages 参数 {}",
+      "args_hint": "{}",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.set_pref",
+      "type": "action",
+      "app": "settings",
+      "action": "set_pref",
+      "title": "settings.set_pref",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.set_pref 参数 key,value（key: fontScale缩放0.75-1.5/dateFmt:iso|cn|ymd|mdy/animWin/wallDim/scheme/iconSize）",
+      "args_hint": "key,value（key: fontScale缩放0.75-1.5/dateFmt:iso|cn|ymd|mdy/animWin/wallDim/scheme/iconSize）",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.set_prefs",
+      "type": "action",
+      "app": "settings",
+      "action": "set_prefs",
+      "title": "settings.set_prefs",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.set_prefs 参数 prefs:{key:value,...}",
+      "args_hint": "prefs:{key:value,...}",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.get_pref",
+      "type": "action",
+      "app": "settings",
+      "action": "get_pref",
+      "title": "settings.get_pref",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.get_pref 参数 key 可选",
+      "args_hint": "key 可选",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.set_theme",
+      "type": "action",
+      "app": "settings",
+      "action": "set_theme",
+      "title": "settings.set_theme",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.set_theme 参数 theme=light|dark|system|toggle",
+      "args_hint": "theme=light|dark|system|toggle",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "settings.get_state",
+      "type": "action",
+      "app": "settings",
+      "action": "get_state",
+      "title": "settings.get_state",
+      "text": "应用 设置 settings (系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等)：系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等 动作 settings.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等"
+    },
+    {
+      "id": "app:files",
+      "type": "app",
+      "app": "files",
+      "action": "",
+      "title": "文件 (files)",
+      "text": "files 文件 文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作:navigate open_path up refresh mkdir write_file open_selected rename rename_sequence organize find_large send_to_transfer vault_add get_state 页面:",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.navigate",
+      "type": "action",
+      "app": "files",
+      "action": "navigate",
+      "title": "files.navigate",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.navigate 参数 path 绝对路径",
+      "args_hint": "path 绝对路径",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.open_path",
+      "type": "action",
+      "app": "files",
+      "action": "open_path",
+      "title": "files.open_path",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_path 参数 path 绝对路径",
+      "args_hint": "path 绝对路径",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.up",
+      "type": "action",
+      "app": "files",
+      "action": "up",
+      "title": "files.up",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.up 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.refresh",
+      "type": "action",
+      "app": "files",
+      "action": "refresh",
+      "title": "files.refresh",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.mkdir",
+      "type": "action",
+      "app": "files",
+      "action": "mkdir",
+      "title": "files.mkdir",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.mkdir 参数 path 或 name",
+      "args_hint": "path 或 name",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.write_file",
+      "type": "action",
+      "app": "files",
+      "action": "write_file",
+      "title": "files.write_file",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.write_file 参数 path 或 name + content",
+      "args_hint": "path 或 name + content",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.open_selected",
+      "type": "action",
+      "app": "files",
+      "action": "open_selected",
+      "title": "files.open_selected",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_selected 参数 path",
+      "args_hint": "path",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.rename",
+      "type": "action",
+      "app": "files",
+      "action": "rename",
+      "title": "files.rename",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename 参数 path, name（同一目录内新文件名）",
+      "args_hint": "path, name（同一目录内新文件名）",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.rename_sequence",
+      "type": "action",
+      "app": "files",
+      "action": "rename_sequence",
+      "title": "files.rename_sequence",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename_sequence 参数 path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
+      "args_hint": "path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.organize",
+      "type": "action",
+      "app": "files",
+      "action": "organize",
+      "title": "files.organize",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.organize 参数 root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
+      "args_hint": "root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.find_large",
+      "type": "action",
+      "app": "files",
+      "action": "find_large",
+      "title": "files.find_large",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.find_large 参数 path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
+      "args_hint": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.send_to_transfer",
+      "type": "action",
+      "app": "files",
+      "action": "send_to_transfer",
+      "title": "files.send_to_transfer",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.send_to_transfer 参数 path",
+      "args_hint": "path",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.vault_add",
+      "type": "action",
+      "app": "files",
+      "action": "vault_add",
+      "title": "files.vault_add",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.vault_add 参数 path, move?=true",
+      "args_hint": "path, move?=true",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.get_state",
+      "type": "action",
+      "app": "files",
+      "action": "get_state",
+      "title": "files.get_state",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "app:editor",
+      "type": "app",
+      "app": "editor",
+      "action": "",
+      "title": "文本编辑 (editor)",
+      "text": "editor 文本编辑 文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作:open_path set_text append_text clear get_text save save_as create_card_html get_state 页面:",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.open_path",
+      "type": "action",
+      "app": "editor",
+      "action": "open_path",
+      "title": "editor.open_path",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.open_path 参数 path",
+      "args_hint": "path",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.set_text",
+      "type": "action",
+      "app": "editor",
+      "action": "set_text",
+      "title": "editor.set_text",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.set_text 参数 text, path?（先打开再替换）",
+      "args_hint": "text, path?（先打开再替换）",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.append_text",
+      "type": "action",
+      "app": "editor",
+      "action": "append_text",
+      "title": "editor.append_text",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.append_text 参数 text",
+      "args_hint": "text",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.clear",
+      "type": "action",
+      "app": "editor",
+      "action": "clear",
+      "title": "editor.clear",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.clear 参数 {}",
+      "args_hint": "{}",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.get_text",
+      "type": "action",
+      "app": "editor",
+      "action": "get_text",
+      "title": "editor.get_text",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.get_text 参数 {}",
+      "args_hint": "{}",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.save",
+      "type": "action",
+      "app": "editor",
+      "action": "save",
+      "title": "editor.save",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.save 参数 {}",
+      "args_hint": "{}",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.save_as",
+      "type": "action",
+      "app": "editor",
+      "action": "save_as",
+      "title": "editor.save_as",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.save_as 参数 path, text?",
+      "args_hint": "path, text?",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.create_card_html",
+      "type": "action",
+      "app": "editor",
+      "action": "create_card_html",
+      "title": "editor.create_card_html",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.create_card_html 参数 path（保存 .html 路径，如 /home/user/Desktop/card.html）",
+      "args_hint": "path（保存 .html 路径，如 /home/user/Desktop/card.html）",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "editor.get_state",
+      "type": "action",
+      "app": "editor",
+      "action": "get_state",
+      "title": "editor.get_state",
+      "text": "应用 文本编辑 editor (文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面)：文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面 动作 editor.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面"
+    },
+    {
+      "id": "app:terminal",
+      "type": "app",
+      "app": "terminal",
+      "action": "",
+      "title": "终端 (terminal)",
+      "text": "terminal 终端 内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告 动作:run system_report clear get_state 页面:",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告"
+    },
+    {
+      "id": "terminal.run",
+      "type": "action",
+      "app": "terminal",
+      "action": "run",
+      "title": "terminal.run",
+      "text": "应用 终端 terminal (内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告)：内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告 动作 terminal.run 参数 command",
+      "args_hint": "command",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告"
+    },
+    {
+      "id": "terminal.system_report",
+      "type": "action",
+      "app": "terminal",
+      "action": "system_report",
+      "title": "terminal.system_report",
+      "text": "应用 终端 terminal (内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告)：内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告 动作 terminal.system_report 参数 path?（默认 /home/user/Desktop/system-report.txt）",
+      "args_hint": "path?（默认 /home/user/Desktop/system-report.txt）",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告"
+    },
+    {
+      "id": "terminal.clear",
+      "type": "action",
+      "app": "terminal",
+      "action": "clear",
+      "title": "terminal.clear",
+      "text": "应用 终端 terminal (内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告)：内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告 动作 terminal.clear 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告"
+    },
+    {
+      "id": "terminal.get_state",
+      "type": "action",
+      "app": "terminal",
+      "action": "get_state",
+      "title": "terminal.get_state",
+      "text": "应用 终端 terminal (内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告)：内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告 动作 terminal.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告"
+    },
+    {
+      "id": "app:calc",
+      "type": "app",
+      "app": "calc",
+      "action": "",
+      "title": "计算器 (calc)",
+      "text": "calc 计算器 计算器：计算表达式 动作:set_expression clear get_state 页面:",
+      "desc": "计算器：计算表达式"
+    },
+    {
+      "id": "calc.set_expression",
+      "type": "action",
+      "app": "calc",
+      "action": "set_expression",
+      "title": "calc.set_expression",
+      "text": "应用 计算器 calc (计算器：计算表达式)：计算器：计算表达式 动作 calc.set_expression 参数 expression",
+      "args_hint": "expression",
+      "desc": "计算器：计算表达式"
+    },
+    {
+      "id": "calc.clear",
+      "type": "action",
+      "app": "calc",
+      "action": "clear",
+      "title": "calc.clear",
+      "text": "应用 计算器 calc (计算器：计算表达式)：计算器：计算表达式 动作 calc.clear 参数 {}",
+      "args_hint": "{}",
+      "desc": "计算器：计算表达式"
+    },
+    {
+      "id": "calc.get_state",
+      "type": "action",
+      "app": "calc",
+      "action": "get_state",
+      "title": "calc.get_state",
+      "text": "应用 计算器 calc (计算器：计算表达式)：计算器：计算表达式 动作 calc.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "计算器：计算表达式"
+    },
+    {
+      "id": "app:about",
+      "type": "app",
+      "app": "about",
+      "action": "",
+      "title": "关于 (about)",
+      "text": "about 关于 版本与硬件信息 动作:get_state 页面:",
+      "desc": "版本与硬件信息"
+    },
+    {
+      "id": "about.get_state",
+      "type": "action",
+      "app": "about",
+      "action": "get_state",
+      "title": "about.get_state",
+      "text": "应用 关于 about (版本与硬件信息)：版本与硬件信息 动作 about.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "版本与硬件信息"
+    },
+    {
+      "id": "app:market",
+      "type": "app",
+      "app": "market",
+      "action": "",
+      "title": "应用市场 (market)",
+      "text": "market 应用市场 应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作:list search set_category refresh install remove update_index job_status get_state 页面:",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.list",
+      "type": "action",
+      "app": "market",
+      "action": "list",
+      "title": "market.list",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.list 参数 cat?, q?",
+      "args_hint": "cat?, q?",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.search",
+      "type": "action",
+      "app": "market",
+      "action": "search",
+      "title": "market.search",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.search 参数 q",
+      "args_hint": "q",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.set_category",
+      "type": "action",
+      "app": "market",
+      "action": "set_category",
+      "title": "market.set_category",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.set_category 参数 cat（如 全部/系统/网络）",
+      "args_hint": "cat（如 全部/系统/网络）",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.refresh",
+      "type": "action",
+      "app": "market",
+      "action": "refresh",
+      "title": "market.refresh",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.install",
+      "type": "action",
+      "app": "market",
+      "action": "install",
+      "title": "market.install",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.install 参数 pkg",
+      "args_hint": "pkg",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.remove",
+      "type": "action",
+      "app": "market",
+      "action": "remove",
+      "title": "market.remove",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.remove 参数 pkg, confirm:true",
+      "args_hint": "pkg, confirm:true",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.update_index",
+      "type": "action",
+      "app": "market",
+      "action": "update_index",
+      "title": "market.update_index",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.update_index 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.job_status",
+      "type": "action",
+      "app": "market",
+      "action": "job_status",
+      "title": "market.job_status",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.job_status 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "market.get_state",
+      "type": "action",
+      "app": "market",
+      "action": "get_state",
+      "title": "market.get_state",
+      "text": "应用 应用市场 market (应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务)：应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务 动作 market.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用市场：搜索/分类 Debian 软件包、安装、卸载、更新索引、查看任务"
+    },
+    {
+      "id": "app:apps",
+      "type": "app",
+      "app": "apps",
+      "action": "",
+      "title": "应用中心 (apps)",
+      "text": "apps 应用中心 应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作:list search open refresh open_store open_compat get_state 页面:",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.list",
+      "type": "action",
+      "app": "apps",
+      "action": "list",
+      "title": "apps.list",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.list 参数 q?",
+      "args_hint": "q?",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.search",
+      "type": "action",
+      "app": "apps",
+      "action": "search",
+      "title": "apps.search",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.search 参数 q",
+      "args_hint": "q",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.open",
+      "type": "action",
+      "app": "apps",
+      "action": "open",
+      "title": "apps.open",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.open 参数 id",
+      "args_hint": "id",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.refresh",
+      "type": "action",
+      "app": "apps",
+      "action": "refresh",
+      "title": "apps.refresh",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.open_store",
+      "type": "action",
+      "app": "apps",
+      "action": "open_store",
+      "title": "apps.open_store",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.open_store 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.open_compat",
+      "type": "action",
+      "app": "apps",
+      "action": "open_compat",
+      "title": "apps.open_compat",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.open_compat 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "apps.get_state",
+      "type": "action",
+      "app": "apps",
+      "action": "get_state",
+      "title": "apps.get_state",
+      "text": "应用 应用中心 apps (应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）)：应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围） 动作 apps.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "应用中心：查看/搜索/打开内置应用（原生外部应用不在 AI 工作台隔离范围）"
+    },
+    {
+      "id": "app:vault",
+      "type": "app",
+      "app": "vault",
+      "action": "",
+      "title": "保密箱 (vault)",
+      "text": "vault 保密箱 保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作:status setup unlock lock list add extract delete preview rename set_autolock set_force_idle change_password audit get_state 页面:",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.status",
+      "type": "action",
+      "app": "vault",
+      "action": "status",
+      "title": "vault.status",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.setup",
+      "type": "action",
+      "app": "vault",
+      "action": "setup",
+      "title": "vault.setup",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.setup 参数 password(>=4位)",
+      "args_hint": "password(>=4位)",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.unlock",
+      "type": "action",
+      "app": "vault",
+      "action": "unlock",
+      "title": "vault.unlock",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.unlock 参数 password",
+      "args_hint": "password",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.lock",
+      "type": "action",
+      "app": "vault",
+      "action": "lock",
+      "title": "vault.lock",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.lock 参数 {}",
+      "args_hint": "{}",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.list",
+      "type": "action",
+      "app": "vault",
+      "action": "list",
+      "title": "vault.list",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.list 参数 {}",
+      "args_hint": "{}",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.add",
+      "type": "action",
+      "app": "vault",
+      "action": "add",
+      "title": "vault.add",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.add 参数 path 或 paths[]，move?=true",
+      "args_hint": "path 或 paths[]，move?=true",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.extract",
+      "type": "action",
+      "app": "vault",
+      "action": "extract",
+      "title": "vault.extract",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.extract 参数 id 或 name，dest?（默认 Downloads）",
+      "args_hint": "id 或 name，dest?（默认 Downloads）",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.delete",
+      "type": "action",
+      "app": "vault",
+      "action": "delete",
+      "title": "vault.delete",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.delete 参数 id 或 name，confirm:true 或条目名",
+      "args_hint": "id 或 name，confirm:true 或条目名",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.preview",
+      "type": "action",
+      "app": "vault",
+      "action": "preview",
+      "title": "vault.preview",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.preview 参数 id 或 name",
+      "args_hint": "id 或 name",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.rename",
+      "type": "action",
+      "app": "vault",
+      "action": "rename",
+      "title": "vault.rename",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.rename 参数 id 或 name，to",
+      "args_hint": "id 或 name，to",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.set_autolock",
+      "type": "action",
+      "app": "vault",
+      "action": "set_autolock",
+      "title": "vault.set_autolock",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.set_autolock 参数 minutes 0-240（0=关闭）",
+      "args_hint": "minutes 0-240（0=关闭）",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.set_force_idle",
+      "type": "action",
+      "app": "vault",
+      "action": "set_force_idle",
+      "title": "vault.set_force_idle",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.set_force_idle 参数 on=true|false",
+      "args_hint": "on=true|false",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.change_password",
+      "type": "action",
+      "app": "vault",
+      "action": "change_password",
+      "title": "vault.change_password",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.change_password 参数 old,new",
+      "args_hint": "old,new",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.audit",
+      "type": "action",
+      "app": "vault",
+      "action": "audit",
+      "title": "vault.audit",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.audit 参数 limit?（1-120）",
+      "args_hint": "limit?（1-120）",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "vault.get_state",
+      "type": "action",
+      "app": "vault",
+      "action": "get_state",
+      "title": "vault.get_state",
+      "text": "应用 保密箱 vault (保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计)：保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计 动作 vault.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "保密箱：创建/解锁/锁定、列目录、移入/提取/预览/删除/重命名、自动锁定与审计"
+    },
+    {
+      "id": "app:transfer",
+      "type": "app",
+      "app": "transfer",
+      "action": "",
+      "title": "文件互传 (transfer)",
+      "text": "transfer 文件互传 文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作:status refresh rename reset_code add_peer remove_peer select_peer select_path send save_settings open_inbox jobs delete_received get_state 页面:",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.status",
+      "type": "action",
+      "app": "transfer",
+      "action": "status",
+      "title": "transfer.status",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.refresh",
+      "type": "action",
+      "app": "transfer",
+      "action": "refresh",
+      "title": "transfer.refresh",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.rename",
+      "type": "action",
+      "app": "transfer",
+      "action": "rename",
+      "title": "transfer.rename",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.rename 参数 name",
+      "args_hint": "name",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.reset_code",
+      "type": "action",
+      "app": "transfer",
+      "action": "reset_code",
+      "title": "transfer.reset_code",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.reset_code 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.add_peer",
+      "type": "action",
+      "app": "transfer",
+      "action": "add_peer",
+      "title": "transfer.add_peer",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.add_peer 参数 addr（IP 或 IP:端口）",
+      "args_hint": "addr（IP 或 IP:端口）",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.remove_peer",
+      "type": "action",
+      "app": "transfer",
+      "action": "remove_peer",
+      "title": "transfer.remove_peer",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.remove_peer 参数 id",
+      "args_hint": "id",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.select_peer",
+      "type": "action",
+      "app": "transfer",
+      "action": "select_peer",
+      "title": "transfer.select_peer",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.select_peer 参数 id",
+      "args_hint": "id",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.select_path",
+      "type": "action",
+      "app": "transfer",
+      "action": "select_path",
+      "title": "transfer.select_path",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.select_path 参数 path",
+      "args_hint": "path",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.send",
+      "type": "action",
+      "app": "transfer",
+      "action": "send",
+      "title": "transfer.send",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.send 参数 code(6位)，path?, peer?（或先 select_path/select_peer）",
+      "args_hint": "code(6位)，path?, peer?（或先 select_path/select_peer）",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.save_settings",
+      "type": "action",
+      "app": "transfer",
+      "action": "save_settings",
+      "title": "transfer.save_settings",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.save_settings 参数 name?/port?/disc_port?/bind_ip?/iface?",
+      "args_hint": "name?/port?/disc_port?/bind_ip?/iface?",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.open_inbox",
+      "type": "action",
+      "app": "transfer",
+      "action": "open_inbox",
+      "title": "transfer.open_inbox",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.open_inbox 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.jobs",
+      "type": "action",
+      "app": "transfer",
+      "action": "jobs",
+      "title": "transfer.jobs",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.jobs 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.delete_received",
+      "type": "action",
+      "app": "transfer",
+      "action": "delete_received",
+      "title": "transfer.delete_received",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.delete_received 参数 name",
+      "args_hint": "name",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "transfer.get_state",
+      "type": "action",
+      "app": "transfer",
+      "action": "get_state",
+      "title": "transfer.get_state",
+      "text": "应用 文件互传 transfer (文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱)：文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱 动作 transfer.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "文件互传：设备名/传输码、发现与添加对端、选文件发送、设置端口/网卡、收件箱"
+    },
+    {
+      "id": "app:image",
+      "type": "app",
+      "app": "image",
+      "action": "",
+      "title": "图片查看器 (image)",
+      "text": "image 图片查看器 图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开 动作:open_path create_wallpapers system_open get_state 页面:",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开"
+    },
+    {
+      "id": "image.open_path",
+      "type": "action",
+      "app": "image",
+      "action": "open_path",
+      "title": "image.open_path",
+      "text": "应用 图片查看器 image (图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开)：图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开 动作 image.open_path 参数 path",
+      "args_hint": "path",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开"
+    },
+    {
+      "id": "image.create_wallpapers",
+      "type": "action",
+      "app": "image",
+      "action": "create_wallpapers",
+      "title": "image.create_wallpapers",
+      "text": "应用 图片查看器 image (图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开)：图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开 动作 image.create_wallpapers 参数 dir?（默认 /home/user/Desktop/壁纸）, count?=3, query?（主题描述）",
+      "args_hint": "dir?（默认 /home/user/Desktop/壁纸）, count?=3, query?（主题描述）",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开"
+    },
+    {
+      "id": "image.system_open",
+      "type": "action",
+      "app": "image",
+      "action": "system_open",
+      "title": "image.system_open",
+      "text": "应用 图片查看器 image (图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开)：图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开 动作 image.system_open 参数 {}",
+      "args_hint": "{}",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开"
+    },
+    {
+      "id": "image.get_state",
+      "type": "action",
+      "app": "image",
+      "action": "get_state",
+      "title": "image.get_state",
+      "text": "应用 图片查看器 image (图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开)：图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开 动作 image.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开"
+    },
+    {
+      "id": "app:ppt",
+      "type": "app",
+      "app": "ppt",
+      "action": "",
+      "title": "演示文稿 (ppt)",
+      "text": "ppt 演示文稿 内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作:open_path next prev go_to slide_text system_open get_state 页面:",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.open_path",
+      "type": "action",
+      "app": "ppt",
+      "action": "open_path",
+      "title": "ppt.open_path",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.open_path 参数 path",
+      "args_hint": "path",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.next",
+      "type": "action",
+      "app": "ppt",
+      "action": "next",
+      "title": "ppt.next",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.next 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.prev",
+      "type": "action",
+      "app": "ppt",
+      "action": "prev",
+      "title": "ppt.prev",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.prev 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.go_to",
+      "type": "action",
+      "app": "ppt",
+      "action": "go_to",
+      "title": "ppt.go_to",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.go_to 参数 page（1 起）",
+      "args_hint": "page（1 起）",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.slide_text",
+      "type": "action",
+      "app": "ppt",
+      "action": "slide_text",
+      "title": "ppt.slide_text",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.slide_text 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.system_open",
+      "type": "action",
+      "app": "ppt",
+      "action": "system_open",
+      "title": "ppt.system_open",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.system_open 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "ppt.get_state",
+      "type": "action",
+      "app": "ppt",
+      "action": "get_state",
+      "title": "ppt.get_state",
+      "text": "应用 演示文稿 ppt (内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字)：内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字 动作 ppt.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "内置 PPT/PPTX 查看器：翻页、跳页、读取当前页文字"
+    },
+    {
+      "id": "app:music",
+      "type": "app",
+      "app": "music",
+      "action": "",
+      "title": "音乐 (music)",
+      "text": "music 音乐 音乐播放器：播放列表、切歌、暂停、进度、音量 动作:list play shuffle pause toggle next prev seek set_volume refresh get_state 页面:",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.list",
+      "type": "action",
+      "app": "music",
+      "action": "list",
+      "title": "music.list",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.list 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.play",
+      "type": "action",
+      "app": "music",
+      "action": "play",
+      "title": "music.play",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.play 参数 index（0 起）或 name 或 path",
+      "args_hint": "index（0 起）或 name 或 path",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.shuffle",
+      "type": "action",
+      "app": "music",
+      "action": "shuffle",
+      "title": "music.shuffle",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.shuffle 参数 {}（从播放列表随机选一首播放）",
+      "args_hint": "{}（从播放列表随机选一首播放）",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.pause",
+      "type": "action",
+      "app": "music",
+      "action": "pause",
+      "title": "music.pause",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.pause 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.toggle",
+      "type": "action",
+      "app": "music",
+      "action": "toggle",
+      "title": "music.toggle",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.toggle 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.next",
+      "type": "action",
+      "app": "music",
+      "action": "next",
+      "title": "music.next",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.next 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.prev",
+      "type": "action",
+      "app": "music",
+      "action": "prev",
+      "title": "music.prev",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.prev 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.seek",
+      "type": "action",
+      "app": "music",
+      "action": "seek",
+      "title": "music.seek",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.seek 参数 seconds 或 ratio(0-1)",
+      "args_hint": "seconds 或 ratio(0-1)",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.set_volume",
+      "type": "action",
+      "app": "music",
+      "action": "set_volume",
+      "title": "music.set_volume",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.set_volume 参数 value(0-100)",
+      "args_hint": "value(0-100)",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.refresh",
+      "type": "action",
+      "app": "music",
+      "action": "refresh",
+      "title": "music.refresh",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "music.get_state",
+      "type": "action",
+      "app": "music",
+      "action": "get_state",
+      "title": "music.get_state",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+    },
+    {
+      "id": "app:video",
+      "type": "app",
+      "app": "video",
+      "action": "",
+      "title": "视频 (video)",
+      "text": "video 视频 视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作:list play pause toggle next prev seek set_volume set_speed fullscreen pip load_subtitle clear_subtitle refresh get_state 页面:",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.list",
+      "type": "action",
+      "app": "video",
+      "action": "list",
+      "title": "video.list",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.list 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.play",
+      "type": "action",
+      "app": "video",
+      "action": "play",
+      "title": "video.play",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.play 参数 index（0 起）或 name 或 path",
+      "args_hint": "index（0 起）或 name 或 path",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.pause",
+      "type": "action",
+      "app": "video",
+      "action": "pause",
+      "title": "video.pause",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.pause 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.toggle",
+      "type": "action",
+      "app": "video",
+      "action": "toggle",
+      "title": "video.toggle",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.toggle 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.next",
+      "type": "action",
+      "app": "video",
+      "action": "next",
+      "title": "video.next",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.next 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.prev",
+      "type": "action",
+      "app": "video",
+      "action": "prev",
+      "title": "video.prev",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.prev 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.seek",
+      "type": "action",
+      "app": "video",
+      "action": "seek",
+      "title": "video.seek",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.seek 参数 seconds 或 ratio(0-1)",
+      "args_hint": "seconds 或 ratio(0-1)",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.set_volume",
+      "type": "action",
+      "app": "video",
+      "action": "set_volume",
+      "title": "video.set_volume",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.set_volume 参数 value(0-100)",
+      "args_hint": "value(0-100)",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.set_speed",
+      "type": "action",
+      "app": "video",
+      "action": "set_speed",
+      "title": "video.set_speed",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.set_speed 参数 rate(0.25-4)",
+      "args_hint": "rate(0.25-4)",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.fullscreen",
+      "type": "action",
+      "app": "video",
+      "action": "fullscreen",
+      "title": "video.fullscreen",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.fullscreen 参数 on?=true|false",
+      "args_hint": "on?=true|false",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.pip",
+      "type": "action",
+      "app": "video",
+      "action": "pip",
+      "title": "video.pip",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.pip 参数 on?=true|false",
+      "args_hint": "on?=true|false",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.load_subtitle",
+      "type": "action",
+      "app": "video",
+      "action": "load_subtitle",
+      "title": "video.load_subtitle",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.load_subtitle 参数 path",
+      "args_hint": "path",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.clear_subtitle",
+      "type": "action",
+      "app": "video",
+      "action": "clear_subtitle",
+      "title": "video.clear_subtitle",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.clear_subtitle 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.refresh",
+      "type": "action",
+      "app": "video",
+      "action": "refresh",
+      "title": "video.refresh",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "video.get_state",
+      "type": "action",
+      "app": "video",
+      "action": "get_state",
+      "title": "video.get_state",
+      "text": "应用 视频 video (视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度)：视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度 动作 video.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "视频播放器：播放列表、倍速、全屏、画中画、字幕、音量、进度"
+    },
+    {
+      "id": "app:devices",
+      "type": "app",
+      "app": "devices",
+      "action": "",
+      "title": "磁盘管理 (devices)",
+      "text": "devices 磁盘管理 磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作:list refresh mount unmount fsck smart eject label format wipe mklabel get_state 页面:",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.list",
+      "type": "action",
+      "app": "devices",
+      "action": "list",
+      "title": "devices.list",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.list 参数 {}",
+      "args_hint": "{}",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.refresh",
+      "type": "action",
+      "app": "devices",
+      "action": "refresh",
+      "title": "devices.refresh",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.mount",
+      "type": "action",
+      "app": "devices",
+      "action": "mount",
+      "title": "devices.mount",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.mount 参数 device（/dev/...）",
+      "args_hint": "device（/dev/...）",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.unmount",
+      "type": "action",
+      "app": "devices",
+      "action": "unmount",
+      "title": "devices.unmount",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.unmount 参数 device",
+      "args_hint": "device",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.fsck",
+      "type": "action",
+      "app": "devices",
+      "action": "fsck",
+      "title": "devices.fsck",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.fsck 参数 device",
+      "args_hint": "device",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.smart",
+      "type": "action",
+      "app": "devices",
+      "action": "smart",
+      "title": "devices.smart",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.smart 参数 device",
+      "args_hint": "device",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.eject",
+      "type": "action",
+      "app": "devices",
+      "action": "eject",
+      "title": "devices.eject",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.eject 参数 device",
+      "args_hint": "device",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.label",
+      "type": "action",
+      "app": "devices",
+      "action": "label",
+      "title": "devices.label",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.label 参数 device,label,confirm=设备名",
+      "args_hint": "device,label,confirm=设备名",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.format",
+      "type": "action",
+      "app": "devices",
+      "action": "format",
+      "title": "devices.format",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.format 参数 device,fstype(ext4|vfat|exfat|ntfs|swap),label?,confirm=设备名",
+      "args_hint": "device,fstype(ext4|vfat|exfat|ntfs|swap),label?,confirm=设备名",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.wipe",
+      "type": "action",
+      "app": "devices",
+      "action": "wipe",
+      "title": "devices.wipe",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.wipe 参数 device,confirm=设备名",
+      "args_hint": "device,confirm=设备名",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.mklabel",
+      "type": "action",
+      "app": "devices",
+      "action": "mklabel",
+      "title": "devices.mklabel",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.mklabel 参数 device,scheme(gpt|msdos),confirm=设备名",
+      "args_hint": "device,scheme(gpt|msdos),confirm=设备名",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "devices.get_state",
+      "type": "action",
+      "app": "devices",
+      "action": "get_state",
+      "title": "devices.get_state",
+      "text": "应用 磁盘管理 devices (磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）)：磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认） 动作 devices.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "磁盘与分区：查看、挂载/卸载、检查、SMART、弹出、卷标、格式化（高危需设备名确认）"
+    },
+    {
+      "id": "app:install",
+      "type": "app",
+      "app": "install",
+      "action": "",
+      "title": "系统安装 (install)",
+      "text": "install 系统安装 安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作:list_disks plan status start reboot refresh get_state 页面:",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.list_disks",
+      "type": "action",
+      "app": "install",
+      "action": "list_disks",
+      "title": "install.list_disks",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.list_disks 参数 {}",
+      "args_hint": "{}",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.plan",
+      "type": "action",
+      "app": "install",
+      "action": "plan",
+      "title": "install.plan",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.plan 参数 disk（/dev/...）",
+      "args_hint": "disk（/dev/...）",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.status",
+      "type": "action",
+      "app": "install",
+      "action": "status",
+      "title": "install.status",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.start",
+      "type": "action",
+      "app": "install",
+      "action": "start",
+      "title": "install.start",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.start 参数 disk, confirm:'ERASE', erase_disk:true, username?, password?",
+      "args_hint": "disk, confirm:'ERASE', erase_disk:true, username?, password?",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.reboot",
+      "type": "action",
+      "app": "install",
+      "action": "reboot",
+      "title": "install.reboot",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.reboot 参数 {}",
+      "args_hint": "{}",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.refresh",
+      "type": "action",
+      "app": "install",
+      "action": "refresh",
+      "title": "install.refresh",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "install.get_state",
+      "type": "action",
+      "app": "install",
+      "action": "get_state",
+      "title": "install.get_state",
+      "text": "应用 系统安装 install (安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认)：安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认 动作 install.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "安装 ploxOS 到磁盘：查看磁盘、安装方案、进度；写盘需 ERASE+erase_disk 双重确认"
+    },
+    {
+      "id": "app:printer",
+      "type": "app",
+      "app": "printer",
+      "action": "",
+      "title": "打印 (printer)",
+      "text": "printer 打印 CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作:status install_cups add action remove list_models refresh get_state 页面:",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.status",
+      "type": "action",
+      "app": "printer",
+      "action": "status",
+      "title": "printer.status",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.install_cups",
+      "type": "action",
+      "app": "printer",
+      "action": "install_cups",
+      "title": "printer.install_cups",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.install_cups 参数 {}",
+      "args_hint": "{}",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.add",
+      "type": "action",
+      "app": "printer",
+      "action": "add",
+      "title": "printer.add",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.add 参数 name,uri,model?,default?",
+      "args_hint": "name,uri,model?,default?",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.action",
+      "type": "action",
+      "app": "printer",
+      "action": "action",
+      "title": "printer.action",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.action 参数 act(default|test|enable|disable|cancel),name",
+      "args_hint": "act(default|test|enable|disable|cancel),name",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.remove",
+      "type": "action",
+      "app": "printer",
+      "action": "remove",
+      "title": "printer.remove",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.remove 参数 name",
+      "args_hint": "name",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.list_models",
+      "type": "action",
+      "app": "printer",
+      "action": "list_models",
+      "title": "printer.list_models",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.list_models 参数 q?",
+      "args_hint": "q?",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.refresh",
+      "type": "action",
+      "app": "printer",
+      "action": "refresh",
+      "title": "printer.refresh",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "printer.get_state",
+      "type": "action",
+      "app": "printer",
+      "action": "get_state",
+      "title": "printer.get_state",
+      "text": "应用 打印 printer (CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务)：CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务 动作 printer.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "CUPS 打印：状态、安装服务、添加/删除打印机、设为默认/测试/启用/禁用/取消任务"
+    },
+    {
+      "id": "app:devtools",
+      "type": "app",
+      "app": "devtools",
+      "action": "",
+      "title": "开发者 (devtools)",
+      "text": "devtools 开发者 开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作:open_tab monitor logs sandbox set_sandbox session set_session tablet power_policy set_power_policy lock_wallpaper clear_lock_wallpaper backup_list backup_export backup_import update_status update_start update_cancel refresh get_state 页面:",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.open_tab",
+      "type": "action",
+      "app": "devtools",
+      "action": "open_tab",
+      "title": "devtools.open_tab",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.open_tab 参数 tab=monitor|logs|sandbox|session|tablet",
+      "args_hint": "tab=monitor|logs|sandbox|session|tablet",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.monitor",
+      "type": "action",
+      "app": "devtools",
+      "action": "monitor",
+      "title": "devtools.monitor",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.monitor 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.logs",
+      "type": "action",
+      "app": "devtools",
+      "action": "logs",
+      "title": "devtools.logs",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.logs 参数 source,lines?",
+      "args_hint": "source,lines?",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.sandbox",
+      "type": "action",
+      "app": "devtools",
+      "action": "sandbox",
+      "title": "devtools.sandbox",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.sandbox 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.set_sandbox",
+      "type": "action",
+      "app": "devtools",
+      "action": "set_sandbox",
+      "title": "devtools.set_sandbox",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.set_sandbox 参数 app,files(none|read|write)?,network?,background?",
+      "args_hint": "app,files(none|read|write)?,network?,background?",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.session",
+      "type": "action",
+      "app": "devtools",
+      "action": "session",
+      "title": "devtools.session",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.session 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.set_session",
+      "type": "action",
+      "app": "devtools",
+      "action": "set_session",
+      "title": "devtools.set_session",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.set_session 参数 protocol(x11|wayland),wayland_compositor?",
+      "args_hint": "protocol(x11|wayland),wayland_compositor?",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.tablet",
+      "type": "action",
+      "app": "devtools",
+      "action": "tablet",
+      "title": "devtools.tablet",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.tablet 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.power_policy",
+      "type": "action",
+      "app": "devtools",
+      "action": "power_policy",
+      "title": "devtools.power_policy",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.power_policy 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.set_power_policy",
+      "type": "action",
+      "app": "devtools",
+      "action": "set_power_policy",
+      "title": "devtools.set_power_policy",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.set_power_policy 参数 plugged?/battery?:{screenOff,sleep,performance}",
+      "args_hint": "plugged?/battery?:{screenOff,sleep,performance}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.lock_wallpaper",
+      "type": "action",
+      "app": "devtools",
+      "action": "lock_wallpaper",
+      "title": "devtools.lock_wallpaper",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.lock_wallpaper 参数 path",
+      "args_hint": "path",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.clear_lock_wallpaper",
+      "type": "action",
+      "app": "devtools",
+      "action": "clear_lock_wallpaper",
+      "title": "devtools.clear_lock_wallpaper",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.clear_lock_wallpaper 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.backup_list",
+      "type": "action",
+      "app": "devtools",
+      "action": "backup_list",
+      "title": "devtools.backup_list",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.backup_list 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.backup_export",
+      "type": "action",
+      "app": "devtools",
+      "action": "backup_export",
+      "title": "devtools.backup_export",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.backup_export 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.backup_import",
+      "type": "action",
+      "app": "devtools",
+      "action": "backup_import",
+      "title": "devtools.backup_import",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.backup_import 参数 path",
+      "args_hint": "path",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.update_status",
+      "type": "action",
+      "app": "devtools",
+      "action": "update_status",
+      "title": "devtools.update_status",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.update_status 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.update_start",
+      "type": "action",
+      "app": "devtools",
+      "action": "update_start",
+      "title": "devtools.update_start",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.update_start 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.update_cancel",
+      "type": "action",
+      "app": "devtools",
+      "action": "update_cancel",
+      "title": "devtools.update_cancel",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.update_cancel 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.refresh",
+      "type": "action",
+      "app": "devtools",
+      "action": "refresh",
+      "title": "devtools.refresh",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "devtools.get_state",
+      "type": "action",
+      "app": "devtools",
+      "action": "get_state",
+      "title": "devtools.get_state",
+      "text": "应用 开发者 devtools (开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新)：开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新 动作 devtools.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "开发者工具：性能监控、日志、沙箱权限、会话协议、手绘板、电源策略、锁屏壁纸、备份、系统更新"
+    },
+    {
+      "id": "app:guard",
+      "type": "app",
+      "app": "guard",
+      "action": "",
+      "title": "系统保护 (guard)",
+      "text": "guard 系统保护 桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作:status refresh restart_desktop free_memory get_state 页面:",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "guard.status",
+      "type": "action",
+      "app": "guard",
+      "action": "status",
+      "title": "guard.status",
+      "text": "应用 系统保护 guard (桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）)：桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作 guard.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "guard.refresh",
+      "type": "action",
+      "app": "guard",
+      "action": "refresh",
+      "title": "guard.refresh",
+      "text": "应用 系统保护 guard (桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）)：桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作 guard.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "guard.restart_desktop",
+      "type": "action",
+      "app": "guard",
+      "action": "restart_desktop",
+      "title": "guard.restart_desktop",
+      "text": "应用 系统保护 guard (桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）)：桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作 guard.restart_desktop 参数 confirm:'RESTART'",
+      "args_hint": "confirm:'RESTART'",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "guard.free_memory",
+      "type": "action",
+      "app": "guard",
+      "action": "free_memory",
+      "title": "guard.free_memory",
+      "text": "应用 系统保护 guard (桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）)：桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作 guard.free_memory 参数 confirm:'FREE'",
+      "args_hint": "confirm:'FREE'",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "guard.get_state",
+      "type": "action",
+      "app": "guard",
+      "action": "get_state",
+      "title": "guard.get_state",
+      "text": "应用 系统保护 guard (桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）)：桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认） 动作 guard.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "桌面守护：体检、重启桌面、停止 AI 释放内存（高危动作会中断任务，需显式确认）"
+    },
+    {
+      "id": "app:defaults",
+      "type": "app",
+      "app": "defaults",
+      "action": "",
+      "title": "默认应用 (defaults)",
+      "text": "defaults 默认应用 按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作:list set set_many reset get_state 页面:",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "defaults.list",
+      "type": "action",
+      "app": "defaults",
+      "action": "list",
+      "title": "defaults.list",
+      "text": "应用 默认应用 defaults (按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）)：按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作 defaults.list 参数 {}",
+      "args_hint": "{}",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "defaults.set",
+      "type": "action",
+      "app": "defaults",
+      "action": "set",
+      "title": "defaults.set",
+      "text": "应用 默认应用 defaults (按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）)：按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作 defaults.set 参数 kind,app",
+      "args_hint": "kind,app",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "defaults.set_many",
+      "type": "action",
+      "app": "defaults",
+      "action": "set_many",
+      "title": "defaults.set_many",
+      "text": "应用 默认应用 defaults (按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）)：按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作 defaults.set_many 参数 defaults:{kind:app,...}（或直接传映射）",
+      "args_hint": "defaults:{kind:app,...}（或直接传映射）",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "defaults.reset",
+      "type": "action",
+      "app": "defaults",
+      "action": "reset",
+      "title": "defaults.reset",
+      "text": "应用 默认应用 defaults (按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）)：按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作 defaults.reset 参数 {}",
+      "args_hint": "{}",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "defaults.get_state",
+      "type": "action",
+      "app": "defaults",
+      "action": "get_state",
+      "title": "defaults.get_state",
+      "text": "应用 默认应用 defaults (按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）)：按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive） 动作 defaults.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "按文件类型设置默认应用（image/video/music/text/pdf/doc/sheet/ppt/archive）"
+    },
+    {
+      "id": "app:net",
+      "type": "app",
+      "app": "net",
+      "action": "",
+      "title": "网络连接 (net)",
+      "text": "net 网络连接 网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作:status scan connect wired_up repair restart_nm wifi_power refresh get_state 页面:",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.status",
+      "type": "action",
+      "app": "net",
+      "action": "status",
+      "title": "net.status",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.scan",
+      "type": "action",
+      "app": "net",
+      "action": "scan",
+      "title": "net.scan",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.scan 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.connect",
+      "type": "action",
+      "app": "net",
+      "action": "connect",
+      "title": "net.connect",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.connect 参数 ssid,password?",
+      "args_hint": "ssid,password?",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.wired_up",
+      "type": "action",
+      "app": "net",
+      "action": "wired_up",
+      "title": "net.wired_up",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.wired_up 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.repair",
+      "type": "action",
+      "app": "net",
+      "action": "repair",
+      "title": "net.repair",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.repair 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.restart_nm",
+      "type": "action",
+      "app": "net",
+      "action": "restart_nm",
+      "title": "net.restart_nm",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.restart_nm 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.wifi_power",
+      "type": "action",
+      "app": "net",
+      "action": "wifi_power",
+      "title": "net.wifi_power",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.wifi_power 参数 on=true|false",
+      "args_hint": "on=true|false",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.refresh",
+      "type": "action",
+      "app": "net",
+      "action": "refresh",
+      "title": "net.refresh",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "net.get_state",
+      "type": "action",
+      "app": "net",
+      "action": "get_state",
+      "title": "net.get_state",
+      "text": "应用 网络连接 net (网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager)：网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager 动作 net.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "网络设置：Wi-Fi 扫描/开关/连接、有线重连、修复、重启 NetworkManager"
+    },
+    {
+      "id": "app:compat",
+      "type": "app",
+      "app": "compat",
+      "action": "",
+      "title": "兼容层 (compat)",
+      "text": "compat 兼容层 Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作:status install_wine wine_progress wine_check prefix_init prefix_create prefix_backup prefix_reset prefix_delete install_component scan_apps register_app unregister_app pe_info run_win run_appimage refresh get_state 页面:",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.status",
+      "type": "action",
+      "app": "compat",
+      "action": "status",
+      "title": "compat.status",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.status 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.install_wine",
+      "type": "action",
+      "app": "compat",
+      "action": "install_wine",
+      "title": "compat.install_wine",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.install_wine 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.wine_progress",
+      "type": "action",
+      "app": "compat",
+      "action": "wine_progress",
+      "title": "compat.wine_progress",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.wine_progress 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.wine_check",
+      "type": "action",
+      "app": "compat",
+      "action": "wine_check",
+      "title": "compat.wine_check",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.wine_check 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.prefix_init",
+      "type": "action",
+      "app": "compat",
+      "action": "prefix_init",
+      "title": "compat.prefix_init",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.prefix_init 参数 name?（默认当前/ default）",
+      "args_hint": "name?（默认当前/ default）",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.prefix_create",
+      "type": "action",
+      "app": "compat",
+      "action": "prefix_create",
+      "title": "compat.prefix_create",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.prefix_create 参数 name?",
+      "args_hint": "name?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.prefix_backup",
+      "type": "action",
+      "app": "compat",
+      "action": "prefix_backup",
+      "title": "compat.prefix_backup",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.prefix_backup 参数 name?",
+      "args_hint": "name?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.prefix_reset",
+      "type": "action",
+      "app": "compat",
+      "action": "prefix_reset",
+      "title": "compat.prefix_reset",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.prefix_reset 参数 name?,confirm:name",
+      "args_hint": "name?,confirm:name",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.prefix_delete",
+      "type": "action",
+      "app": "compat",
+      "action": "prefix_delete",
+      "title": "compat.prefix_delete",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.prefix_delete 参数 name?,confirm:name",
+      "args_hint": "name?,confirm:name",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.install_component",
+      "type": "action",
+      "app": "compat",
+      "action": "install_component",
+      "title": "compat.install_component",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.install_component 参数 component,prefix?",
+      "args_hint": "component,prefix?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.scan_apps",
+      "type": "action",
+      "app": "compat",
+      "action": "scan_apps",
+      "title": "compat.scan_apps",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.scan_apps 参数 prefix?",
+      "args_hint": "prefix?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.register_app",
+      "type": "action",
+      "app": "compat",
+      "action": "register_app",
+      "title": "compat.register_app",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.register_app 参数 path,prefix?",
+      "args_hint": "path,prefix?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.unregister_app",
+      "type": "action",
+      "app": "compat",
+      "action": "unregister_app",
+      "title": "compat.unregister_app",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.unregister_app 参数 id",
+      "args_hint": "id",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.pe_info",
+      "type": "action",
+      "app": "compat",
+      "action": "pe_info",
+      "title": "compat.pe_info",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.pe_info 参数 path",
+      "args_hint": "path",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.run_win",
+      "type": "action",
+      "app": "compat",
+      "action": "run_win",
+      "title": "compat.run_win",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.run_win 参数 path,prefix?,force?",
+      "args_hint": "path,prefix?,force?",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.run_appimage",
+      "type": "action",
+      "app": "compat",
+      "action": "run_appimage",
+      "title": "compat.run_appimage",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.run_appimage 参数 path",
+      "args_hint": "path",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.refresh",
+      "type": "action",
+      "app": "compat",
+      "action": "refresh",
+      "title": "compat.refresh",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.refresh 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "compat.get_state",
+      "type": "action",
+      "app": "compat",
+      "action": "get_state",
+      "title": "compat.get_state",
+      "text": "应用 兼容层 compat (Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）)：Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口） 动作 compat.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "Wine/AppImage 兼容层：状态、安装/检查 Wine、Wine 前缀管理、组件、扫描/登记 exe、PE 信息（启动类为原生窗口）"
+    },
+    {
+      "id": "app:browser",
+      "type": "app",
+      "app": "browser",
+      "action": "",
+      "title": "浏览器 (browser)",
+      "text": "browser 浏览器 浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作:search open_path list_tabs close_tabs save_links get_state 页面:",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.search",
+      "type": "action",
+      "app": "browser",
+      "action": "search",
+      "title": "browser.search",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.search 参数 query（搜索关键词，如 Linux 桌面美化教程）",
+      "args_hint": "query（搜索关键词，如 Linux 桌面美化教程）",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.open_path",
+      "type": "action",
+      "app": "browser",
+      "action": "open_path",
+      "title": "browser.open_path",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.open_path 参数 path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
+      "args_hint": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.list_tabs",
+      "type": "action",
+      "app": "browser",
+      "action": "list_tabs",
+      "title": "browser.list_tabs",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.list_tabs 参数 {}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
+      "args_hint": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.close_tabs",
+      "type": "action",
+      "app": "browser",
+      "action": "close_tabs",
+      "title": "browser.close_tabs",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.close_tabs 参数 duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
+      "args_hint": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.save_links",
+      "type": "action",
+      "app": "browser",
+      "action": "save_links",
+      "title": "browser.save_links",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.save_links 参数 path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
+      "args_hint": "path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.get_state",
+      "type": "action",
+      "app": "browser",
+      "action": "get_state",
+      "title": "browser.get_state",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "app:screenshot",
+      "type": "app",
+      "app": "screenshot",
+      "action": "",
+      "title": "截图工具 (screenshot)",
+      "text": "screenshot 截图工具 截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间 动作:capture get_state 页面:",
+      "desc": "截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间"
+    },
+    {
+      "id": "screenshot.capture",
+      "type": "action",
+      "app": "screenshot",
+      "action": "capture",
+      "title": "screenshot.capture",
+      "text": "应用 截图工具 screenshot (截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间)：截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间 动作 screenshot.capture 参数 dir?（默认 /home/user/Desktop/screenshot）, prefix?=Screenshot, filename?（可选）",
+      "args_hint": "dir?（默认 /home/user/Desktop/screenshot）, prefix?=Screenshot, filename?（可选）",
+      "desc": "截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间"
+    },
+    {
+      "id": "screenshot.get_state",
+      "type": "action",
+      "app": "screenshot",
+      "action": "get_state",
+      "title": "screenshot.get_state",
+      "text": "应用 截图工具 screenshot (截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间)：截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间 动作 screenshot.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间"
+    },
+    {
+      "id": "app:assistant",
+      "type": "app",
+      "app": "assistant",
+      "action": "",
+      "title": "AI 提问 (assistant)",
+      "text": "assistant AI 提问 ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作:set_mode send clear open_models get_state 页面:",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.set_mode",
+      "type": "action",
+      "app": "assistant",
+      "action": "set_mode",
+      "title": "assistant.set_mode",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.set_mode 参数 mode=chat|operate",
+      "args_hint": "mode=chat|operate",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.send",
+      "type": "action",
+      "app": "assistant",
+      "action": "send",
+      "title": "assistant.send",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.send 参数 text",
+      "args_hint": "text",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.clear",
+      "type": "action",
+      "app": "assistant",
+      "action": "clear",
+      "title": "assistant.clear",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.clear 参数 {}",
+      "args_hint": "{}",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.open_models",
+      "type": "action",
+      "app": "assistant",
+      "action": "open_models",
+      "title": "assistant.open_models",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.open_models 参数 {}",
+      "args_hint": "{}",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.get_state",
+      "type": "action",
+      "app": "assistant",
+      "action": "get_state",
+      "title": "assistant.get_state",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.get_state 参数 {}",
+      "args_hint": "{}",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "tool:open_app",
+      "type": "tool",
+      "app": "",
+      "action": "open_app",
+      "title": "核心工具 open_app",
+      "text": "工具 open_app：在 AI 工作台打开一个内置 Web 应用；未打开应用前先调用。 参数 app_id（应用 id，如 settings/editor/calc）",
+      "desc": "在 AI 工作台打开一个内置 Web 应用；未打开应用前先调用。",
+      "args_hint": "app_id（应用 id，如 settings/editor/calc）"
+    },
+    {
+      "id": "tool:app_action",
+      "type": "tool",
+      "app": "",
+      "action": "app_action",
+      "title": "核心工具 app_action",
+      "text": "工具 app_action：调用已打开内置应用的语义动作，优先于逐控件点击。 参数 app（应用id）, command（动作名，如 set_pref）, args（参数对象）",
+      "desc": "调用已打开内置应用的语义动作，优先于逐控件点击。",
+      "args_hint": "app（应用id）, command（动作名，如 set_pref）, args（参数对象）"
+    },
+    {
+      "id": "tool:notify",
+      "type": "tool",
+      "app": "",
+      "action": "notify",
+      "title": "核心工具 notify",
+      "text": "工具 notify：发送系统通知给用户（写入通知中心并弹出灵动岛/系统通知）。 参数 title, text, tone?:info|ok|warn",
+      "desc": "发送系统通知给用户（写入通知中心并弹出灵动岛/系统通知）。",
+      "args_hint": "title, text, tone?:info|ok|warn"
+    },
+    {
+      "id": "tool:update_plan",
+      "type": "tool",
+      "app": "",
+      "action": "update_plan",
+      "title": "核心工具 update_plan",
+      "text": "工具 update_plan：多任务先列出全部子任务的标题和状态；每完成一项立刻标 done，全部完成才 finish。 参数 tasks:[{title,status:pending|doing|done}]",
+      "desc": "多任务先列出全部子任务的标题和状态；每完成一项立刻标 done，全部完成才 finish。",
+      "args_hint": "tasks:[{title,status:pending|doing|done}]"
+    },
+    {
+      "id": "tool:finish",
+      "type": "tool",
+      "app": "",
+      "action": "finish",
+      "title": "核心工具 finish",
+      "text": "工具 finish：全部子任务真实完成后结束任务并汇报实际结果；还有未完成子任务会被拒绝。 参数 summary（写明路径/字数/修改的设置）",
+      "desc": "全部子任务真实完成后结束任务并汇报实际结果；还有未完成子任务会被拒绝。",
+      "args_hint": "summary（写明路径/字数/修改的设置）"
+    },
+    {
+      "id": "tool:click",
+      "type": "tool",
+      "app": "",
+      "action": "click",
+      "title": "核心工具 click",
+      "text": "工具 click：点击 targets 中的 target_id；支持左右中键、双击、修饰键、控件内相对位置、长按。 参数 target_id, button?, count?, modifiers?, at?, hold_ms?",
+      "desc": "点击 targets 中的 target_id；支持左右中键、双击、修饰键、控件内相对位置、长按。",
+      "args_hint": "target_id, button?, count?, modifiers?, at?, hold_ms?"
+    },
+    {
+      "id": "tool:hover",
+      "type": "tool",
+      "app": "",
+      "action": "hover",
+      "title": "核心工具 hover",
+      "text": "工具 hover：悬停到 target_id，可等悬浮菜单出现；leave=true 移出。 参数 target_id, duration_ms?, at?, leave?",
+      "desc": "悬停到 target_id，可等悬浮菜单出现；leave=true 移出。",
+      "args_hint": "target_id, duration_ms?, at?, leave?"
+    },
+    {
+      "id": "tool:drag",
+      "type": "tool",
+      "app": "",
+      "action": "drag",
+      "title": "核心工具 drag",
+      "text": "工具 drag：从 target_id 拖拽到另一个目标或偏移像素。 参数 target_id, to_target_id?/to?/dx?/dy?, steps?, duration_ms?",
+      "desc": "从 target_id 拖拽到另一个目标或偏移像素。",
+      "args_hint": "target_id, to_target_id?/to?/dx?/dy?, steps?, duration_ms?"
+    },
+    {
+      "id": "tool:wheel",
+      "type": "tool",
+      "app": "",
+      "action": "wheel",
+      "title": "核心工具 wheel",
+      "text": "工具 wheel：在目标所在可滚动区域滚动滚轮。 参数 target_id, dy, dx?, times?",
+      "desc": "在目标所在可滚动区域滚动滚轮。",
+      "args_hint": "target_id, dy, dx?, times?"
+    },
+    {
+      "id": "tool:scroll_to",
+      "type": "tool",
+      "app": "",
+      "action": "scroll_to",
+      "title": "核心工具 scroll_to",
+      "text": "工具 scroll_to：把最近可滚动容器滚到 top/bottom/left/right 或指定 x/y。 参数 target_id, to?/x?/y?",
+      "desc": "把最近可滚动容器滚到 top/bottom/left/right 或指定 x/y。",
+      "args_hint": "target_id, to?/x?/y?"
+    },
+    {
+      "id": "tool:key",
+      "type": "tool",
+      "app": "",
+      "action": "key",
+      "title": "核心工具 key",
+      "text": "工具 key：向控件发送按键，如 Enter/Escape/Tab/ArrowDown/ctrl+a。 参数 target_id, key, modifiers?, count?",
+      "desc": "向控件发送按键，如 Enter/Escape/Tab/ArrowDown/ctrl+a。",
+      "args_hint": "target_id, key, modifiers?, count?"
+    },
+    {
+      "id": "tool:focus",
+      "type": "tool",
+      "app": "",
+      "action": "focus",
+      "title": "核心工具 focus",
+      "text": "工具 focus：聚焦输入控件，select=true 时全选文本。 参数 target_id, select?",
+      "desc": "聚焦输入控件，select=true 时全选文本。",
+      "args_hint": "target_id, select?"
+    },
+    {
+      "id": "tool:set_checked",
+      "type": "tool",
+      "app": "",
+      "action": "set_checked",
+      "title": "核心工具 set_checked",
+      "text": "工具 set_checked：设置复选框/单选框/开关的勾选状态。 参数 target_id, checked",
+      "desc": "设置复选框/单选框/开关的勾选状态。",
+      "args_hint": "target_id, checked"
+    },
+    {
+      "id": "tool:type",
+      "type": "tool",
+      "app": "",
+      "action": "type",
+      "title": "核心工具 type",
+      "text": "工具 type：向指定输入框追加输入文本。 参数 target_id, text, submit?",
+      "desc": "向指定输入框追加输入文本。",
+      "args_hint": "target_id, text, submit?"
+    },
+    {
+      "id": "tool:set_value",
+      "type": "tool",
+      "app": "",
+      "action": "set_value",
+      "title": "核心工具 set_value",
+      "text": "工具 set_value：设置输入框/文本域/下拉框/复选框的值；下拉可按 label 选择。 参数 target_id, value, select_by:value|label|index",
+      "desc": "设置输入框/文本域/下拉框/复选框的值；下拉可按 label 选择。",
+      "args_hint": "target_id, value, select_by:value|label|index"
+    },
+    {
+      "id": "tool:wait_for",
+      "type": "tool",
+      "app": "",
+      "action": "wait_for",
+      "title": "核心工具 wait_for",
+      "text": "工具 wait_for：等待目标出现或消失；异步界面变化时使用。 参数 app?, role?, label_contains?, text_contains?, absent?, timeout_ms?",
+      "desc": "等待目标出现或消失；异步界面变化时使用。",
+      "args_hint": "app?, role?, label_contains?, text_contains?, absent?, timeout_ms?"
+    },
+    {
+      "id": "tool:window",
+      "type": "tool",
+      "app": "",
+      "action": "window",
+      "title": "核心工具 window",
+      "text": "工具 window：操作 AI 工作台窗口，id 以 ai: 开头。 参数 id, cmd:focus|min|close",
+      "desc": "操作 AI 工作台窗口，id 以 ai: 开头。",
+      "args_hint": "id, cmd:focus|min|close"
+    },
+    {
+      "id": "system.paths",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "ploxOS 路径约定",
+      "text": "ploxOS 路径约定：桌面目录是 /home/user/Desktop；下载目录 /home/user/Downloads；用户主目录 /home/user。写文件必须使用绝对路径。",
+      "desc": "桌面目录是 /home/user/Desktop；下载目录 /home/user/Downloads；用户主目录 /home/user。写文件必须使用绝对路径。"
+    },
+    {
+      "id": "system.workspace",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "AI 工作台边界",
+      "text": "AI 工作台边界：AI 只能在隔离的 AI 工作台操作 25 个内置 Web 应用（含轻量 browser 搜索/预览窗口与 screenshot 截图工具），不能操作用户主桌面与原生应用 writer/sheetapp/pdf/mailapp；任务结束自动销毁 AI 窗口。",
+      "desc": "AI 只能在隔离的 AI 工作台操作 25 个内置 Web 应用（含轻量 browser 搜索/预览窗口与 screenshot 截图工具），不能操作用户主桌面与原生应用 writer/sheetapp/pdf/mailapp；任务结束自动销毁 AI 窗口。"
+    },
+    {
+      "id": "system.file_write",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "写文本文件流程",
+      "text": "写文本文件流程：每条一个 JSON：editor.open_path(path=\"/home/user/Desktop/文件名.md\") → editor.set_text(text=\"正文\") → editor.save()；路径用目标给出的绝对路径。",
+      "desc": "每条一个 JSON：editor.open_path(path=\"/home/user/Desktop/文件名.md\") → editor.set_text(text=\"正文\") → editor.save()；路径用目标给出的绝对路径。"
+    },
+    {
+      "id": "system.settings",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "设置调用示例",
+      "text": "设置调用示例：深色 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_theme\",\"args\":{\"theme\":\"dark\"}}}；缩放 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_pref\",\"args\":{\"key\":\"fontScale\",\"value\":1.15}}}；ISO日期 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_pref\",\"args\":{\"key\":\"dateFmt\",\"value\":\"iso\"}}}；窗口动画 key=animWin,value=true/false。",
+      "desc": "深色 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_theme\",\"args\":{\"theme\":\"dark\"}}}；缩放 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_pref\",\"args\":{\"key\":\"fontScale\",\"value\":1.15}}}；ISO日期 {\"tool\":\"app_action\",\"args\":{\"app\":\"settings\",\"command\":\"set_pref\",\"args\":{\"key\":\"dateFmt\",\"value\":\"iso\"}}}；窗口动画 key=animWin,value=true/false。"
+    },
+    {
+      "id": "system.calc",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "计算器调用示例",
+      "text": "计算器调用示例：{\"tool\":\"app_action\",\"args\":{\"app\":\"calc\",\"command\":\"set_expression\",\"args\":{\"expression\":\"25*4\"}}}；expression 填要计算的表达式，一次一个 JSON。",
+      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"calc\",\"command\":\"set_expression\",\"args\":{\"expression\":\"25*4\"}}}；expression 填要计算的表达式，一次一个 JSON。"
+    },
+    {
+      "id": "system.multi_task",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "多任务执行顺序",
+      "text": "多任务执行顺序：目标含多个子任务时先 update_plan 列出全部子任务；每完成一项立即 update_plan 标 done，再进行下一项；全部完成后调用 finish。不要只打开应用就结束。",
+      "desc": "目标含多个子任务时先 update_plan 列出全部子任务；每完成一项立即 update_plan 标 done，再进行下一项；全部完成后调用 finish。不要只打开应用就结束。"
+    },
+    {
+      "id": "system.unsupported",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "原生应用限制",
+      "text": "原生应用限制：原生 GTK 应用 writer/sheetapp/pdf/mailapp 不在 AI 工作台；浏览器需求改用 AI 工作台内置的轻量 browser（app_id=browser，动作 search 调 B 站视频搜索）。",
+      "desc": "原生 GTK 应用 writer/sheetapp/pdf/mailapp 不在 AI 工作台；浏览器需求改用 AI 工作台内置的轻量 browser（app_id=browser，动作 search 调 B 站视频搜索）。"
+    },
+    {
+      "id": "system.browser",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "浏览器 B 站搜索与摘要",
+      "text": "浏览器 B 站搜索与摘要：打开浏览器：{\"tool\":\"open_app\",\"args\":{\"app_id\":\"browser\"}}；搜索：{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"search\",\"args\":{\"query\":\"Linux 桌面美化教程\"}}}；结果会写入 /tmp/ploxos-browser-last-search.json，摘要保存用 editor.save_as(path=\"/home/user/Desktop/b站摘要.txt\", text=\"整理后的前3标题与简介\")。",
+      "desc": "打开浏览器：{\"tool\":\"open_app\",\"args\":{\"app_id\":\"browser\"}}；搜索：{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"search\",\"args\":{\"query\":\"Linux 桌面美化教程\"}}}；结果会写入 /tmp/ploxos-browser-last-search.json，摘要保存用 editor.save_as(path=\"/home/user/Desktop/b站摘要.txt\", text=\"整理后的前3标题与简介\")。"
+    },
+    {
+      "id": "system.files_rename",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "文件按修改时间批量重命名",
+      "text": "文件按修改时间批量重命名：需要把图片文件夹 PNG 按修改时间连续命名时：open_app files → app_action files.navigate(path=\"/home/user/Pictures\") → app_action files.rename_sequence({\"path\":\"/home/user/Pictures\",\"ext\":\".png\",\"prefix\":\"img_\",\"start\":1,\"digits\":3,\"order\":\"mtime_asc\"})；mtime 升序=最旧为 img_001.png，server 用两阶段改名避免覆盖。",
+      "desc": "需要把图片文件夹 PNG 按修改时间连续命名时：open_app files → app_action files.navigate(path=\"/home/user/Pictures\") → app_action files.rename_sequence({\"path\":\"/home/user/Pictures\",\"ext\":\".png\",\"prefix\":\"img_\",\"start\":1,\"digits\":3,\"order\":\"mtime_asc\"})；mtime 升序=最旧为 img_001.png，server 用两阶段改名避免覆盖。"
+    },
+    {
+      "id": "system.status",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "记录时间与剩余内存",
+      "text": "记录时间与剩余内存：记事本=AI 工作台 editor。status.txt 示例：\"记录时间：2026-01-01 12:00:00\n剩余内存：约 3.2 GB（MemAvailable: 3355443 kB）\"，用 app_action editor.save_as(path=\"/home/user/Desktop/status.txt\", text=\"...\") 保存。剩余内存读 /proc/meminfo 的 MemAvailable。",
+      "desc": "记事本=AI 工作台 editor。status.txt 示例：\"记录时间：2026-01-01 12:00:00\n剩余内存：约 3.2 GB（MemAvailable: 3355443 kB）\"，用 app_action editor.save_as(path=\"/home/user/Desktop/status.txt\", text=\"...\") 保存。剩余内存读 /proc/meminfo 的 MemAvailable。"
+    },
+    {
+      "id": "system.music",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "音乐随机播放与音量",
+      "text": "音乐随机播放与音量：open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；可用 music.get_state 读取当前曲目/音量/播放状态。",
+      "desc": "open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；可用 music.get_state 读取当前曲目/音量/播放状态。"
+    },
+    {
+      "id": "system.report",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "系统状态报告（磁盘/CPU/内存）",
+      "text": "系统状态报告（磁盘/CPU/内存）：打开终端 {\"tool\":\"open_app\",\"args\":{\"app_id\":\"terminal\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"terminal\",\"command\":\"system_report\",\"args\":{\"path\":\"/home/user/Desktop/system-report.txt\"}}}；stdout/文件包含磁盘占用、CPU 使用率与 内存剩余/使用率；完成后调用 notify(title=\"系统状态报告已完成\",text=\"报告已保存到桌面 system-report.txt\",tone=\"ok\") 通知用户。",
+      "desc": "打开终端 {\"tool\":\"open_app\",\"args\":{\"app_id\":\"terminal\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"terminal\",\"command\":\"system_report\",\"args\":{\"path\":\"/home/user/Desktop/system-report.txt\"}}}；stdout/文件包含磁盘占用、CPU 使用率与 内存剩余/使用率；完成后调用 notify(title=\"系统状态报告已完成\",text=\"报告已保存到桌面 system-report.txt\",tone=\"ok\") 通知用户。"
+    },
+    {
+      "id": "system.card_html",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "创建卡片 HTML 并用浏览器预览",
+      "text": "创建卡片 HTML 并用浏览器预览：{\"tool\":\"open_app\",\"args\":{\"app_id\":\"editor\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"editor\",\"command\":\"create_card_html\",\"args\":{\"path\":\"/home/user/Desktop/card.html\"}}} → {\"tool\":\"open_app\",\"args\":{\"app_id\":\"browser\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"open_path\",\"args\":{\"path\":\"/home/user/Desktop/card.html\"}}}；browser 会在 AI 工作台内预览该 HTML。",
+      "desc": "{\"tool\":\"open_app\",\"args\":{\"app_id\":\"editor\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"editor\",\"command\":\"create_card_html\",\"args\":{\"path\":\"/home/user/Desktop/card.html\"}}} → {\"tool\":\"open_app\",\"args\":{\"app_id\":\"browser\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"open_path\",\"args\":{\"path\":\"/home/user/Desktop/card.html\"}}}；browser 会在 AI 工作台内预览该 HTML。"
+    },
+    {
+      "id": "system.large_files",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "遍历桌面/文档找大文件并输出清单",
+      "text": "遍历桌面/文档找大文件并输出清单：{\"tool\":\"open_app\",\"args\":{\"app_id\":\"files\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"find_large\",\"args\":{\"min_mb\":10,\"out\":\"/home/user/Desktop/large-files.txt\"}}}；默认递归扫描 /home/user/Desktop 及存在的 Documents/文档 目录，严格找出大于 min_mb MB 的文件，清单含文件名、大小、路径并保存。",
+      "desc": "{\"tool\":\"open_app\",\"args\":{\"app_id\":\"files\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"find_large\",\"args\":{\"min_mb\":10,\"out\":\"/home/user/Desktop/large-files.txt\"}}}；默认递归扫描 /home/user/Desktop 及存在的 Documents/文档 目录，严格找出大于 min_mb MB 的文件，清单含文件名、大小、路径并保存。"
+    },
+    {
+      "id": "system.screenshot",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "打开截图工具截屏并保存",
+      "text": "打开截图工具截屏并保存：{\"tool\":\"open_app\",\"args\":{\"app_id\":\"screenshot\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"screenshot\",\"command\":\"capture\",\"args\":{\"dir\":\"/home/user/Desktop/screenshot\"}}}；截图保存为 /home/user/Desktop/screenshot/Screenshot_YYYYMMDD_HHMMSS.png（文件名自动带当前时间），可选用 prefix 指定前缀。",
+      "desc": "{\"tool\":\"open_app\",\"args\":{\"app_id\":\"screenshot\"}} → {\"tool\":\"app_action\",\"args\":{\"app\":\"screenshot\",\"command\":\"capture\",\"args\":{\"dir\":\"/home/user/Desktop/screenshot\"}}}；截图保存为 /home/user/Desktop/screenshot/Screenshot_YYYYMMDD_HHMMSS.png（文件名自动带当前时间），可选用 prefix 指定前缀。"
+    },
+    {
+      "id": "system.notify",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "通知用户",
+      "text": "通知用户：{\"tool\":\"notify\",\"args\":{\"title\":\"系统状态报告已完成\",\"text\":\"报告已保存到桌面 system-report.txt\",\"tone\":\"ok\"}}；会写入系统通知中心并弹出灵动岛通知。",
+      "desc": "{\"tool\":\"notify\",\"args\":{\"title\":\"系统状态报告已完成\",\"text\":\"报告已保存到桌面 system-report.txt\",\"tone\":\"ok\"}}；会写入系统通知中心并弹出灵动岛通知。"
+    },
+    {
+      "id": "system.exclusive",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "单动作输出与打开应用",
+      "text": "单动作输出与打开应用：一次只输出一个 JSON 对象，绝不一次输出多个动作；未打开应用先 open_app；app_action 提示未打开时下一步必须 open_app；刚成功的动作禁止重复。",
+      "desc": "一次只输出一个 JSON 对象，绝不一次输出多个动作；未打开应用先 open_app；app_action 提示未打开时下一步必须 open_app；刚成功的动作禁止重复。"
+    },
+    {
+      "id": "system.ir_language",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "工程语言 PloxIR v1",
+      "text": "工程语言 PloxIR v1：自然语言可先编译为 {\"ir\":\"plox.ir.v1\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.organize_desktop\",\"args\":{...}}]}；op 支持 files.organize_desktop（root/report_path/cleanup_temp）、wallpaper.create_set（dir/count/query）、browser.tidy_tabs（duplicates/unused_days/links_out）、app.call（app/command/args）、notify；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。",
+      "desc": "自然语言可先编译为 {\"ir\":\"plox.ir.v1\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.organize_desktop\",\"args\":{...}}]}；op 支持 files.organize_desktop（root/report_path/cleanup_temp）、wallpaper.create_set（dir/count/query）、browser.tidy_tabs（duplicates/unused_days/links_out）、app.call（app/command/args）、notify；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。"
+    },
+    {
+      "id": "system.organize",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "整理桌面文件并清理临时文件",
+      "text": "整理桌面文件并清理临时文件：{\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"organize\",\"args\":{\"root\":\"/home/user/Desktop\",\"report_path\":\"/home/user/Desktop/整理结果.txt\",\"cleanup_temp\":true}}}；接口会按文档/图片/代码/压缩包/音视频分类移动顶层文件，删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档* 等临时文件，并写出整理结果报告。",
+      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"organize\",\"args\":{\"root\":\"/home/user/Desktop\",\"report_path\":\"/home/user/Desktop/整理结果.txt\",\"cleanup_temp\":true}}}；接口会按文档/图片/代码/压缩包/音视频分类移动顶层文件，删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档* 等临时文件，并写出整理结果报告。"
+    },
+    {
+      "id": "system.wallpaper",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "代码背景图生成保存预览",
+      "text": "代码背景图生成保存预览：{\"tool\":\"app_action\",\"args\":{\"app\":\"image\",\"command\":\"create_wallpapers\",\"args\":{\"dir\":\"/home/user/Desktop/壁纸\",\"count\":3,\"query\":\"柔和代码背景\"}}}；再 {\"tool\":\"app_action\",\"args\":{\"app\":\"image\",\"command\":\"open_path\",\"args\":{\"path\":\"/home/user/Desktop/壁纸/preview.png\"}}} 预览拼接图。",
+      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"image\",\"command\":\"create_wallpapers\",\"args\":{\"dir\":\"/home/user/Desktop/壁纸\",\"count\":3,\"query\":\"柔和代码背景\"}}}；再 {\"tool\":\"app_action\",\"args\":{\"app\":\"image\",\"command\":\"open_path\",\"args\":{\"path\":\"/home/user/Desktop/壁纸/preview.png\"}}} 预览拼接图。"
+    },
+    {
+      "id": "system.browser_tabs",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "浏览器标签页清理与链接清单",
+      "text": "浏览器标签页清理与链接清单：{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。",
+      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。"
+    }
+  ]
+}

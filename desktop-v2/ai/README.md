@@ -4,13 +4,13 @@
 
 ## 选择
 
-- 模型：**Qwen2.5-0.5B-Instruct，Q4_0 GGUF**
-- 体积：约 409MB
-- 许可：Apache-2.0
+- 模型：**PloxAI-0.5B-v7，Q4_K_M GGUF**（ploxOS 本地对话微调正式版，基座 Qwen2.5-0.5B-Instruct）
+- 体积：约 380MB
+- 许可：Apache-2.0（基座）
 - 运行时：**llama.cpp `llama-server`**，CPU 推理
 - 默认端口：`127.0.0.1:8788`，只允许本机访问
 
-选择 0.5B 而不是 1.5B/3B 的原因：ploxOS 的 Live 环境通常只有 2GB 内存，0.5B Q4 在 2 线程下实测约 30 token/s，能留出足够内存给 WebKit 桌面。
+选择 PloxAI-0.5B-v7 作为内置模型：保留 0.5B 的轻量体积与 CPU 推理速度，同时针对 ploxOS 系统问答与简单操作做了微调（综合测试卷 A 卷 83/100，固定 23 题 21/21），适合 2GB 内存的 Live 环境。
 
 ## 目录内容
 
@@ -22,7 +22,7 @@
   libggml*.so*
   libllama*.so*
   libmtmd.so*
-  qwen2.5-0.5b-instruct-q4_0.gguf
+  PloxAI-0.5B-v7-Q4_K_M.gguf
 ```
 
 模型和二进制不进入 Git 仓库，避免仓库膨胀。

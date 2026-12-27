@@ -1,4 +1,4 @@
-/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.52）
+/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.54）
  * 仅在嵌入 iframe（?embed=<app>）内生效。任何动作都直接操作用户当前看到的真实界面状态，
  * 并在执行后返回结构化结果；语义动作覆盖主要流程，其余每个按钮/开关/下拉/输入框
  * 均可通过 ai_bridge.js 的通用 click / hover / drag / wheel / key / set_value 精细操作。
@@ -183,6 +183,7 @@
       path: d.path || path,
       entries: (d.entries || []).slice(0, 100).map(e => ({
         name: e.name, type: e.type, path: e.path, size: e.size || 0,
+        mtime: e.mtime || 0,
         size_h: typeof human === 'function' ? human(e.size || 0) : undefined,
       })),
       count: (d.entries || []).length,
@@ -235,6 +236,57 @@
       const p = abs(a.path, 'path');
       openPath(p);
       return { path: p };
+    },
+    async rename(a) {
+      const p = abs(a.path, 'path');
+      const name = S(a.name || a.to || a.new_name, 200);
+      if (!name) throw new Error('需要新文件名 name');
+      const r = await post('/api/fs/rename', { path: p, name });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '重命名失败');
+      const dir = p.split('/').slice(0, -1).join('/') || '/';
+      if (dir === (state.cwd || '')) await openFiles(state.cwd || '/home/nova');
+      return { old_path: p, path: r.path || (dir + '/' + name) };
+    },
+    async rename_sequence(a) {
+      const p = abs(a.path, 'path');
+      const r = await post('/api/fs/rename_sequence', {
+        path: p,
+        ext: a.ext != null ? a.ext : '.png',
+        prefix: a.prefix != null ? a.prefix : 'img_',
+        start: a.start != null ? a.start : 1,
+        digits: a.digits != null ? a.digits : 3,
+        order: a.order != null ? a.order : 'mtime_asc',
+      });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '批量重命名失败');
+      if ((state.cwd || '') === p) await openFiles(p);
+      return { path: r.path || p, count: r.count || 0, order: r.order || 'mtime_asc',
+        mapping: (r.mapping || []).slice(0, 20) };
+    },
+    async organize(a) {
+      const root = a.root ? abs(a.root, 'root') : '/home/user/Desktop';
+      const reportPath = a.report_path ? abs(a.report_path, 'report_path') : root.replace(/\/+$/, '') + '/整理结果.txt';
+      const body = { root, report_path: reportPath, cleanup_temp: boolArg(a.cleanup_temp, true) };
+      const r = await post('/api/fs/organize', body);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '整理失败');
+      try { if ((state.cwd || '') === root) await openFiles(root); } catch (e) {}
+      return { detail: r.detail || ('已整理 ' + (r.count || 0) + ' 个文件，清理 ' + ((r.removed || []).length) + ' 个临时文件'),
+        root: r.root || root, report_path: r.report_path || reportPath,
+        removed: r.removed || [], moved: r.moved || [], categories: r.categories || {},
+        count: r.count || 0, report_preview: S(r.report_preview || '', 400) };
+    },
+    async find_large(a) {
+      const body = {};
+      if (a.path) body.path = abs(a.path, 'path');
+      else if (Array.isArray(a.paths) && a.paths.length) body.paths = a.paths.map(x => abs(x, 'paths'));
+      if (a.min_mb != null) body.min_mb = Number(a.min_mb);
+      body.out = a.out ? abs(a.out, 'out') : '/home/user/Desktop/large-files.txt';
+      const r = await post('/api/fs/find_large', body);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '查找大文件失败');
+      return {
+        paths: r.paths || [], min_mb: r.min_mb, count: r.count || 0, out: r.out || body.out,
+        items: (r.items || []).slice(0, 20),
+        text: S(r.text || '', 1400),
+      };
     },
     async send_to_transfer(a) {
       const p = abs(a.path, 'path');
@@ -323,6 +375,15 @@
       if (area && a.text != null) area.value = content;
       return { path: p, bytes: content.length };
     },
+    async create_card_html(a) {
+      const p = a.path ? abs(a.path, 'path') : '/home/user/Desktop/card.html';
+      const r = await post('/api/fs/card_html', { path: p });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '生成卡片 HTML 失败');
+      try {
+        if (document.getElementById('editArea')) await openFileInEditor(p);
+      } catch (e) {}
+      return { path: r.path || p, bytes: r.bytes || 0, title: r.title || 'ploxOS 卡片' };
+    },
     async get_state() {
       const st = editorState();
       return snap({ path: st.path, chars: st.chars, lines: st.lines, preview: st.text.slice(0, 160) });
@@ -355,6 +416,25 @@
       const lines = full.split('\n');
       const outText = lines.slice(-8).join('\n');
       return { cmd, output: S(outText.replace(cmd, ''), 1800), cwd: state.termCwd };
+    },
+    async system_report(a) {
+      const p = a.path ? abs(a.path, 'path') : '/home/user/Desktop/system-report.txt';
+      const r = await post('/api/system/report', { path: p });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '生成系统状态报告失败');
+      try {
+        const out = document.getElementById('termOut');
+        if (out) {
+          const pre = document.createElement('pre');
+          pre.className = 'term-line';
+          pre.textContent = '\n[系统状态报告已保存到 ' + (r.path || p) + ']\n' + String(r.text || '').slice(0, 1200);
+          out.appendChild(pre);
+          out.scrollTop = out.scrollHeight;
+        }
+      } catch (e) {}
+      return {
+        path: r.path || p, bytes: r.bytes || 0, generated_at: r.generated_at || '',
+        cpu_pct: r.cpu_pct, mem_pct: r.mem_pct, text: S(r.text || '', 1500),
+      };
     },
     async clear() {
       const b = document.getElementById('btnClear'); if (b) b.click(); else { const o = document.getElementById('termOut'); if (o) o.innerHTML = ''; }
@@ -490,7 +570,7 @@
       await loadExternal(false);
       const q = S(a.q || '', 60).toLowerCase();
       const match = (x) => !q || (x.name + ' ' + (x.desc || '') + ' ' + (x.id || '')).toLowerCase().includes(q);
-      const builtin = APPS.map(x => ({ id: x.id, name: x.name, desc: x.desc || '', kind: x.exec ? 'native' : (x.id === 'browser' ? 'native' : 'web'), source: 'builtin' })).filter(match);
+      const builtin = APPS.map(x => ({ id: x.id, name: x.name, desc: x.desc || '', kind: x.exec ? 'native' : 'web', source: 'builtin' })).filter(match);
       const external = (EXTERNAL || []).map(x => ({ id: x.id, name: x.name, desc: x.desc || '', kind: 'external', source: x.source, wine: !!x.wine, native: true })).filter(match);
       return { builtin, external, total: builtin.length + external.length,
         note: 'external 为原生/用户安装应用，不在 AI 工作台隔离范围内，AI 模式下不可启动' };
@@ -505,7 +585,6 @@
       if (built || extra) {
         const app = built ? APPS.find(x => x.id === id) : null;
         if (app && app.exec) throw new Error('该应用为原生程序，不在 AI 工作台隔离范围内: ' + id);
-        if (id === 'browser') throw new Error('浏览器为原生程序，不在 AI 工作台隔离范围内');
         embedOpen(id);
         return { id, opened: true };
       }
@@ -789,6 +868,15 @@
       await wait(180);
       return { path: p, loaded: !!document.querySelector('#viewerImg') };
     },
+    async create_wallpapers(a) {
+      const dir = a.dir ? abs(a.dir, 'dir') : '/home/user/Desktop/壁纸';
+      const r = await post('/api/wallpaper/set', { dir,
+        count: a.count != null ? a.count : 3, query: S(a.query || '柔和代码背景', 80) });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '生成壁纸失败');
+      const files = r.files || [];
+      return { detail: r.detail || ('已生成 ' + (r.count || files.length) + ' 张柔和代码背景图到 ' + dir + '，预览图 ' + (r.preview || '')),
+        dir: r.dir || dir, files, preview: r.preview || '', count: r.count || files.length, themes: r.themes || [] };
+    },
     async system_open() {
       const b = document.getElementById('btnImgSystem');
       if (!b) throw new Error('图片查看器尚未打开');
@@ -858,6 +946,14 @@
       playlist: (MUSIC.items || []).slice(0, 60).map((it, i) => ({ index: i, name: it.name, path: it.path })),
     };
   }
+  function saveMusicProbe(extra) {
+    try {
+      let prev = {};
+      try { prev = JSON.parse(localStorage.getItem('plox.ai.music.last') || '{}') || {}; } catch (e) {}
+      const st = Object.assign({}, prev, extra || {}, { updated_at: Date.now() });
+      localStorage.setItem('plox.ai.music.last', JSON.stringify(st));
+    } catch (e) {}
+  }
   function findMediaIndex(items, a) {
     const n = (items || []).length;
     if (!n) throw new Error('播放列表为空（先在列表里放入媒体文件）');
@@ -891,6 +987,24 @@
       await wait(220);
       return Object.assign(musicState(), { playlist: undefined, note: '浏览器可能拦截无手势自动播放；若 playing=false 可调用 toggle 或由界面点击播放' });
     },
+    async shuffle() {
+      const items = MUSIC.items || [];
+      if (!items.length) throw new Error('播放列表为空（先在列表里放入媒体文件）');
+      let idx = Math.floor(Math.random() * items.length);
+      if (items.length > 1 && idx === (MUSIC.index || 0)) idx = (idx + 1) % items.length;
+      const tr = document.querySelector('.track[data-i="' + idx + '"]');
+      if (tr) tr.click(); else setMusicTrack(idx, true);
+      await wait(420);
+      const a = MUSIC.audio;
+      if (a && a.paused && typeof a.play === 'function') {
+        try { await a.play(); await wait(180); } catch (e) {}
+      }
+      const st = musicState();
+      const r = { shuffle: true, picked: idx, total: items.length, current: st.current,
+        playing: st.playing, volume: st.volume, has_track: st.has_track };
+      saveMusicProbe(r);
+      return r;
+    },
     async pause() { if (MUSIC.audio) MUSIC.audio.pause(); return { playing: false }; },
     async toggle() { if (typeof toggleMusic === 'function') toggleMusic(); await wait(120); return { playing: musicState().playing }; },
     async next() { if (typeof musicNext === 'function') musicNext(1); return musicState(); },
@@ -906,6 +1020,9 @@
       const v = numArg(a.value != null ? a.value : a.volume, 50, 0, 100);
       if (MUSIC.audio) MUSIC.audio.volume = v / 100;
       const r = document.getElementById('musicVol'); if (r) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); }
+      const st = musicState();
+      saveMusicProbe({ volume: Math.round((MUSIC.audio ? (MUSIC.audio.volume == null ? 1 : MUSIC.audio.volume) : v / 100) * 100),
+        playing: st.playing, current: st.current });
       return { volume: Math.round(v) };
     },
     async refresh() { await openMusicPlayer(MUSIC.current ? MUSIC.current.path : ''); return musicState(); },
@@ -1546,6 +1663,98 @@
     },
   };
 
+  /* ============================ 轻量浏览器 ============================ */
+  const browserAdapter = {
+    async search(a) {
+      const q = S(a.query != null ? a.query : (a.q != null ? a.q : a.keyword), 120);
+      if (!q) throw new Error('需要搜索关键词 query');
+      if (typeof window.__ploxAIBrowserSearch !== 'function') throw new Error('浏览器搜索面板尚未就绪');
+      const r = await window.__ploxAIBrowserSearch(q);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '搜索失败');
+      const top = (r.results || []).slice(0, 3).map(x => ({
+        title: S(x.title, 46), description: S(x.description, 62), author: S(x.author, 20),
+      }));
+      const text = top.map((x, i) => (i + 1) + '. 《' + x.title + '》\n简介：' + x.description).join('\n');
+      return { site: 'bilibili', query: q, count: r.count || 0, top, text };
+    },
+    async open_path(a) {
+      const p = abs(a.path, 'path');
+      if (typeof window.__ploxAIBrowserOpenPath !== 'function') throw new Error('浏览器预览面板尚未就绪');
+      const r = await window.__ploxAIBrowserOpenPath(p);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '打开预览失败');
+      return { preview: true, path: r.path || p, bytes: r.bytes || 0, is_html: !!r.is_html,
+        title: r.title || '', ready: true };
+    },
+    async list_tabs() {
+      const tabs = (typeof window.__ploxAIBrowserTabs === 'function') ? window.__ploxAIBrowserTabs() : [];
+      return { tabs: tabs.map(t => ({
+        id: t.id, title: S(t.title, 100), url: t.url, kind: t.kind || '',
+        last_used: new Date(t.lastUsed || 0).toLocaleString('zh-CN', { hour12: false }),
+        age_days: Math.max(0, Math.floor((Date.now() - Number(t.lastUsed || 0)) / 86400000)),
+        uses: t.uses || 1 })), count: tabs.length };
+    },
+    async close_tabs(a) {
+      if (typeof window.__ploxAIBrowserTidy !== 'function') throw new Error('标签页管理尚未就绪');
+      const r = window.__ploxAIBrowserTidy({ duplicates: boolArg(a.duplicates, true),
+        unused_days: a.unused_days != null ? numArg(a.unused_days, 7, 1, 3650) : 7 });
+      const closed = (r.closed || []).map(t => ({ title: S(t.title, 100), url: t.url, reason: t.close_reason || '' }));
+      const remaining = (r.remaining || []).map(t => ({ title: S(t.title, 100), url: t.url }));
+      return { detail: '已关闭 ' + closed.length + ' 个标签页，剩余 ' + r.after + ' 个',
+        before: r.before, after: r.after, closed_count: closed.length, closed, remaining };
+    },
+    async save_links(a) {
+      const p = a.path ? abs(a.path, 'path') : '/home/user/Desktop/浏览器链接清单.txt';
+      const tabs = (typeof window.__ploxAIBrowserTabs === 'function') ? window.__ploxAIBrowserTabs() : [];
+      const title = S(a.title, 80) || '浏览器有用链接清单';
+      const lines = [title, '生成时间：' + new Date().toLocaleString('zh-CN', { hour12: false }),
+        '剩余标签页：' + tabs.length, ''];
+      tabs.forEach((t, i) => {
+        const dt = new Date(t.lastUsed || Date.now()).toLocaleString('zh-CN', { hour12: false });
+        lines.push((i + 1) + '. ' + (t.title || t.url));
+        lines.push('   ' + t.url);
+        lines.push('   最近使用：' + dt + ' · 使用次数：' + (t.uses || 1));
+        lines.push('');
+      });
+      const content = lines.join('\n').trim() + '\n';
+      const r = await post('/api/fs/write', { path: p, content });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '保存链接清单失败');
+      return { detail: '已保存 ' + tabs.length + ' 条有用链接到 ' + p, path: p, count: tabs.length };
+    },
+    async get_state() {
+      const st = (typeof window.__ploxAIBrowserState === 'function') ? window.__ploxAIBrowserState() : null;
+      if (st && st.mode === 'preview') return snap(st);
+      const list = Array.from(document.querySelectorAll('#abResults .ab-card')).slice(0, 8).map(el => ({
+        title: S(el.querySelector('.ab-title')?.textContent || '', 80),
+        desc: S(el.querySelector('.ab-desc')?.textContent || '', 120),
+      }));
+      return snap({ query: S(document.getElementById('abQuery')?.value || '', 120), results: list });
+    },
+  };
+
+  /* ============================ 截图工具 ============================ */
+  const screenshotAdapter = {
+    async capture(a) {
+      const body = { dir: a.dir ? abs(a.dir, 'dir') : '/home/user/Desktop/screenshot' };
+      if (a.prefix) body.prefix = S(a.prefix, 30);
+      if (a.filename) body.filename = S(a.filename, 120);
+      let r;
+      if (typeof window.__ploxAIScreenshotCapture === 'function') {
+        r = await window.__ploxAIScreenshotCapture(body);
+      } else {
+        r = await post('/api/screenshot/capture', body);
+      }
+      if (!r || r.ok === false) throw new Error((r && r.error) || '截图失败');
+      return { path: r.path || '', filename: r.filename || '', dir: r.dir || body.dir,
+        bytes: r.bytes || 0, captured_at: r.captured_at || '', url: r.url || '/api/ai/screenshot' };
+    },
+    async get_state() {
+      let last = null;
+      try { last = JSON.parse(localStorage.getItem('plox.ai.screenshot.last') || 'null'); } catch (e) {}
+      return snap({ dir: state.shotDir || '/home/user/Desktop/screenshot', last: last || null,
+        preview_visible: !!document.getElementById('shotPreview') });
+    },
+  };
+
   /* ============================ AI 提问窗口 ============================ */
   const assistantAdapter = {
     async set_mode(a) {
@@ -1605,6 +1814,8 @@
     defaults: defaultsAdapter,
     net: netAdapter,
     compat: compatAdapter,
+    browser: browserAdapter,
+    screenshot: screenshotAdapter,
     assistant: assistantAdapter,
   };
 
@@ -1613,7 +1824,8 @@
         APP === 'about' || APP === 'market' || APP === 'apps' || APP === 'vault' || APP === 'transfer' ||
         APP === 'image' || APP === 'ppt' || APP === 'music' || APP === 'video' || APP === 'devices' ||
         APP === 'install' || APP === 'printer' || APP === 'devtools' || APP === 'guard' ||
-        APP === 'defaults' || APP === 'net' || APP === 'compat' || APP === 'assistant') {
+        APP === 'defaults' || APP === 'net' || APP === 'compat' || APP === 'browser' ||
+        APP === 'screenshot' || APP === 'assistant') {
       const tb = ADAPTERS[APP];
       if (tb && typeof tb.get_state === 'function') {
         try { const r = await tb.get_state({}); if (r && r.ok !== false) return r; } catch (e) {}

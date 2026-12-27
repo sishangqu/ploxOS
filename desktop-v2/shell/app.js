@@ -80,7 +80,7 @@ const ICONS = {
 };
 
 const APPS = [
-  { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'本地 Qwen 0.5B' },
+  { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'PloxAI 0.5B v7' },
   { id:'files',    name:'文件',    icon:'folder',   cls:'g-files',    desc:'浏览本地文件' },
   { id:'vault',    name:'保密箱',  icon:'lock',     cls:'g-vault',    desc:'文件加密隔离' },
   { id:'transfer', name:'文件互传', icon:'transfer', cls:'g-transfer', desc:'局域网设备与浏览器互传文件' },
@@ -92,6 +92,7 @@ const APPS = [
   { id:'calc',     name:'计算器',  icon:'calc',     cls:'g-calc',     desc:'表达式求值' },
   { id:'editor',   name:'文本编辑', icon:'edit',    cls:'g-editor',   desc:'新建与保存文本' },
   { id:'image',    name:'图片',    icon:'image',   cls:'g-image',    desc:'查看本地图片' },
+  { id:'screenshot', name:'截图工具', icon:'image', cls:'g-image',    desc:'截取当前屏幕并保存' },
   { id:'ppt',      name:'演示文稿', icon:'doc',     cls:'g-doc',      desc:'内置 PPTX 查看器' },
   { id:'writer',   name:'文档',    icon:'doc',     cls:'g-doc',      desc:'AbiWord 文字处理', exec:'abiword' },
   { id:'sheetapp', name:'表格',    icon:'sheet',   cls:'g-sheet',    desc:'Gnumeric 电子表格', exec:'gnumeric' },
@@ -3311,7 +3312,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.52 · Vega</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.54 · Vega</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -3324,7 +3325,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.52'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.54'}</span>`, noArrow: true });
   },
 };
 
@@ -4673,7 +4674,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.52 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.54 · Vega</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -7922,7 +7923,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.52')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.54')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}
@@ -8080,6 +8081,278 @@ if (IS_EMBED) {
   setTimeout(bootEmbedApp, 0);
 }
 
+/* ---------------- v4.54：AI 工作台轻量浏览器（B 站搜索 / 本地 HTML 预览） ---------------- */
+const AI_BROWSER_CSS = '<style>' +
+  '.ai-browser{padding:14px;display:flex;flex-direction:column;gap:10px;height:100%;box-sizing:border-box;overflow:auto}' +
+  '.ab-bar{display:flex;gap:8px;align-items:center}' +
+  '.ab-bar input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(128,128,150,.35);background:rgba(128,128,150,.12);color:inherit;font-size:14px;outline:none}' +
+  '.ab-bar input:focus{border-color:#6b8cff;box-shadow:0 0 0 2px rgba(107,140,255,.2)}' +
+  '.ab-bar button{padding:10px 16px;border-radius:10px;border:0;background:#5b6cff;color:#fff;font-weight:600;cursor:pointer}' +
+  '.ab-hint{font-size:12px;opacity:.6}' +
+  '.ab-results{display:flex;flex-direction:column;gap:10px}' +
+  '.ab-card{padding:12px 14px;border-radius:14px;background:rgba(128,128,150,.1);border:1px solid rgba(128,128,150,.18)}' +
+  '.ab-title{font-weight:700;font-size:14px;line-height:1.45;margin-bottom:4px}' +
+  '.ab-meta{font-size:12px;opacity:.65;margin-bottom:6px}' +
+  '.ab-desc{font-size:13px;line-height:1.55;opacity:.88;white-space:pre-wrap;word-break:break-word}' +
+  '.ab-preview-wrap{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}' +
+  '.ab-preview-bar{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.9;flex-wrap:wrap}' +
+  '.ab-preview-bar button{padding:4px 10px;border-radius:8px;border:1px solid rgba(128,128,150,.35);background:rgba(128,128,150,.12);color:inherit;cursor:pointer;font-size:12px}' +
+  '.ab-preview-frame{width:100%;height:420px;min-height:300px;border:1px solid rgba(128,128,150,.25);border-radius:14px;background:#fff}' +
+  '</style>';
+
+function aiBrowserLoadTabs() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('plox.ai.browser.tabs') || '[]');
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(t => t && typeof t.url === 'string' && t.url).slice(-100).map((t, i) => ({
+      id: String(t.id || ('tab_' + i)),
+      url: String(t.url).slice(0, 500),
+      title: String(t.title || t.url).slice(0, 120),
+      kind: String(t.kind || 'web').slice(0, 20),
+      lastUsed: Number(t.lastUsed) || Date.now(),
+      uses: Math.max(1, parseInt(t.uses, 10) || 1),
+    }));
+  } catch (e) { return []; }
+}
+function aiBrowserPersistTabs(tabs) {
+  try { localStorage.setItem('plox.ai.browser.tabs', JSON.stringify((tabs || []).slice(-100))); } catch (e) {}
+}
+function aiBrowserAddTab(tab) {
+  if (!state.aiBrowser) state.aiBrowser = { results: [], q: '', tabs: aiBrowserLoadTabs() };
+  const tabs = Array.isArray(state.aiBrowser.tabs) ? state.aiBrowser.tabs : (state.aiBrowser.tabs = aiBrowserLoadTabs());
+  const url = String((tab && tab.url) || '').trim().slice(0, 500);
+  if (!url) return null;
+  const now = Date.now();
+  let cur = tabs.find(t => t.url === url);
+  if (cur) {
+    cur.lastUsed = now; cur.uses = (cur.uses || 1) + 1;
+    if (tab.title) cur.title = String(tab.title).slice(0, 120);
+  } else {
+    cur = { id: 'tab_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      url, title: String((tab && tab.title) || url).slice(0, 120),
+      kind: String((tab && tab.kind) || 'web').slice(0, 20), lastUsed: now, uses: 1 };
+    tabs.push(cur);
+  }
+  aiBrowserPersistTabs(tabs);
+  return cur;
+}
+function aiBrowserTidyTabs(opts) {
+  opts = opts || {};
+  const tabs = aiBrowserLoadTabs();
+  const dup = opts.duplicates !== false;
+  const days = Number(opts.unused_days);
+  const unusedMs = (isFinite(days) && days > 0 ? days : 7) * 86400000;
+  const now = Date.now();
+  const sorted = tabs.slice().sort((a, b) => (Number(b.lastUsed) || 0) - (Number(a.lastUsed) || 0));
+  const seen = new Set();
+  const keep = [], closed = [];
+  for (const t of sorted) {
+    const url = String(t.url || '');
+    let reason = '';
+    if (dup && seen.has(url)) reason = 'duplicate';
+    else if (now - (Number(t.lastUsed) || 0) > unusedMs) reason = 'unused';
+    if (reason) closed.push(Object.assign({}, t, { close_reason: reason }));
+    else { if (dup) seen.add(url); keep.push(t); }
+  }
+  aiBrowserPersistTabs(keep);
+  if (state.aiBrowser) state.aiBrowser.tabs = keep;
+  return { before: tabs.length, after: keep.length, closed, remaining: keep };
+}
+
+function _aiBrowserHtmlTitle(html) {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html || ''));
+  return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+}
+
+function aiBrowserRender() {
+  const res = document.getElementById('abResults');
+  if (!res) return;
+  const st = state.aiBrowser || { results: [], loading: false, error: '' };
+  const wrap = document.getElementById('abPreviewWrap');
+  const frame = document.getElementById('abPreviewFrame');
+  const info = document.getElementById('abPreviewPath');
+  if (st.preview && frame && wrap) {
+    res.style.display = 'none';
+    wrap.style.display = 'flex';
+    if (info) info.textContent = '本地预览：' + st.preview.path + '（' + st.preview.bytes + ' 字符）';
+    if (frame.dataset.srcdocHash !== String(st.preview.ts || st.preview.path)) {
+      frame.dataset.srcdocHash = String(st.preview.ts || st.preview.path);
+      if (st.preview.is_html) frame.srcdoc = st.preview.html;
+      else frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;background:#111;color:#eee"><pre style="white-space:pre-wrap;padding:14px;font:13px/1.6 monospace">' +
+        escapeHtml(st.preview.html || '') + '</pre></body></html>';
+    }
+    return;
+  }
+  if (wrap) wrap.style.display = 'none';
+  res.style.display = '';
+  if (st.loading) { res.innerHTML = '<div class="media-empty">正在搜索 B 站…</div>'; return; }
+  if (st.error) { res.innerHTML = '<div class="media-empty">' + escapeHtml(st.error) + '</div>'; return; }
+  const list = st.results || [];
+  if (!list.length) { res.innerHTML = '<div class="media-empty">输入关键词搜索 B 站视频，或打开本地 HTML 文件预览</div>'; return; }
+  res.innerHTML = list.map((r, i) =>
+    '<div class="ab-card" data-bvid="' + escapeHtml(r.bvid || '') + '">' +
+    '<div class="ab-title">' + (i + 1) + '. 《' + escapeHtml(r.title || '') + '》</div>' +
+    '<div class="ab-meta">' + escapeHtml(r.author || '') + (r.duration ? ' · ' + escapeHtml(r.duration) : '') + '</div>' +
+    '<div class="ab-desc">' + escapeHtml(r.description || '') + '</div></div>'
+  ).join('');
+}
+
+async function aiBrowserSearch(q) {
+  q = String(q || '').trim();
+  if (!q) return { ok: false, error: '请输入搜索关键词' };
+  if (!state.aiBrowser) state.aiBrowser = { results: [] };
+  const st = state.aiBrowser;
+  st.q = q; st.loading = true; st.error = ''; st.preview = null;
+  const inp = document.getElementById('abQuery');
+  if (inp) inp.value = q;
+  aiBrowserRender();
+  try {
+    const r = await api('/api/browser/search?q=' + encodeURIComponent(q) + '&limit=5');
+    if (!r || r.ok === false) throw new Error((r && r.error) || '搜索失败');
+    const results = (r.results || []).map(x => ({
+      title: x.title || '', description: x.description || '', author: x.author || '',
+      duration: x.duration || '', bvid: x.bvid || '', url: x.url || '',
+    }));
+    st.results = results; st.query = q; st.ts = r.fetched_at || 0; st.loading = false;
+    aiBrowserAddTab({ kind: 'search', title: 'B站搜索：' + q,
+      url: 'https://www.bilibili.com/search?keyword=' + encodeURIComponent(q) });
+    try { localStorage.setItem('plox.ai.browser.last', JSON.stringify({ query: q, results, ts: st.ts })); } catch (e) {}
+    aiBrowserRender();
+    return { ok: true, site: 'bilibili', query: q, count: results.length, results };
+  } catch (e) {
+    st.loading = false; st.error = String((e && e.message) || e || '搜索失败');
+    aiBrowserRender();
+    throw e;
+  }
+}
+window.__ploxAIBrowserSearch = aiBrowserSearch;
+
+async function aiBrowserOpenPath(path) {
+  path = String(path || '').trim();
+  if (!path) throw new Error('需要文件绝对路径');
+  if (!path.startsWith('/')) throw new Error('路径必须是绝对路径');
+  if (!state.aiBrowser) state.aiBrowser = { results: [], q: '' };
+  const st = state.aiBrowser;
+  const r = await api('/api/fs/read?path=' + encodeURIComponent(path));
+  if (!r || r.ok === false) throw new Error((r && r.error) || '读取文件失败');
+  const text = String(r.content == null ? '' : r.content);
+  const isHtml = /\.html?$/i.test(path) || /^\s*(<!doctype html|<html|<style)/i.test(text);
+  const title = isHtml ? _aiBrowserHtmlTitle(text) : '';
+  st.preview = { path, html: text, bytes: text.length, is_html: isHtml, title, ts: Date.now() };
+  st.loading = false; st.error = '';
+  aiBrowserAddTab({ kind: 'preview', title: title || path.split('/').pop() || path, url: 'file://' + path, path });
+  try {
+    localStorage.setItem('plox.ai.browser.last_preview', JSON.stringify({
+      path, bytes: text.length, is_html: isHtml, title, ts: st.preview.ts,
+    }));
+  } catch (e) {}
+  aiBrowserRender();
+  return { ok: true, path, bytes: text.length, is_html: isHtml, title, preview: true };
+}
+window.__ploxAIBrowserOpenPath = aiBrowserOpenPath;
+window.__ploxAIBrowserState = function () {
+  const st = state.aiBrowser || {};
+  const p = st.preview || null;
+  const tabs = Array.isArray(st.tabs) ? st.tabs : aiBrowserLoadTabs();
+  return p ? { mode: 'preview', preview: { path: p.path, bytes: p.bytes, is_html: p.is_html, title: p.title || '' }, tab_count: tabs.length }
+           : { mode: 'search', query: st.query || '', results: (st.results || []).slice(0, 8), tab_count: tabs.length };
+};
+window.__ploxAIBrowserTabs = function () { return aiBrowserLoadTabs(); };
+window.__ploxAIBrowserTidy = aiBrowserTidyTabs;
+
+function openAIBrowser(q) {
+  state.aiBrowser = { q: String(q || ''), results: [], loading: false, error: '', ts: 0, preview: null,
+    tabs: aiBrowserLoadTabs() };
+  openPanel('浏览器', '');
+  const body = $('#panelBody');
+  if (!body) return;
+  body.innerHTML = AI_BROWSER_CSS +
+    '<div class="ai-browser"><div class="ab-bar">' +
+    '<input id="abQuery" type="search" autocomplete="off" placeholder="搜索 B 站视频，或打开本地 HTML 预览" value="' + escapeHtml(String(q || '')) + '">' +
+    '<button id="abGo" type="button">搜索</button></div>' +
+    '<div class="ab-hint">ploxOS 轻量浏览器（AI 工作台）：搜索 B 站视频 / 预览本地 HTML 卡片页面</div>' +
+    '<div id="abResults" class="ab-results"></div>' +
+    '<div id="abPreviewWrap" class="ab-preview-wrap" style="display:none">' +
+    '<div class="ab-preview-bar"><b>预览</b><span id="abPreviewPath"></span>' +
+    '<button id="abBackSearch" type="button">返回搜索</button></div>' +
+    '<iframe id="abPreviewFrame" class="ab-preview-frame" sandbox="allow-scripts"></iframe></div></div>';
+  const go = () => {
+    const inp = document.getElementById('abQuery');
+    if (inp) aiBrowserSearch(inp.value).catch(() => {});
+  };
+  const btn = document.getElementById('abGo');
+  if (btn) btn.addEventListener('click', go);
+  const inp = document.getElementById('abQuery');
+  if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  const back = document.getElementById('abBackSearch');
+  if (back) back.addEventListener('click', () => {
+    if (state.aiBrowser) state.aiBrowser.preview = null;
+    aiBrowserRender();
+  });
+  aiBrowserRender();
+  if (String(q || '').trim()) aiBrowserSearch(q).catch(() => {});
+}
+
+/* ---------------- v4.54：AI 工作台截图工具 ---------------- */
+const AI_SHOT_CSS = '<style>' +
+  '.shot-app{padding:16px;display:flex;flex-direction:column;gap:12px;height:100%;box-sizing:border-box;overflow:auto}' +
+  '.shot-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
+  '.shot-btn{padding:10px 18px;border-radius:12px;border:0;background:#5b6cff;color:#fff;font-weight:700;cursor:pointer}' +
+  '.shot-btn:disabled{opacity:.6;cursor:default}' +
+  '.shot-info{font-size:12px;opacity:.75;word-break:break-all}' +
+  '.shot-preview{max-width:100%;border-radius:12px;border:1px solid rgba(128,128,150,.28);display:none}' +
+  '</style>';
+
+function _renderShotInfo(data) {
+  const info = document.getElementById('shotInfo');
+  const img = document.getElementById('shotPreview');
+  if (!data) return;
+  if (info) info.textContent = '已保存：' + data.path + '（' + data.bytes + ' 字节，' + (data.captured_at || '') + '）';
+  if (img) {
+    img.src = (data.url || '/api/ai/screenshot') + '?ts=' + Date.now();
+    img.style.display = 'block';
+  }
+}
+async function screenshotCapture(arg) {
+  const opts = (arg && typeof arg === 'object') ? arg : {};
+  const dir = opts.dir || state.shotDir || '/home/user/Desktop/screenshot';
+  const body = { dir };
+  if (opts.prefix) body.prefix = opts.prefix;
+  if (opts.filename) body.filename = opts.filename;
+  const r = await api('/api/screenshot/capture', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!r || r.ok === false) throw new Error((r && r.error) || '截图失败');
+  state.shot = r;
+  try { localStorage.setItem('plox.ai.screenshot.last', JSON.stringify(r)); } catch (e) {}
+  _renderShotInfo(r);
+  return r;
+}
+window.__ploxAIScreenshotCapture = screenshotCapture;
+
+function openScreenshotTool(arg) {
+  state.shotDir = String(arg || '').trim() || '/home/user/Desktop/screenshot';
+  openPanel('截图工具', '');
+  const body = $('#panelBody');
+  if (!body) return;
+  body.innerHTML = AI_SHOT_CSS +
+    '<div class="shot-app"><div class="shot-bar">' +
+    '<button id="shotBtn" class="shot-btn" type="button">截取当前屏幕</button>' +
+    '<span class="shot-info">保存到：' + escapeHtml(state.shotDir) + '（文件名带当前时间）</span></div>' +
+    '<div id="shotInfo" class="shot-info">点击按钮截取当前屏幕</div>' +
+    '<img id="shotPreview" class="shot-preview" alt="屏幕截图预览"></div>';
+  const btn = document.getElementById('shotBtn');
+  if (btn) btn.addEventListener('click', () => {
+    btn.disabled = true;
+    screenshotCapture().catch(e => { const i = document.getElementById('shotInfo'); if (i) i.textContent = '截图失败：' + String((e && e.message) || e); })
+      .finally(() => { btn.disabled = false; });
+  });
+  try {
+    const last = JSON.parse(localStorage.getItem('plox.ai.screenshot.last') || 'null');
+    if (last && last.path) _renderShotInfo(last);
+  } catch (e) {}
+}
+
 function bootEmbedApp() {
   const app = EMBED_APP;
   const arg = EMBED_ARG;
@@ -8100,6 +8373,8 @@ function bootEmbedApp() {
       return;
     }
     if (app === 'files') { openFiles(arg || state.cwd); return; }
+    if (app === 'browser') { openAIBrowser(arg || ''); return; }
+    if (app === 'screenshot') { openScreenshotTool(arg || ''); return; }
     if (app === 'transfer') { openTransfer(arg || ''); return; }
     if (app === 'compat') { openCompat(); return; }
     openAppLocal(app, arg ? { arg } : undefined);

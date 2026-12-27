@@ -1,5 +1,5 @@
 /* ploxOS AI 操作层前端桥接：语义 UI 地图上报 + 结构化 DOM/应用动作执行。
- * v4.52：补齐精细键鼠接口（悬停 / 左中右键 / 双击 / 长按 / 拖拽 / 滚轮 / 键盘 / 焦点 / 勾选），
+ * v4.54：补齐精细键鼠接口（悬停 / 左中右键 / 双击 / 长按 / 拖拽 / 滚轮 / 键盘 / 焦点 / 勾选），
  * 目标元数据新增 role/tag/options/checked/expanded/selected/readonly 等；
  * AI 任务进行中只采集/操作 AI 工作台窗口（.win.ai-win、data-ai-ws="ai"），绝不触碰用户桌面。
  */

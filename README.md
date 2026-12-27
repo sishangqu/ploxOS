@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.52 · Vega**
+- 桌面版本：**v4.54 · Vega**
+- v4.54 更新：系统内置本地模型替换为微调版 **PloxAI-0.5B-v7 · Q4_K_M**（约 380 MB，基于 Qwen2.5-0.5B-Instruct 第 7 阶段；原版 Q4_0 保留为模型库可下载回滚项）；AI 操作层补齐 **25 个内置 Web 应用 / 219 个语义动作 / 17 个 Agent 工具**；操作模式默认启用离线 **RAG 系统工具库**（`plox_rag.py` + 282 条文档索引）与 **PloxIR v1 自然语言→工程语言**（`plox_ir.py`，`--rag --ir-mode auto`）；新增桌面整理、代码壁纸、浏览器标签页清理与链接清单、系统状态报告、截图、卡片 HTML、大文件清单、音乐控制等语义动作；同步更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单与发布镜像。
 - v4.52 更新：AI 隔离工作台语义接口从 6 个内置应用扩展到全部 **23 个内置 Web 应用**（设置、文件、编辑器、终端、计算器、关于、应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问）；新增 `GET /api/ai/app_actions` 与 `desktop-v2/shell/ai_adapters.js`；重写 `ai_bridge.js` 精细 UI 接口（click 右键/双击/三击/修饰键/相对坐标/长按、hover、pointer、drag、wheel、scroll_to、key 真实编辑、focus、set_checked、下拉 select_by、wait_for 规则）；`plox_agent.py` 增至 15 个工具并压缩上下文保留开关/下拉状态；26 项单测、宿主全应用回归与 QEMU/OVMF 真机验证通过。
 - v4.51 更新：AI 工作台新增常驻「AI 提问窗口」（进入 AI 工作台自动创建，离开/结束即销毁）；本地模型「对话模式 / 操作模式」切换；模型库支持 GGUF 直链下载、本地导入、切换/删除与推荐模型；支持 OpenAI 兼容 API 配置、测试与调用；优化 Qwen2.5-0.5B 操作模式与小模型超时；14 项单测、宿主真实模型与 QEMU/OVMF 真机闭环验证通过。
 - v4.50 更新：新增隔离式 AI 工作台与 AI 操作层（固定工作桌面末尾、按需启动零空闲占用、任务态隔离、6 个内置应用语义接口、极简自研 Agent `plox_agent.py`、宿主可切换查看任务与窗口）。
@@ -34,7 +35,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
 - 桌面：WebKitGTK + Python 后端 + 原生 HTML/CSS/JS
-- 本地 AI：Qwen2.5-0.5B-Instruct（Q4_0）+ llama.cpp，完全离线，AVX2 自动加速
+- 本地 AI：PloxAI-0.5B-v7（Q4_K_M，约 380 MB）+ llama.cpp，完全离线，AVX2 自动加速；AI 操作层含 RAG 工具库与 PloxIR 自然语言工程语言
 
 ## 功能
 
@@ -48,7 +49,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 所有应用面板右上角有真正的关闭 ❌：关闭应用并清空面板内容；清空对话/清屏改用垃圾桶图标。
 - 控制中心点击空白、失焦、15 秒无操作都会自动收回；右下角悬浮恢复键闲置会自动缩小。
 - Wine 兼容层修复：自动识别 Debian multiarch 库布局，安装过程实时显示进度，结束时用 `wine --version` 验证。
-- 本地 AI 助手：顶栏星形按钮或“AI 助手”应用打开；Qwen2.5-0.5B-Instruct 在本机 CPU 推理，不联网、不上传对话。
+- 本地 AI 助手：顶栏星形按钮或“AI 助手”应用打开；内置 PloxAI-0.5B-v7（Q4_K_M）在本机 CPU 推理，不联网、不上传对话。
 - Live 运行 + 安装到磁盘；GPT 三分区（EFI、根分区、数据分区），`/home`、`/opt` 通过数据分区持久化。
 - 安装器支持大容量磁盘，`blockdev` 失败时回退 `lsblk` 和 sysfs，避免把 21.5GB 磁盘误报成“小于 8GB”。
 - 网络：NetworkManager 状态、真实错误、一键修复、重启 NM；`nova` 已加入 `netdev` 组并配置 polkit。
@@ -86,7 +87,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.52 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.54 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -94,13 +95,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.52-amd64.iso -boot d
+  -cdrom ploxOS-v4.54-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.52-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.54-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -122,7 +123,7 @@ Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清�
 
 AI 助手默认随 ISO 一起提供，模型和推理运行时位于系统内 `/usr/lib/novaos/ai/`：
 
-- 模型：`qwen2.5-0.5b-instruct-q4_0.gguf`，约 409MB，Apache-2.0。
+- 模型：`PloxAI-0.5B-v7-Q4_K_M.gguf`，约 380 MB（379.4 MiB）；微调自 Qwen2.5-0.5B-Instruct（Apache-2.0）。
 - 运行时：`llama.cpp` 的 `llama-server`（CPU，x86_64）。
 - 接口：桌面后端 `server.py` 提供 `/api/ai/status` 与 `/api/ai/chat`，懒启动本地 `llama-server`，只监听 `127.0.0.1:8788`。
 - 使用：顶栏星形按钮，或应用列表中的“AI 助手”。对话保存在本机 `localStorage`，不会上传。
@@ -137,7 +138,16 @@ cd desktop-v2/ai
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
 
-## AI 操作层与 AI 精简工作台（v4.52）
+## AI 操作层与 AI 精简工作台（v4.54）
+
+### v4.54 新增：PloxAI-0.5B-v7 内置 · RAG 工具库 · PloxIR 自然语言工程语言
+
+- **内置模型升级**：默认模型 `PloxAI-0.5B-v7-Q4_K_M.gguf` 内置到 `/usr/lib/novaos/ai/`，AI 工作台/模型库/浏览器 AI 标识统一为 `PloxAI-0.5B-v7 · Q4_K_M`；模型库下载列表首项保留 Qwen2.5-0.5B-Instruct · Q4_0 供回滚对比。
+- **全语义接口**：25 个内置 Web 应用、219 个语义动作、15 个精细 UI 工具、17 个 Agent 工具；`GET /api/ai/app_actions?app=<id>` 可查询动作与参数，危险动作仍强制确认。
+- **RAG 系统工具库**：`desktop-v2/plox_rag.py` + `desktop-v2/ai/rag/tools_index.json`，离线索引 25 应用 + 219 动作 + 17 工具 + 21 条系统知识 = 282 条文档；Agent 按目标检索并控制上下文预算。
+- **PloxIR v1**：`desktop-v2/plox_ir.py` 定义受限 IR `{"ir":"plox.ir.v1","tasks":[{"title","op","args"}]}`，支持 `files.organize_desktop`、`wallpaper.create_set`、`browser.tidy_tabs`、`app.call`、`notify`；`--ir-mode auto` 模型输出 + 规则校验补齐。
+- **默认开启**：`server.py` 在 AI 操作模式启动 Agent 时自动追加 `--rag --ir-mode auto`（可用 `PLOXOS_AGENT_RAG` / `PLOXOS_AGENT_IR_MODE` 覆盖）。
+- **验证**：`tests/test_v454_bundle.py` 6 项 + v4.51/v4.52/v4.53 既有测试全部通过；QEMU/OVMF 真机确认启动、桌面、任务视图、AI 工作台/模型库显示 PloxAI-0.5B-v7、操作模式任务提交；详见 `docs/REPORT-v4.54.md` 与 `screenshots/v4.54/`。
 
 ### v4.52 新增：全应用语义接口 · 精细 UI 控制
 
@@ -165,7 +175,7 @@ cd desktop-v2/ai
 - **内置应用接口**：设置（打开 22 个设置页）、文件（目录导航）、编辑器（读写保存文本）、终端（执行命令）、计算器（表达式求值）、关于（系统信息）共 6 个适配器，前端 `window.ploxAIAppCmd` 与后端 `AI_DESK_APPS` 对齐。
 - **极简自研 Agent**：`desktop-v2/plox_agent.py`（零第三方依赖，不依赖 OpenClaw）通过任意 OpenAI 兼容 API 驱动，支持原生 `tool_calls` 与 JSON 回退，自动完成 `task/start → context → act → task/end` 全流程。
 
-v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 进一步扩展到 23 个内置应用与精细键鼠控制；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.52.md` 与 `screenshots/v4.52/`。
+v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩展到 23 个内置应用与精细键鼠控制；v4.54 进一步内置 PloxAI-0.5B-v7、扩展为 25 个应用 / 219 个动作并默认启用 RAG 与 PloxIR；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.54.md` 与 `screenshots/v4.54/`。
 
 ## 兼容命名说明
 
@@ -182,12 +192,12 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 进
 
 - 安装版目前只写 UEFI 引导；Live ISO 支持 UEFI/BIOS。
 - PDF、文档、表格分别依赖系统内的 Evince、AbiWord、Gnumeric。
-- AI 助手使用 CPU 推理；首次打开需加载约 469MB 模型，低配机器可能等待十几秒到几十秒。
+- AI 助手使用 CPU 推理；首次打开需加载约 380 MB 模型，低配机器可能等待十几秒到几十秒。
 - 默认用户 `nova` 配置免密 sudo，仅适合演示/测试环境，正式使用前应修改。
 - 工作区中的 `tests/`、`v2/`、`v2-root/`、`v2-iso/` 和 ISO 属于构建/测试产物，不进入源码仓库。
 
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md) · [docs/CHANGELOG-v4.51.md](docs/CHANGELOG-v4.51.md)
+- 版本记录：[docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md) · [docs/CHANGELOG-v4.51.md](docs/CHANGELOG-v4.51.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

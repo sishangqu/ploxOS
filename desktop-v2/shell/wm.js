@@ -52,7 +52,7 @@
   let AI_TASK_ACTIVE = false;
   const AI_ALLOWED = new Set(['assistant', 'files', 'vault', 'transfer', 'apps', 'market', 'terminal', 'settings',
     'calc', 'editor', 'image', 'ppt', 'devices', 'music', 'video', 'install', 'about', 'printer',
-    'devtools', 'guard', 'defaults', 'net', 'compat']);
+    'devtools', 'guard', 'defaults', 'net', 'compat', 'browser', 'screenshot']);
   const AI_TASK_LABELS = { idle: '空闲', active: '执行中', done: '已完成', cancelled: '已取消', error: '失败' };
 
   const AI_SRC = {
@@ -1124,7 +1124,7 @@
     const aiMode = !!(o.ai || o.ws === 'ai');
     if (aiMode) {
       if (!AI_TASK_ACTIVE) throw new Error('AI 工作台未启动：当前没有进行中的 AI 桌面任务');
-      if (!AI_ALLOWED.has(id) || app.exec || id === 'browser') {
+      if (!AI_ALLOWED.has(id) || app.exec) {
         throw new Error('AI 工作台精简桌面不允许打开：' + id + '；允许：' + [...AI_ALLOWED].join(', '));
       }
       if (AI_WS_INDEX < 0) throw new Error('AI 工作台尚未初始化');
@@ -1695,6 +1695,18 @@
       openPathForWM(d.path, { ai: !!(srcWin && srcWin.ai && AI_TASK_ACTIVE) });
       return;
     }
+    if (d.type === 'notify') {
+      // AI 工作台 /iframe 通知：走灵动岛与系统通知中心
+      try {
+        if (typeof window.islandNotify === 'function') {
+          window.islandNotify(d.text || d.title || '通知', { title: d.title || '系统通知', tone: d.tone || 'ok', app: d.app || srcId });
+        } else {
+          fetch('/api/extras/notifications', { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'add', app: d.app || srcId || '系统通知', title: d.title || '系统通知', sub: d.text || '', tone: d.tone || 'ok' }) }).catch(() => {});
+        }
+      } catch (err) {}
+      return;
+    }
     if (d.type === 'close-win' && srcWin) {
       closeWin(srcWin.id);
       return;
@@ -1945,6 +1957,13 @@
           else if (c.cmd === 'min') action(c.id, 'min');
           else if (c.cmd === 'close') closeWin(c.id);
           else if (c.cmd === 'tile') autoTileAll();
+          else if (c.cmd === 'notify') {
+            try {
+              if (typeof window.islandNotify === 'function') {
+                window.islandNotify(c.text || c.title || '通知', { title: c.title || '系统通知', tone: c.tone || 'ok', app: c.app || 'AI 助手', history: false });
+              }
+            } catch (err) {}
+          }
           else if (c.cmd === 'workspace') applyWorkspaceLocal(Number(c.ws) || 0, { fromServer: true });
           else if (c.cmd === 'workspace_sync') syncWorkspaceMeta(c);
           else if (c.cmd === 'window_move') moveWinToWorkspace(c.id, Number(c.ws), { fromServer: true });

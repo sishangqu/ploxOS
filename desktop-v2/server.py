@@ -237,14 +237,14 @@ MEDIA_EXT = {
     "video": (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"),
 }
 
-# ---- 本地 AI 助手（llama.cpp + Qwen2.5-0.5B-Instruct） ----
+# ---- 本地 AI 助手（llama.cpp + PloxAI-0.5B-v7 内置微调模型） ----
 AI_DIR = os.environ.get("PLOXOS_AI_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai"))
-AI_MODEL_FILE = os.environ.get("PLOXOS_AI_MODEL", "qwen2.5-0.5b-instruct-q4_0.gguf")
+AI_MODEL_FILE = os.environ.get("PLOXOS_AI_MODEL", "PloxAI-0.5B-v7-Q4_K_M.gguf")
 AI_MODEL_PATH = os.path.join(AI_DIR, AI_MODEL_FILE)
 AI_PORT = int(os.environ.get("PLOXOS_AI_PORT", "8788"))
-AI_CTX = int(os.environ.get("PLOXOS_AI_CTX", "2048"))
+AI_CTX = int(os.environ.get("PLOXOS_AI_CTX", "32768"))
 AI_LOG = "/tmp/ploxos-ai.log"
-AI_MODEL_LABEL = "Qwen2.5-0.5B-Instruct · Q4_0"
+AI_MODEL_LABEL = "PloxAI-0.5B-v7 · Q4_K_M"
 # ---- v4.51：AI 模型库、对话/操作模式与 OpenAI 兼容 API 配置 ----
 _AI_BASE_HOME = HOME if os.path.isdir(HOME) else os.path.expanduser("~")
 AI_CONFIG_DIR = os.environ.get("PLOXOS_AI_CONFIG_DIR") or os.path.join(_AI_BASE_HOME, ".config", "ploxos")
@@ -264,10 +264,10 @@ AI_CONFIG_DEFAULT = {
 AI_RECOMMENDED_MODELS = [
     {
         "id": "qwen2.5-0.5b-instruct-q4_0",
-        "name": "Qwen2.5-0.5B-Instruct · Q4_0",
+        "name": "Qwen2.5-0.5B-Instruct · Q4_0（原版基座）",
         "size_mb": 409,
         "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf",
-        "note": "与内置模型一致，轻量快速，适合 2GB 内存虚拟机",
+        "note": "原内置基座模型，可下载用于回滚与效果对比",
     },
     {
         "id": "qwen2.5-1.5b-instruct-q4_k_m",
@@ -540,7 +540,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.52 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.54 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -788,7 +788,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         "max_tokens": max_tokens,
         "stream": False,
     }
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.52"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.54"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -894,6 +894,7 @@ def _ai_operate_worker(jid, goal):
             pass
         return
     cfg = _ai_cfg_load()
+    tool_fmt = os.environ.get("PLOXOS_AGENT_TOOL_FORMAT", "auto")
     if cfg.get("backend") == "api":
         url = _ai_api_chat_url(cfg)
         if not url or not cfg.get("api_model"):
@@ -923,6 +924,9 @@ def _ai_operate_worker(jid, goal):
         url = f"http://127.0.0.1:{AI_PORT}/v1/chat/completions"
         model = "ploxos-local"
         api_key = ""
+        if os.environ.get("PLOXOS_AGENT_TOOL_FORMAT") is None:
+            low = (AI_MODEL_FILE + " " + AI_MODEL_PATH).lower()
+            tool_fmt = "json" if any(tag in low for tag in ("qwen3.5", "qwen3_5", "sft", "ploxos-agent")) else "auto"
     env = dict(os.environ)
     env["PLOXOS_URL"] = f"http://127.0.0.1:{BIND[1]}"
     env["PLOXOS_LLM_URL"] = url
@@ -931,8 +935,12 @@ def _ai_operate_worker(jid, goal):
         env["PLOXOS_LLM_API_KEY"] = api_key
     else:
         env.pop("PLOXOS_LLM_API_KEY", None)
+    ir_mode = os.environ.get("PLOXOS_AGENT_IR_MODE", "auto") or "auto"
     args = cmd + ["--goal", goal, "--server", f"http://127.0.0.1:{BIND[1]}",
-                  "--llm-url", url, "--model", model, "--max-steps", "10", "--timeout", "300"]
+                  "--llm-url", url, "--model", model, "--max-steps", "0",
+                  "--max-tokens", "1536", "--context", str(AI_CTX),
+                  "--tool-format", tool_fmt, "--timeout", "600",
+                  "--rag", "--ir-mode", ir_mode]
     _ai_operate_update(jid, stage="规划并执行")
     try:
         proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -948,10 +956,15 @@ def _ai_operate_worker(jid, goal):
         except Exception:
             pass
         return
-    deadline = time.time() + 900
+    # v4.54：默认不设总时长/步骤上限（PLOXOS_AI_OPERATE_TIMEOUT 可设秒数启用），由代理自身检测卡死
+    try:
+        operate_timeout = float(os.environ.get("PLOXOS_AI_OPERATE_TIMEOUT", "0") or 0)
+    except Exception:
+        operate_timeout = 0.0
+    deadline = (time.time() + operate_timeout) if operate_timeout > 0 else None
     last_stage_tick = 0
     while proc.poll() is None:
-        if time.time() > deadline:
+        if deadline is not None and time.time() > deadline:
             try:
                 os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
             except Exception:
@@ -1083,6 +1096,90 @@ def browser_ai_progress(job_id=""):
     return p
 
 
+BROWSER_LAST_SEARCH_FILE = "/tmp/ploxos-browser-last-search.json"
+_BROWSER_COOKIE_JAR = None
+
+
+def _browser_strip_html(text):
+    import html as _html
+    t = re.sub(r"<[^>]+>", "", str(text or ""))
+    t = _html.unescape(t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def browser_web_search(query, limit=5):
+    """轻量 B 站视频搜索（服务端请求公开搜索接口，返回标题、简介、作者、BV 号与链接）。"""
+    q = str(query or "").strip()[:120]
+    if not q:
+        return {"ok": False, "error": "需要搜索关键词 query"}
+    try:
+        limit = max(1, min(10, int(limit or 5)))
+    except Exception:
+        limit = 5
+    url = ("https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword="
+           + urllib.request.quote(q))
+    # 注意：B 站搜索接口对附加自定义 UA 后缀 / 多余请求头会返回 412；需要标准 Chrome UA + Referer，
+    # 并带上首页下发的 buvid3 等 Cookie，失败时短暂重试。
+    global _BROWSER_COOKIE_JAR
+    try:
+        import http.cookiejar as _cj
+        if _BROWSER_COOKIE_JAR is None:
+            _BROWSER_COOKIE_JAR = _cj.CookieJar()
+        jar = _BROWSER_COOKIE_JAR
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        ua = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/120.0.0.0 Safari/537.36")
+        if not any(c.name == "buvid3" for c in jar):
+            try:
+                hreq = urllib.request.Request("https://www.bilibili.com/", headers={"User-Agent": ua})
+                with opener.open(hreq, timeout=10) as hr:
+                    hr.read(2048)
+            except Exception:
+                pass
+        data = {}
+        last_err = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": ua, "Referer": "https://www.bilibili.com/"})
+                with opener.open(req, timeout=12) as r:
+                    raw = r.read(2 * 1024 * 1024).decode("utf-8", "replace")
+                data = json.loads(raw or "{}")
+                if isinstance(data, dict) and int(data.get("code", -1)) == 0:
+                    break
+                last_err = "B站搜索接口返回错误：%s" % str(data.get("message") or data.get("code"))[:120]
+            except Exception as e:
+                last_err = "B站搜索请求失败：" + str(e)[:160]
+            time.sleep(0.7 + attempt * 0.6)
+        if not isinstance(data, dict) or int(data.get("code", -1)) != 0:
+            return {"ok": False, "error": last_err or "B站搜索请求失败"}
+        items = ((data.get("data") or {}).get("result") or [])
+    except Exception as e:
+        return {"ok": False, "error": "B站搜索请求失败：" + str(e)[:160]}
+    results = []
+    for it in items[:limit]:
+        if not isinstance(it, dict):
+            continue
+        bvid = str(it.get("bvid") or "").strip()
+        dur = str(it.get("duration") or "").strip()
+        results.append({
+            "title": _browser_strip_html(it.get("title"))[:120],
+            "description": _browser_strip_html(it.get("description"))[:240],
+            "author": _browser_strip_html(it.get("author"))[:40],
+            "bvid": bvid,
+            "url": ("https://www.bilibili.com/video/" + bvid) if bvid else "",
+            "duration": dur,
+            "play": int(it.get("play") or 0) if isinstance(it.get("play"), (int, float)) else 0,
+        })
+    out = {"ok": True, "site": "bilibili", "query": q, "count": len(results), "results": results,
+           "fetched_at": int(time.time())}
+    try:
+        with open(BROWSER_LAST_SEARCH_FILE, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+    except Exception:
+        pass
+    return out
+
+
 def _browser_ai_progress_set(job_id, phase=None, **kw):
     with _BROWSER_AI_PROGRESS_LOCK:
         now = time.time()
@@ -1150,13 +1247,14 @@ def ai_threads():
     return max(1, min(2, cpus))
 
 AI_SYSTEM_PROMPT = (
-    "你是 ploxOS 的本地系统助手，运行在用户自己的电脑上。"
+    "你是 ploxOS（基于 Debian 12 的本地 Linux 桌面系统）的内置离线 AI 助手，运行在用户自己的电脑上。"
     "你不是阿里云、通义千问或任何在线服务的客服；不要这样介绍自己。"
-    "当用户问你是谁时，回答：我是 ploxOS 的本地系统助手，可以解释系统功能、文件操作和终端命令；模型在本机离线运行。"
-    "请用简洁、准确、友好的中文回答。你知道 ploxOS 是一个基于 Debian 12 的轻量 Linux 桌面系统。"
-    "已知功能：顶栏星形按钮打开本地 AI 助手；文件管理器按类型打开文件；设置里可管理默认应用；"
-    "顶部灵动岛显示当前应用和音乐；安装器可把 Live 系统写入硬盘。"
-    "你可以解释桌面功能、文件管理、终端命令和常见故障。"
+    "当用户问你是谁时，回答：我是 ploxOS 的本地系统助手，模型在本机离线运行，可以解释系统功能、文件操作和终端命令。"
+    "请用简洁、准确、友好的中文回答。已知系统功能：左下角最左按钮打开工作桌面面板（最多 12 个桌面，3×4 排版，可添加、命名、重命名、删除、排序）；"
+    "底部任务栏可固定和切换应用，并有应用重启按钮；点击右下角时间会弹出时钟和系统通知面板，全系统使用 24 小时制；顶部灵动岛显示当前应用与音乐；"
+    "AI 工作台有提问模式（对话）和操作模式（让 AI 操作独立的精简桌面），支持本地模型库和 OpenAI 兼容 API；"
+    "内置应用中心、应用市场、文件管理器、浏览器、编辑器、终端、计算器、保密箱、文件互传、图片/PPT/音乐/视频查看器、Wine 兼容层和磁盘安装器；"
+    "设置里可管理默认应用、网络、外观壁纸和色系。"
     "不要声称已经执行了你没有执行的操作；涉及删除、格式化、安装系统或修改权限时，先提醒用户确认。"
 )
 
@@ -1367,10 +1465,15 @@ def ai_start(wait=180):
                 env.setdefault("LLAMA_LOG_LEVEL", "error")
                 threads = ai_threads()
                 log = open(AI_LOG, "ab", buffering=0)
+                launch_args = [AI_SERVER, "-m", model_path, "--host", "127.0.0.1",
+                               "--port", str(AI_PORT), "-c", str(AI_CTX), "-t", str(threads),
+                               "--no-webui", "-b", "512", "-ub", "512"]
+                # v4.54：可选的 Agent 轨迹 SFT LoRA 适配器（GGUF），仅当文件存在时附加
+                lora_path = os.environ.get("PLOXOS_LLM_LORA", "").strip()
+                if lora_path and os.path.isfile(lora_path):
+                    launch_args += ["--lora", lora_path]
                 AI_PROC = subprocess.Popen(
-                    [AI_SERVER, "-m", model_path, "--host", "127.0.0.1",
-                     "--port", str(AI_PORT), "-c", str(AI_CTX), "-t", str(threads),
-                     "--no-webui", "-b", "512", "-ub", "512"],
+                    launch_args,
                     cwd=AI_RUNTIME_DIR, env=env, stdout=log, stderr=subprocess.STDOUT,
                     start_new_session=True, preexec_fn=_ai_preexec,
                 )
@@ -1573,7 +1676,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.52",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.54",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -3193,7 +3296,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.52", "pretty": "ploxOS v4.52 (Vega)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.54", "pretty": "ploxOS v4.54 (Vega)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -3377,6 +3480,7 @@ AUTH_AVATAR_COLORS = ["#5b6cff", "#12a594", "#e0673f", "#9b5de5", "#2f80ed", "#d
 AUTH_OPEN_GET = {
     "/api/health", "/api/desk", "/api/stats", "/api/weather", "/api/time",
     "/api/ai/status", "/api/guard/status", "/api/audio", "/api/media/stream", "/api/power/capabilities",
+    "/api/browser/search",
 }
 AUTH_OPEN_ANY = {
     "/api/auth/status", "/api/auth/login", "/api/auth/unlock",
@@ -4977,30 +5081,36 @@ AI_DESK_APPS = {
                   "defaults", "defaultdesktop", "datetime", "update", "language",
                   "accessibility", "system", "about"],
         "desc": "系统设置：外观、显示、声音、通知、电池、存储、安全、默认桌面、时间、更新等",
-        "args": {"open_page": "page=设置页 id 或 home", "set_pref": "key,value（如 animWin:false/wallDim:20/scheme:色系id/iconSize:76）",
+        "args": {"open_page": "page=设置页 id 或 home", "set_pref": "key,value（key: fontScale缩放0.75-1.5/dateFmt:iso|cn|ymd|mdy/animWin/wallDim/scheme/iconSize）",
                  "set_prefs": "prefs:{key:value,...}", "get_pref": "key 可选", "set_theme": "theme=light|dark|system|toggle",
                  "back": "{}", "home": "{}", "list_pages": "{}", "get_state": "{}"},
     },
     "files": {
         "name": "文件", "icon": "folder", "kind": "web",
-        "actions": ["navigate", "open_path", "up", "refresh", "mkdir", "write_file", "open_selected", "send_to_transfer", "vault_add", "get_state"],
-        "desc": "文件管理器：浏览目录、打开/新建文件、送互传或移入保密箱",
+        "actions": ["navigate", "open_path", "up", "refresh", "mkdir", "write_file", "open_selected", "rename", "rename_sequence", "organize", "find_large", "send_to_transfer", "vault_add", "get_state"],
+        "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱",
         "args": {"navigate": "path 绝对路径", "open_path": "path 绝对路径", "up": "{}", "refresh": "{}",
                  "mkdir": "path 或 name", "write_file": "path 或 name + content", "open_selected": "path",
+                 "rename": "path, name（同一目录内新文件名）",
+                 "rename_sequence": "path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
+                 "organize": "root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
+                 "find_large": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
                  "send_to_transfer": "path", "vault_add": "path, move?=true", "get_state": "{}"},
     },
     "editor": {
         "name": "文本编辑", "icon": "edit", "kind": "web",
-        "actions": ["open_path", "set_text", "append_text", "clear", "get_text", "save", "save_as", "get_state"],
-        "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件",
+        "actions": ["open_path", "set_text", "append_text", "clear", "get_text", "save", "save_as", "create_card_html", "get_state"],
+        "desc": "文本编辑器：打开/读取/写入/追加/保存文本文件；可生成简单卡片样式 HTML 页面",
         "args": {"open_path": "path", "set_text": "text, path?（先打开再替换）", "append_text": "text", "clear": "{}",
-                 "get_text": "{}", "save": "{}", "save_as": "path, text?", "get_state": "{}"},
+                 "get_text": "{}", "save": "{}", "save_as": "path, text?",
+                 "create_card_html": "path（保存 .html 路径，如 /home/user/Desktop/card.html）", "get_state": "{}"},
     },
     "terminal": {
         "name": "终端", "icon": "terminal", "kind": "web",
-        "actions": ["run", "clear", "get_state"],
-        "desc": "内置真实 Bash 终端：执行命令并返回输出",
-        "args": {"run": "command", "clear": "{}", "get_state": "{}"},
+        "actions": ["run", "system_report", "clear", "get_state"],
+        "desc": "内置真实 Bash 终端：执行命令、查看并输出磁盘/CPU/内存状态报告",
+        "args": {"run": "command", "system_report": "path?（默认 /home/user/Desktop/system-report.txt）",
+                 "clear": "{}", "get_state": "{}"},
     },
     "calc": {
         "name": "计算器", "icon": "calc", "kind": "web",
@@ -5050,9 +5160,10 @@ AI_DESK_APPS = {
     },
     "image": {
         "name": "图片查看器", "icon": "image", "kind": "web",
-        "actions": ["open_path", "system_open", "get_state"],
-        "desc": "图片查看器：打开图片、用系统应用打开",
-        "args": {"open_path": "path", "system_open": "{}", "get_state": "{}"},
+        "actions": ["open_path", "create_wallpapers", "system_open", "get_state"],
+        "desc": "图片查看器：打开图片、生成柔和代码主题壁纸并预览、用系统应用打开",
+        "args": {"open_path": "path", "create_wallpapers": "dir?（默认 /home/user/Desktop/壁纸）, count?=3, query?（主题描述）",
+                 "system_open": "{}", "get_state": "{}"},
     },
     "ppt": {
         "name": "演示文稿", "icon": "doc", "kind": "web",
@@ -5063,9 +5174,10 @@ AI_DESK_APPS = {
     },
     "music": {
         "name": "音乐", "icon": "music", "kind": "web",
-        "actions": ["list", "play", "pause", "toggle", "next", "prev", "seek", "set_volume", "refresh", "get_state"],
+        "actions": ["list", "play", "shuffle", "pause", "toggle", "next", "prev", "seek", "set_volume", "refresh", "get_state"],
         "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量",
-        "args": {"list": "{}", "play": "index（0 起）或 name 或 path", "pause": "{}", "toggle": "{}", "next": "{}", "prev": "{}",
+        "args": {"list": "{}", "play": "index（0 起）或 name 或 path", "shuffle": "{}（从播放列表随机选一首播放）",
+                 "pause": "{}", "toggle": "{}", "next": "{}", "prev": "{}",
                  "seek": "seconds 或 ratio(0-1)", "set_volume": "value(0-100)", "refresh": "{}", "get_state": "{}"},
     },
     "video": {
@@ -5147,6 +5259,24 @@ AI_DESK_APPS = {
                  "install_component": "component,prefix?", "scan_apps": "prefix?",
                  "register_app": "path,prefix?", "unregister_app": "id", "pe_info": "path",
                  "run_win": "path,prefix?,force?", "run_appimage": "path", "refresh": "{}", "get_state": "{}"},
+    },
+    "browser": {
+        "name": "浏览器", "icon": "globe", "kind": "web",
+        "actions": ["search", "open_path", "list_tabs", "close_tabs", "save_links", "get_state"],
+        "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
+        "args": {"search": "query（搜索关键词，如 Linux 桌面美化教程）",
+                 "open_path": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
+                 "list_tabs": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
+                 "close_tabs": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
+                 "save_links": "path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
+                 "get_state": "{}"},
+    },
+    "screenshot": {
+        "name": "截图工具", "icon": "image", "kind": "web",
+        "actions": ["capture", "get_state"],
+        "desc": "截图工具：截取当前屏幕并保存到指定文件夹，文件名自动带上当前时间",
+        "args": {"capture": "dir?（默认 /home/user/Desktop/screenshot）, prefix?=Screenshot, filename?（可选）",
+                 "get_state": "{}"},
     },
     "assistant": {
         "name": "AI 提问", "icon": "spark", "kind": "web",
@@ -5310,7 +5440,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.52"),
+        "version": current_version().get("version", "4.54"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -5548,6 +5678,9 @@ def ai_act(data):
         r = _ai_queue("open_app", data, app_id=aid)
         _ai_task_log("open_app", r, "打开应用 " + aid)
         return r
+
+    if action == "notify":
+        return ai_notify_action(data)
 
     if action == "app_action":
         if not task_active:
@@ -6539,7 +6672,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.52")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.54")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -6644,7 +6777,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.52")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.54")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -6892,6 +7025,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, f.read(), "image/png", cache=False)
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:120]}, 500)
+        if path == "/api/browser/search":
+            q = parse_qs(parsed.query)
+            return self._json(browser_web_search((q.get("q", [""])[0] or "").strip(), (q.get("limit", ["5"])[0] or "5")))
         if path == "/api/browser/ai/progress":
             q = parse_qs(parsed.query)
             return self._json(browser_ai_progress((q.get("job_id", [""])[0] or "").strip()[:96]))
@@ -7179,6 +7315,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(delete_path(data.get("path", "")))
         if path == "/api/fs/rename":
             return self._json(rename_path(data.get("path", ""), data.get("name", "")))
+        if path == "/api/fs/rename_sequence":
+            return self._json(fs_rename_sequence(data))
+        if path == "/api/fs/find_large":
+            return self._json(fs_find_large(data))
+        if path == "/api/fs/organize":
+            return self._json(fs_organize_desktop(data))
+        if path == "/api/fs/card_html":
+            return self._json(card_html_write(data))
+        if path == "/api/wallpaper/set":
+            return self._json(wallpaper_generate_set(data))
+        if path == "/api/system/report":
+            return self._json(system_report_write(data))
+        if path == "/api/screenshot/capture":
+            return self._json(screenshot_capture_action(data))
+        if path == "/api/ai/notify":
+            return self._json(ai_notify_action(data))
         if path == "/api/fs/touch":
             raw_p = data.get("path")
             if not isinstance(raw_p, str) or not human_ok(raw_p) or "\x00" in raw_p:
@@ -7523,7 +7675,8 @@ def list_dir(path):
             try:
                 st = os.stat(full)
                 kind = "dir" if os.path.isdir(full) else "file"
-                entries.append({"name": name, "path": full, "type": kind, "size": st.st_size})
+                entries.append({"name": name, "path": full, "type": kind, "size": st.st_size,
+                                "mtime": int(st.st_mtime)})
             except OSError:
                 continue
     except PermissionError:
@@ -7680,6 +7833,561 @@ def delete_path(path):
         return {"ok": True}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+def fs_rename_sequence(data):
+    """按修改时间排序批量重命名目录下指定扩展名的文件，例如 PNG -> img_001.png。"""
+    path = os.path.normpath(str(data.get("path") or "/").strip()[:500])
+    if not human_ok(path) or not os.path.isdir(path):
+        return {"ok": False, "error": "目录不存在或路径不合法"}
+    ext = str(data.get("ext") or ".png").strip().lower()[:12]
+    if not ext.startswith("."):
+        ext = "." + ext
+    prefix = str(data.get("prefix") or "img_").strip()[:40] or "img_"
+    digits = max(1, min(6, int(data.get("digits") or 3)))
+    try:
+        start = max(0, int(data.get("start") if data.get("start") is not None else 1))
+    except Exception:
+        start = 1
+    order = str(data.get("order") or "mtime").strip().lower()
+    try:
+        names = []
+        for n in os.listdir(path):
+            full = os.path.join(path, n)
+            if os.path.isfile(full) and n.lower().endswith(ext):
+                st = os.stat(full)
+                names.append((n, st.st_mtime_ns, st.st_size))
+        if not names:
+            return {"ok": False, "error": "目录中没有 " + ext + " 文件"}
+        names.sort(key=lambda x: (x[1], x[0]), reverse=(order == "desc"))
+        # 两阶段改名，避免 img_001.png 等目标名与现有文件冲突
+        tmp_names = []
+        for i, (n, _, _) in enumerate(names):
+            src = os.path.join(path, n)
+            tmp = os.path.join(path, ".ploxseq_%d_%d.tmp" % (os.getpid(), i))
+            os.rename(src, tmp)
+            tmp_names.append(tmp)
+        mapping = []
+        for i, (n, mt, sz) in enumerate(names):
+            new_name = "%s%0*d%s" % (prefix, digits, start + i, ext)
+            dst = os.path.join(path, new_name)
+            os.rename(tmp_names[i], dst)
+            mapping.append({"from": n, "to": new_name, "mtime": int(mt // 1000000000)})
+        return {"ok": True, "path": path, "count": len(mapping), "order": "mtime_desc" if order == "desc" else "mtime_asc",
+                "prefix": prefix, "ext": ext, "mapping": mapping}
+    except Exception as e:
+        return {"ok": False, "error": "批量重命名失败：" + str(e)[:160]}
+
+
+CARD_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ploxOS 卡片</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    font-family: -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    padding: 24px;
+  }
+  .card {
+    width: min(380px, 100%); background: #fff; border-radius: 20px;
+    padding: 28px; box-shadow: 0 24px 60px rgba(30, 24, 80, .28);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .card:hover { transform: translateY(-4px); box-shadow: 0 30px 70px rgba(30, 24, 80, .34); }
+  .badge {
+    display: inline-block; padding: 5px 12px; border-radius: 999px;
+    background: #eef0ff; color: #5b5bd6; font-size: 12px; font-weight: 700;
+    letter-spacing: .04em;
+  }
+  .card h1 { margin: 16px 0 10px; font-size: 24px; color: #1c1b2e; }
+  .card p { margin: 0 0 22px; color: #66657a; font-size: 15px; line-height: 1.7; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 12px;
+    background: linear-gradient(135deg, #5b6cff, #8b5cf6); color: #fff;
+    font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer;
+    border: 0; box-shadow: 0 8px 20px rgba(91, 108, 255, .32);
+  }
+  .meta { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #8a899c; }
+</style>
+</head>
+<body>
+  <article class="card">
+    <span class="badge">PLOXOS · CARD</span>
+    <h1>你好，ploxOS！</h1>
+    <p>这是一个由 ploxOS 生成的简单卡片样式页面，用来验证 HTML 文件的创建、保存与浏览器预览能力。</p>
+    <button class="btn" type="button">开始探索</button>
+    <div class="meta"><span>卡片</span><span>圆角</span><span>渐变背景</span><span>悬停动效</span></div>
+  </article>
+</body>
+</html>
+"""
+
+
+def card_html_write(data):
+    """生成简单卡片样式 HTML 页面并保存（供 AI 工作台创建 card.html 使用）。"""
+    path = os.path.normpath(str(data.get("path") or "/home/user/Desktop/card.html").strip()[:500])
+    if not human_ok(path) or not path.lower().endswith((".html", ".htm")):
+        return {"ok": False, "error": "需要一个 .html 文件路径"}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(CARD_HTML_TEMPLATE)
+        return {"ok": True, "path": path, "bytes": len(CARD_HTML_TEMPLATE.encode("utf-8")),
+                "title": "ploxOS 卡片", "preview": CARD_HTML_TEMPLATE[:260]}
+    except Exception as e:
+        return {"ok": False, "error": "生成卡片 HTML 失败：" + str(e)[:120]}
+
+
+def fs_organize_desktop(data):
+    """按用途整理目录顶层文件、清理临时文件并写出整理结果报告（供 AI files.organize 使用）。"""
+    root = os.path.normpath(str((data or {}).get("root") or "/home/user/Desktop").strip()[:500])
+    if not human_ok(root) or root in ("/", HOME) or not os.path.isdir(root):
+        return {"ok": False, "error": "目录不存在或路径不合法：" + root}
+    report_path = os.path.normpath(str((data or {}).get("report_path") or os.path.join(root, "整理结果.txt")).strip()[:500])
+    if not human_ok(report_path) or report_path in ("/", HOME):
+        return {"ok": False, "error": "report_path 必须是绝对文件路径"}
+    cleanup_temp = data.get("cleanup_temp", True)
+    if isinstance(cleanup_temp, str):
+        cleanup_temp = cleanup_temp.strip().lower() in ("1", "true", "yes", "on", "是")
+    else:
+        cleanup_temp = bool(cleanup_temp)
+    cat_map = [
+        ("文档", (".md", ".txt", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".csv", ".rtf", ".odt")),
+        ("图片", (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg")),
+        ("代码", (".py", ".js", ".ts", ".jsx", ".tsx", ".json", ".html", ".htm", ".css", ".scss", ".sh", ".bash",
+                  ".c", ".h", ".cpp", ".hpp", ".java", ".go", ".rs", ".rb", ".php", ".sql", ".yaml", ".yml", ".toml", ".ini", ".xml")),
+        ("压缩包", (".zip", ".tar", ".gz", ".tgz", ".xz", ".7z", ".rar", ".bz2")),
+        ("音视频", (".mp3", ".wav", ".flac", ".ogg", ".m4a", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv")),
+    ]
+    temp_ext = (".tmp", ".temp", ".part", ".log", ".bak", ".swp", ".crdownload")
+
+    def is_temp(name):
+        low = name.lower()
+        return (name.startswith("~$") or name.startswith("未命名") or name.startswith("新建文本文档")
+                or low.startswith(".~lock") or low.endswith(temp_ext))
+
+    def classify(name):
+        low = name.lower()
+        for cat, exts in cat_map:
+            if low.endswith(exts):
+                return cat
+        return "其他"
+
+    removed, moved, skipped = [], [], []
+    cats = {}
+    try:
+        names = sorted(os.listdir(root))
+        for name in names:
+            full = os.path.join(root, name)
+            if os.path.abspath(full) == os.path.abspath(report_path):
+                continue
+            if os.path.islink(full) or not os.path.isfile(full):
+                continue
+            if name.startswith(".") and not is_temp(name):
+                skipped.append(name)
+                continue
+            if is_temp(name) and cleanup_temp:
+                os.remove(full)
+                removed.append(name)
+                continue
+            cat = "临时文件" if is_temp(name) else classify(name)
+            cat_dir = os.path.join(root, cat)
+            os.makedirs(cat_dir, exist_ok=True)
+            dst = os.path.join(cat_dir, name)
+            if os.path.exists(dst):
+                stem, ext = os.path.splitext(name)
+                i = 1
+                while os.path.exists(dst):
+                    dst = os.path.join(cat_dir, "%s_%d%s" % (stem, i, ext))
+                    i += 1
+            shutil.move(full, dst)
+            item = {"file": name, "category": cat, "to": os.path.relpath(dst, root)}
+            moved.append(item)
+            cats.setdefault(cat, []).append(name)
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        lines = ["桌面整理结果", "生成时间：" + now, "整理目录：" + root, ""]
+        lines.append("一、已清理临时文件（%d 个）" % len(removed))
+        if removed:
+            for n in removed:
+                lines.append("- " + n)
+        else:
+            lines.append("- 无")
+        lines.append("")
+        lines.append("二、已分类归档（%d 个）" % len(moved))
+        if moved:
+            for cat in sorted(cats.keys()):
+                lines.append("- %s（%d 个）：%s" % (cat, len(cats[cat]), "、".join(cats[cat])))
+        else:
+            lines.append("- 无")
+        if skipped:
+            lines.append("")
+            lines.append("三、已跳过隐藏/特殊文件：%s" % "、".join(skipped[:20]))
+        lines.append("")
+        lines.append("说明：本报告由 ploxOS 文件整理接口自动生成；已有子目录保持不动，仅整理目录顶层文件。")
+        report_text = "\n".join(lines) + "\n"
+        os.makedirs(os.path.dirname(report_path), exist_ok=True)
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(report_text)
+        detail = "已整理 %d 个文件到分类文件夹，清理 %d 个临时文件，报告：%s" % (len(moved), len(removed), report_path)
+        return {"ok": True, "root": root, "report_path": report_path, "removed": removed,
+                "moved": moved, "categories": {k: len(v) for k, v in cats.items()},
+                "count": len(moved), "report_preview": report_text[:600], "detail": detail}
+    except Exception as e:
+        return {"ok": False, "error": "整理失败：" + str(e)[:180]}
+
+
+def wallpaper_generate_set(data):
+    """生成柔和代码主题背景图并输出预览拼接图（供 AI image.create_wallpapers 使用）。"""
+    import random
+    try:
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+    except Exception as e:
+        return {"ok": False, "error": "Pillow 不可用：" + str(e)[:100]}
+    d = os.path.normpath(str((data or {}).get("dir") or "/home/user/Desktop/壁纸").strip()[:500])
+    if not human_ok(d) or d in ("/", HOME):
+        return {"ok": False, "error": "壁纸目录不合法：" + d}
+    try:
+        count = int((data or {}).get("count") if (data or {}).get("count") is not None else 3)
+    except Exception:
+        count = 3
+    count = max(2, min(6, count))
+    query = str((data or {}).get("query") or "柔和代码背景")[:80]
+    themes = [
+        ("雾蓝代码", (13, 22, 38), (34, 56, 86), (108, 166, 255)),
+        ("暖灰代码", (28, 25, 22), (62, 52, 43), (217, 168, 108)),
+        ("薄荷代码", (12, 30, 27), (36, 66, 58), (111, 209, 182)),
+        ("暮紫代码", (23, 19, 39), (58, 42, 85), (194, 167, 255)),
+        ("深海代码", (8, 23, 36), (22, 56, 74), (98, 190, 220)),
+        ("暖沙代码", (36, 28, 24), (78, 64, 52), (236, 188, 132)),
+    ]
+    snippets = [
+        "const focus = () => {", "  return createFlow(state);", "};",
+        "/* build · ship · iterate */", "fn main() {", "    let mut ideas = Vec::new();", "}",
+        "while (curious) {", "  learn();", "  improve();", "}",
+        "function render(mood) {", "  return ui.soft(mood);", "}",
+        "git commit -m \"keep it simple\"", "// 保持专注，代码自然清晰",
+    ]
+    try:
+        os.makedirs(d, exist_ok=True)
+        w, h = 1920, 1080
+        font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+        files, names = [], []
+        rng = random.Random(20261227)
+        for i in range(count):
+            name, top, bottom, accent = themes[i % len(themes)]
+            names.append(name)
+            base = ImageOps.colorize(Image.linear_gradient("L").resize((w, h), Image.Resampling.LANCZOS),
+                                     black=top, white=bottom).convert("RGBA")
+            glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            gd = ImageDraw.Draw(glow)
+            for _ in range(3):
+                cx = rng.randint(200, w - 200); cy = rng.randint(160, h - 160); rr = rng.randint(260, 460)
+                alpha = rng.randint(26, 48)
+                gd.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=accent + (alpha,))
+            glow = glow.filter(ImageFilter.GaussianBlur(170))
+            img = Image.alpha_composite(base, glow)
+            layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ld = ImageDraw.Draw(layer)
+            try:
+                f_big = ImageFont.truetype(font_path, 40)
+                f_small = ImageFont.truetype(font_path, 25)
+            except Exception:
+                f_big = f_small = ImageFont.load_default()
+            # 柔和代码雨/代码片段，低对比度，不喧宾夺主
+            x0, y0 = 150, 150
+            for j, line in enumerate(snippets[(i % 3):] + snippets[:i % 3]):
+                y = y0 + j * 58
+                if y > h - 100:
+                    break
+                col = (235, 240, 255, 22) if not line.strip().startswith(("//", "/*")) else accent + (34,)
+                ld.text((x0, y), line, font=f_big if j % 4 == 0 else f_small, fill=col)
+            # 右下角大括号装饰
+            ld.text((w - 400, h - 360), "{", font=ImageFont.truetype(font_path, 300) if os.path.exists(font_path) else f_big, fill=accent + (18,))
+            img = Image.alpha_composite(img, layer)
+            # 轻微暗角与顶部渐变，让画面更柔和
+            shade = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            sd = ImageDraw.Draw(shade)
+            for k in range(160):
+                a = int(55 * (1 - k / 160.0) ** 2)
+                sd.rectangle((0, k, w, k + 1), fill=(0, 0, 0, a))
+                sd.rectangle((0, h - 1 - k, w, h - k), fill=(0, 0, 0, a))
+            img = Image.alpha_composite(img, shade).convert("RGB")
+            fn = "coding_wallpaper_%02d.png" % (i + 1)
+            fp = os.path.join(d, fn)
+            img.save(fp, "PNG", optimize=True)
+            files.append(fp)
+        # 拼接预览图
+        tw, th, gap, cap = 600, 338, 14, 34
+        cols = min(3, count)
+        rows = (count + cols - 1) // cols
+        sheet_w = cols * tw + gap * (cols + 1)
+        sheet_h = rows * (th + cap) + gap * (rows + 1)
+        sheet = Image.new("RGB", (sheet_w, sheet_h), (18, 20, 27))
+        sd = ImageDraw.Draw(sheet)
+        try:
+            f_cap = ImageFont.truetype(font_path, 20)
+        except Exception:
+            f_cap = ImageFont.load_default()
+        for i, fp in enumerate(files):
+            r, c = divmod(i, cols)
+            x = gap + c * (tw + gap)
+            y = gap + r * (th + cap + gap)
+            im = Image.open(fp).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
+            sheet.paste(im, (x, y))
+            sd.text((x + 6, y + th + 6), "%s · %s" % (os.path.basename(fp), names[i]), font=f_cap, fill=(220, 226, 240))
+        preview = os.path.join(d, "preview.png")
+        sheet.save(preview, "PNG", optimize=True)
+        detail = "已生成 %d 张柔和代码背景图到 %s，预览图：%s" % (count, d, preview)
+        return {"ok": True, "dir": d, "files": files, "preview": preview, "preview_url": "/api/fs/raw?path=" + quote(preview, safe=""),
+                "count": count, "query": query, "themes": names, "detail": detail}
+    except Exception as e:
+        return {"ok": False, "error": "生成壁纸失败：" + str(e)[:180]}
+
+
+def fs_find_large(data):
+    """遍历桌面/文档目录，找出大于指定 MB 的文件，输出文件名、大小、路径清单。"""
+    raw_paths = data.get("paths") if data.get("paths") is not None else data.get("path")
+    if isinstance(raw_paths, str):
+        roots = [raw_paths]
+    elif isinstance(raw_paths, list) and raw_paths:
+        roots = [str(x) for x in raw_paths]
+    else:
+        roots = ["/home/user/Desktop", "/home/user/Documents", "/home/user/文档", "/home/user/Desktop/文档"]
+    try:
+        min_mb = float(data.get("min_mb") if data.get("min_mb") is not None else 10)
+    except Exception:
+        min_mb = 10.0
+    min_bytes = int(min_mb * 1024 * 1024)
+    out_path = str(data.get("out") or "").strip()
+    scanned = []
+    seen_roots = []
+    for r in roots:
+        r = os.path.normpath(str(r).strip() or "/")
+        if not os.path.isdir(r) or not human_ok(r):
+            continue
+        if any(r == x or r.startswith(x.rstrip("/") + "/") for x in seen_roots):
+            continue
+        seen_roots.append(r)
+        scanned.append(r)
+    items = []
+    seen_files = set()
+    for root in scanned:
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d not in (".git", "__pycache__", "node_modules")]
+            for n in filenames:
+                full = os.path.normpath(os.path.join(dirpath, n))
+                if full in seen_files:
+                    continue
+                try:
+                    st = os.stat(full)
+                except Exception:
+                    continue
+                if not os.path.isfile(full) or st.st_size <= min_bytes:
+                    continue
+                seen_files.add(full)
+                mb = st.st_size / 1024.0 / 1024.0
+                size_h = ("%.2f MB" % mb) if mb < 1024 else ("%.2f GB" % (mb / 1024.0))
+                items.append({"name": n, "path": full, "size": st.st_size, "size_h": size_h,
+                              "mtime": int(st.st_mtime)})
+    items.sort(key=lambda x: (-x["size"], x["path"]))
+    lines = ["大文件清单（大于 %g MB）" % min_mb, "扫描目录：" + "、".join(scanned or roots),
+             "共 %d 个文件" % len(items), ""]
+    if items:
+        for i, it in enumerate(items, 1):
+            lines.append("%d. 文件名：%s" % (i, it["name"]))
+            lines.append("   大小：%s（%d 字节）" % (it["size_h"], it["size"]))
+            lines.append("   路径：%s" % it["path"])
+            lines.append("")
+    else:
+        lines.append("未找到大于 %g MB 的文件。" % min_mb)
+    text = "\n".join(lines).rstrip() + "\n"
+    if out_path:
+        if not human_ok(out_path):
+            return {"ok": False, "error": "输出路径不合法"}
+        try:
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(text)
+        except Exception as e:
+            return {"ok": False, "error": "写入清单失败：" + str(e)[:120]}
+    return {"ok": True, "paths": scanned, "min_mb": min_mb, "count": len(items),
+            "items": items[:100], "out": out_path, "text": text}
+
+
+def system_report_write(data):
+    """采集磁盘/CPU/内存状态并保存为文本报告（终端.system_report 使用）。"""
+    path = os.path.normpath(str(data.get("path") or "/home/user/Desktop/system-report.txt").strip()[:500])
+    if not human_ok(path):
+        return {"ok": False, "error": "报告路径不合法"}
+    now = time.time()
+    # CPU 使用率：读取 /proc/stat 两次
+    def _cpu_totals():
+        try:
+            with open("/proc/stat", encoding="utf-8") as f:
+                parts = [int(x) for x in f.readline().split()[1:9]]
+            idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
+            return sum(parts), idle
+        except Exception:
+            return 0, 0
+    t1, i1 = _cpu_totals()
+    time.sleep(0.22)
+    t2, i2 = _cpu_totals()
+    cpu_pct = round(max(0.0, min(100.0, (1.0 - (i2 - i1) / max(1, t2 - t1)) * 100.0)), 1)
+    cpu_model = "未知"
+    try:
+        for line in open("/proc/cpuinfo", encoding="utf-8", errors="replace"):
+            if line.lower().startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+    except Exception:
+        pass
+    cores = os.cpu_count() or 0
+    try:
+        la = os.getloadavg()
+        load_s = "%.2f / %.2f / %.2f" % la
+    except Exception:
+        load_s = "未知"
+    uptime_s = 0.0
+    try:
+        uptime_s = float(open("/proc/uptime").read().split()[0])
+    except Exception:
+        pass
+    # 内存信息
+    mem = {}
+    try:
+        for line in open("/proc/meminfo", encoding="utf-8"):
+            if ":" in line:
+                k, v = line.split(":", 1)
+                mem[k] = v.strip()
+    except Exception:
+        pass
+    def _kb(key):
+        try:
+            return int((mem.get(key) or "0").split()[0])
+        except Exception:
+            return 0
+    mem_total = _kb("MemTotal"); mem_avail = _kb("MemAvailable"); mem_free = _kb("MemFree")
+    swap_total = _kb("SwapTotal"); swap_free = _kb("SwapFree")
+    mem_used = max(0, mem_total - mem_avail)
+    mem_pct = round(mem_used * 100.0 / mem_total, 1) if mem_total else 0.0
+    def gb(kb):
+        return kb / 1024.0 / 1024.0
+    # 磁盘信息
+    disk_lines = []
+    try:
+        df = subprocess.run(["df", "-hT", "/", "/home/user"], capture_output=True, text=True, timeout=4)
+        if df.returncode == 0 and df.stdout.strip():
+            for ln in df.stdout.strip().splitlines():
+                disk_lines.append(ln)
+    except Exception:
+        pass
+    disk_sections = []
+    for label, mount in (("根分区 /", "/"), ("用户分区 /home/user", "/home/user")):
+        try:
+            u = shutil.disk_usage(mount)
+            pct = round(u.used * 100.0 / u.total, 1) if u.total else 0.0
+            disk_sections.append("%s：总计 %.2f GB，已用 %.2f GB，可用 %.2f GB，使用率 %.1f%%" % (
+                label, u.total / 1024**3, u.used / 1024**3, u.free / 1024**3, pct))
+        except Exception:
+            pass
+    host = socket.gethostname()
+    lines = [
+        "ploxOS 系统状态报告",
+        "生成时间：" + time.strftime("%Y-%m-%d %H:%M:%S"),
+        "主机名：" + host,
+        "运行时间：%.1f 小时" % (uptime_s / 3600.0),
+        "=" * 42,
+        "【CPU】",
+        "型号：" + cpu_model,
+        "核心数：" + str(cores),
+        "当前使用率：%.1f%%" % cpu_pct,
+        "平均负载（1/5/15 分钟）：" + load_s,
+        "",
+        "【内存】",
+        "总内存：%.2f GB（%d kB）" % (gb(mem_total), mem_total),
+        "已用内存：%.2f GB" % gb(mem_used),
+        "剩余内存：%.2f GB（约 %d MB，MemAvailable）" % (gb(mem_avail), mem_avail // 1024),
+        "空闲内存：%.2f GB（MemFree）" % gb(mem_free),
+        "内存使用率：%.1f%%" % mem_pct,
+        "Swap：总计 %.2f GB，剩余 %.2f GB" % (gb(swap_total), gb(swap_free)),
+        "",
+        "【磁盘占用】",
+    ] + disk_sections + [""]
+    if disk_lines:
+        lines += ["df -hT 输出："] + disk_lines + [""]
+    text = "\n".join(lines).rstrip() + "\n"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    except Exception as e:
+        return {"ok": False, "error": "保存报告失败：" + str(e)[:140]}
+    return {"ok": True, "path": path, "bytes": len(text.encode("utf-8")), "text": text[:1600],
+            "cpu_pct": cpu_pct, "mem_pct": mem_pct, "generated_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def screenshot_capture_action(data):
+    """调用现有 ai_screenshot() 截取当前屏幕，并复制保存到指定文件夹（文件名带当前时间）。"""
+    res = ai_screenshot()
+    if not res.get("ok"):
+        return res
+    dirp = os.path.normpath(str(data.get("dir") or "/home/user/Desktop/screenshot").strip()[:400])
+    if not dirp.startswith("/") or not human_ok(dirp):
+        return {"ok": False, "error": "保存文件夹不合法"}
+    prefix = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("prefix") or "Screenshot"))[:30] or "Screenshot"
+    filename = str(data.get("filename") or "").strip()
+    if filename:
+        filename = re.sub(r"[^A-Za-z0-9_.-]", "_", filename)[:120]
+    if not filename:
+        filename = "%s_%s.png" % (prefix, time.strftime("%Y%m%d_%H%M%S"))
+    if not filename.lower().endswith(".png"):
+        filename += ".png"
+    try:
+        os.makedirs(dirp, exist_ok=True)
+        target = os.path.join(dirp, filename)
+        shutil.copyfile(AI_SCREENSHOT, target)
+        return {"ok": True, "path": target, "filename": filename, "dir": dirp,
+                "bytes": os.path.getsize(target),
+                "captured_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "url": res.get("url") or "/api/ai/screenshot"}
+    except Exception as e:
+        return {"ok": False, "error": "保存截图失败：" + str(e)[:140]}
+
+
+def ai_notify_action(data):
+    """AI 完成通知：写入系统通知中心，并向主桌面推送灵动岛通知展示。"""
+    global WM_CMD_SEQ
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "参数无效"}
+    text = " ".join(str(data.get("text") or data.get("message") or data.get("sub") or "").split()).strip()[:600]
+    if not text:
+        return {"ok": False, "error": "通知内容不能为空"}
+    title = " ".join(str(data.get("title") or "系统通知").split()).strip()[:48] or "系统通知"
+    tone = data.get("tone") if data.get("tone") in ("info", "ok", "warn") else "ok"
+    app = " ".join(str(data.get("app") or "AI 助手").split()).strip()[:28] or "AI 助手"
+    item = None
+    if plox_extras is not None:
+        res = plox_extras.notifications_action({"action": "add", "title": title, "app": app,
+                                                "sub": text, "tone": tone})
+        if not res.get("ok"):
+            return res
+        items = res.get("items") or []
+        if items:
+            item = items[0]
+    else:
+        return {"ok": False, "error": "通知服务不可用"}
+    with WM_LOCK:
+        WM_CMD_SEQ += 1
+        WM_CMD_QUEUE.append({"seq": WM_CMD_SEQ, "cmd": "notify", "id": "", "title": title,
+                             "text": text, "tone": tone, "app": app, "ts": time.time()})
+        if len(WM_CMD_QUEUE) > 200:
+            del WM_CMD_QUEUE[:len(WM_CMD_QUEUE) - 150]
+    return {"ok": True, "notification": item, "seq": WM_CMD_SEQ}
 
 
 def rename_path(path, name):

@@ -1,15 +1,15 @@
 {
-  "version": "4.52",
+  "version": "4.54",
   "name": "Vega",
-  "date": "2026-12-26",
-  "notes": "v4.52（Vega）：AI 隔离工作台语义接口扩展到全部 23 个内置 Web 应用（新增应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问等适配器及 /api/ai/app_actions）；重写 AI 精细 UI 操作层，支持右键/双击/三击/修饰键/长按/相对坐标点击、悬停、指针按下抬起、拖拽、滚轮、滚动到位置、组合键与真实文本编辑、聚焦、勾选、下拉按 label 选择及 wait_for 等待；Agent 扩展至 15 个工具并保留目标开关/下拉状态；26 项单元测试、宿主 23 应用全量回归与 QEMU/OVMF 真机验证通过；同步更新 rootfs、引导菜单、官网与 Release 分卷。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.52",
+  "date": "2026-12-27",
+  "notes": "v4.54（Vega）：内置模型替换为 PloxAI-0.5B-v7-Q4_K_M（380MB，Qwen2.5-0.5B-Instruct 第 7 阶段微调正式版）；替换原版 Qwen2.5-0.5B-Instruct Q4_0。AI 操作层默认开启 ploxOS RAG 系统工具库（25 个内置应用 / 219 个语义动作 / 282 条文档索引）与 PloxIR v1 自然语言→工程语言转换（--rag --ir-mode auto），模型输出受限 JSON 工程计划后由确定性编译器展开为 open_app/app_action 执行；同步全部应用语义适配器（桌面整理、代码壁纸生成预览、浏览器标签页清理与链接清单、系统报告、截图、音乐等）；更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单、官网与 Release 分卷。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.54",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip.002",
-    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-amd64.zip",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.52/ploxOS-v4.52-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.52"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.54"
   },
-  "zip_bytes": 2138320377
+  "zip_bytes": 2121005916
 }
