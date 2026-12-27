@@ -1,0 +1,212 @@
+# ploxOS
+
+ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux 12 (bookworm)，带有自行编写的全屏 WebKitGTK 桌面、文件管理器、图片/视频/音乐播放器和安装器。
+
+> 本项目由 **NovaOS** 更名为 **ploxOS**。为了兼容已有镜像、安装器和持久化数据，内部仍保留 `nova` 用户、`/usr/lib/novaos` 路径及 `NOVAOS-DATA` 分区卷标；这些是兼容命名，不影响产品名。
+
+## 当前基线
+
+- 产品名：**ploxOS**
+- 桌面版本：**v4.55 · Orion**
+- v4.55 更新：AI 操作层统一为固定 **五阶段流程**（自然语言→工程语言 PloxIR v2 → 判定步骤 → 选取命令分步执行 → 分步检查/自动修复/收尾 → 总结），覆盖简单、日常、中等自动化、复合任务、批量设置与写文章；规则、模型生成与自适应 RAG 三路编译统一接入 `plox_flow.py`，修复 v4.54 暴露的工具格式识别、summary 完成 JSON、计算表达式、壁纸/文件管理误判与文章内容问题；同步重建 squashfs、ISO、zip 与分卷。
+- v4.54 更新：系统内置本地模型替换为微调版 **PloxAI-0.5B-v7 · Q4_K_M**（约 380 MB，基于 Qwen2.5-0.5B-Instruct 第 7 阶段；原版 Q4_0 保留为模型库可下载回滚项）；AI 操作层补齐 **25 个内置 Web 应用 / 219 个语义动作 / 17 个 Agent 工具**；操作模式默认启用离线 **RAG 系统工具库**（`plox_rag.py` + 282 条文档索引）与 **PloxIR v1 自然语言→工程语言**（`plox_ir.py`，`--rag --ir-mode auto`）；新增桌面整理、代码壁纸、浏览器标签页清理与链接清单、系统状态报告、截图、卡片 HTML、大文件清单、音乐控制等语义动作；同步更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单与发布镜像。
+- v4.52 更新：AI 隔离工作台语义接口从 6 个内置应用扩展到全部 **23 个内置 Web 应用**（设置、文件、编辑器、终端、计算器、关于、应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问）；新增 `GET /api/ai/app_actions` 与 `desktop-v2/shell/ai_adapters.js`；重写 `ai_bridge.js` 精细 UI 接口（click 右键/双击/三击/修饰键/相对坐标/长按、hover、pointer、drag、wheel、scroll_to、key 真实编辑、focus、set_checked、下拉 select_by、wait_for 规则）；`plox_agent.py` 增至 15 个工具并压缩上下文保留开关/下拉状态；26 项单测、宿主全应用回归与 QEMU/OVMF 真机验证通过。
+- v4.51 更新：AI 工作台新增常驻「AI 提问窗口」（进入 AI 工作台自动创建，离开/结束即销毁）；本地模型「对话模式 / 操作模式」切换；模型库支持 GGUF 直链下载、本地导入、切换/删除与推荐模型；支持 OpenAI 兼容 API 配置、测试与调用；优化 Qwen2.5-0.5B 操作模式与小模型超时；14 项单测、宿主真实模型与 QEMU/OVMF 真机闭环验证通过。
+- v4.50 更新：新增隔离式 AI 工作台与 AI 操作层（固定工作桌面末尾、按需启动零空闲占用、任务态隔离、6 个内置应用语义接口、极简自研 Agent `plox_agent.py`、宿主可切换查看任务与窗口）。
+- v4.49 更新：Vega 稳定维护版：全系统固定 24 小时制（移除 12 小时开关；顶栏 / 锁屏 / 桌面时钟 / 灵动岛 / 任务栏一致；日期和时间手动输入改为 YYYY-MM-DD + HH:MM:SS 24 小时文本框）；系统更新改为应用内下载 ploxOS 分卷（.zip.001/.zip.002）→ 自动合并 → Release SHA256 校验，支持 Range 断点续传、进度条与取消，不再跳转失效的 .iso 直链；窗口首次点击在 iframe pointerdown 捕获阶段聚焦，内部 focus 消息不再重复抢焦；应用沙箱接入 bubblewrap 挂载命名空间（禁止文件 / 仅主目录 / 全部文件）并保留断网隔离与自动回退；修复设置说明内联图标过大。蓝牙、真休眠、双供电与 HP 打印仍需真机验证。
+- v4.48 更新：Vega 灵动岛修正版：修正灵动岛折叠时圆点偏上偏左的问题（隐藏的快捷面板与媒体控制不再参与布局，圆点严格居中）；灵动岛随壁纸主色动态取色，折叠/展开/AI/媒体/通知/快捷面板统一使用与壁纸协调的玻璃底色、描边与辉光，圆点强调色融合当前色系与壁纸主色；无壁纸时跟随当前色系。
+- v4.47 更新：Vega 壁纸、色系与通知中心版：设置新增「桌面与壁纸」，支持上传 JPG / PNG / WebP 背景图（自动压缩到 1920×1080 内、可调壁纸压暗 0~55%）与 8 种色系（极光蓝 / 海盐青 / 森野绿 / 樱花粉 / 暮光紫 / 琥珀暖阳 / 玫瑰金 / 曜石灰）；底部任务栏恢复红色「↻ 应用」应用重启按钮；应用通知统一聚合到系统通知（来源识别、1.2 秒去重、最多 80 条）；点击任务栏右下角时间弹出时钟 + 通知面板（秒级时钟、日期/天气、通知列表、全部清除、未读红点、Esc 关闭）；顶栏移除网络连接显示；后端新增 `/api/extras/wallpaper`、`/api/extras/wallpaper/image`、`/api/extras/notifications`。
+- v4.46 更新：Vega Win11 任务视图版：工作桌面升级为 Win11 风格全屏任务视图——柔焦模糊桌面背景、当前桌面窗口真实截图缩略图卡片（最小化窗口图标占位）、底部一排桌面缩略图与「新建桌面」卡片；支持拖拽窗口卡片到目标桌面、点击窗口选中后点击目标桌面放置，窗口布局面板新增「移动到工作桌面」；桌面卡片悬停 ⋯ 或右键可重命名 / 左移 / 右移 / 删除，最多 12 个桌面；移除顶栏锁定按钮、顶栏与任务栏应用重启按钮（保留 Ctrl+Alt+L / Ctrl+Alt+R 快捷键）；后端新增 `/api/workspaces/move_window` 与 `window_move` 命令，原生 X11/Wine 窗口同步隔离迁移。
+- v4.45 更新：Vega 工作桌面版面版：任务栏左下角只保留一个工作桌面按钮（带当前桌面编号徽标）；点击后从按钮位置向右上角拉出 3×4 工作桌面版面，最多 12 个工作桌面，支持点击切换、新建（含空位新建与命名）、重命名、删除（至少保留 1 个，窗口自动迁移到相邻桌面）与排序（前移/后移），管理模式下显示改名/删除/排序控件；工作桌面状态与排序通过 `workspace_sync` 实时同步到 Web 窗口管理器和原生 X11/Wine 窗口；后端新增 `/api/workspaces/add|rename|delete|reorder` 并持久化到 `workspaces.json`；修复版面窗口 `set_resizable(False)` 导致面板 1×1 不显示、GTK `move_resize` 不存在与焦点误关闭问题。
+- v4.44 更新：Vega 多工作桌面：新增 4 个独立工作桌面（工作桌面 1–4），每个桌面拥有独立窗口集合与焦点；底部任务栏左下角新增多工作桌面切换器（工作桌面图标循环切换 + 1–4 编号按钮直接点选，当前桌面蓝白高亮）；Web 窗口按工作桌面隔离显示，原生 X11/Wine 窗口通过 XIconifyWindow + wmctrl 隔离与恢复；后端持久化当前桌面并通过命令队列 0.4s 内同步；支持 Alt+Shift+PageUp/PageDown 快捷键与切换 HUD；窗口菜单、自动铺屏、最小化/关闭全部均按当前工作桌面生效。
+- v4.43 更新：Vega 灵动岛增强：重做顶部灵动岛弹性动画与文本切换，新增快捷控制面板（AI 助手 / 音乐 / 控制中心 / 锁屏）与 7 秒自动收起、系统通知分色上岛、统一音乐/视频媒体控制（上一首 / 播放暂停 / 下一首 / 可拖动进度）、AI 加载进度条与就绪后隐藏，以及思考时小圆点变成会眨的双眼；修复关闭媒体窗口后灵动岛残留。同时汇总 v4.30 以来升级：Windows 风格窗口三键与最大化内嵌分屏面板、内置 PPT/PPTX 查看器、Wine 11.10 双击启动与兼容层面板、任务栏图标修复与上浮高亮、默认 1920×1080 布局与鸿蒙风格控制中心。
+- v4.33 更新：Breeze：浏览器从 Firefox ESR（约 271 MB）替换为从源码编译的 NetSurf 3.10（GTK3，自带排版引擎，体积小、启动快）；新增 ploxOS 本地起始页与 plox-browser 启动器，支持启动参数传 URL；启动面板、任务栏窗口图标、窗口列表与应用中心全部适配 NetSurf；移除旧 Firefox 强制沉底规则，应用市场保留 Firefox ESR 供按需安装。
+- v4.32 更新：Lumina：默认分辨率调整为 1920×1080；重排主屏为两行四列（时钟 2 列 + 性能/存储 / 快捷/天气/日历/便签），收紧留白并居中卡片内容；删除顶栏页名、「系统已就绪」、运行时长/内核胶囊、天气来源与主屏说明等冗余文字；设置中心新增「默认桌面」，可选择开机进入主页（小组件）或桌面（文件图标），配置持久化到 `desktop.json`。
+- v4.31 更新：Nexus：Wine 兼容层深度融合（run-win 自动登记为桌面应用并显示在应用中心/任务栏，支持扫描前缀程序、手动登记与移除，原生 X11/Wine 窗口纳入任务栏分组与聚焦/最小化/关闭）；修复多窗口左右+上下组合分屏二次对半切分与越界，最小化窗口不参与自动铺屏，原生拖拽磁贴以指针位移判定并贴合工作区；控制中心改为鸿蒙风格卡片，顶栏开关鼠标悬停展开、停留/闲置过期自动收回，新增蓝牙快捷开关、锁屏与亮度百分比。 真实 QEMU 中验证 Wine 应用自动进入应用中心、控制中心悬停展开与过期收回、组合分屏及原生窗口任务栏联动。
+- v4.29 更新：移除旧版 Debian Wine 8.0 全套包与 winetricks 旧包，接入 WineHQ 官方仓库安装 **WineHQ Staging 11.10**（`winehq-staging 11.10~bookworm-1`，amd64 + i386 双架构）并保留 `winetricks` 组件安装能力；清理 APT 缓存/索引、无用文档手册、非中英 locale、重复 initrd 与 `/boot/firmware` 备份；真实 QEMU 桌面终端验证 `wine --version` = `wine-11.10 (Staging)`。镜像由 3.12 GB 降至 2.93 GB（约 -198 MB）。
+- v4.28 更新：rootfs 预装 BlueZ 5.66 蓝牙（bluez/rfkill，启用 bluetooth.service）与 Wine 8.0（wine64 + wine32:i386）、winetricks、7zip；在真实 QEMU 虚拟机中实测 Windows 版微信 4.2.1 静默安装成功（安装返回码 0，需将 Wine 前缀放到数据盘以避开低内存 Live overlay 限制），启动阶段受 Wine 8 与微信 crashpad_handler 兼容性限制，详见 docs/RELEASE-v4.28.md。
+- v4.28 · Nexus 更新：窗口分屏布局锁/最小化不参与铺屏/拖拽防抖与磁吸预览/置顶置底；Wine 组件面板、前缀隔离备份与 PE 32/64 位检测；保密箱审计日志、空闲强锁、防爆破与流式加密；互传网卡端口设置、断点续传与文件夹打包；WebKit 内存回收与后台服务降频；插电/电池电源策略、独立锁屏壁纸、动画细分开关与高刷同步；蓝牙完整面板、CUPS 打印机（HP M132a）、手绘板；全局媒体控制器、视频字幕/倍速/画中画、系统监视器/日志/开发者面板、配置导入导出、自身更新检测、可选 Wayland 会话与共享内存状态快路径。
+- 多窗口与分屏（v4.28）：每个内置应用在独立窗口中运行，右上角提供 左分屏 / 右分屏 / 上半屏 / 下半屏 / 四分屏（点击在左上·右上·左下·右下四角轮换，循环后取消）/ 最大化还原 / 最小化 / 关闭共 8 个按钮；左右分屏、上下分屏可组合，其余窗口自动填入剩余区域；打开 2 个及以上应用自动铺屏（2 列 / 3 列 / 2×2 / 3 列网格）；顶栏「窗口管理」提供自动铺屏、四分铺屏（1 窗最大化、2 窗左右、3 窗左+右上下、4 窗 2×2）、最小化全部与关闭全部及逐窗操作；`Alt+Shift+方向键` 左右上下分屏，`Q` 四分屏，`M` 最大化，`N` 最小化。
+- 独立 AI 助手（v4.28）：去除 AI 陪伴侧栏与右侧拉手，AI 助手只在独立窗口中运行（顶栏星形按钮、桌面图标或点击灵动岛打开），与本机 Qwen2.5-0.5B-Instruct 离线对话；与灵动岛联动：模型加载进度条、就绪后隐藏进度条、提问思考时圆点变成会眨的小眼睛。
+- 主题实时同步（v4.25+）：在设置中切换深色/浅色或动画档位后，已打开的全部应用窗口即时同步，无需重开。
+- 冷启动加速（v4.24）：GRUB/ISOLINUX 等待 5s → 1s；精简 ModemManager、smartmontools、cron 等 7 个非必要服务；`nova-session` 去掉 7 秒固定 sleep 与关键路径冗余探测，端口探测后立即显示 Web 桌面，任务栏/贴靠/手势并行启动，输入法延后 5 秒加载；服务端预热认证探测与首屏 gzip 缓存；前端首帧优先渲染。
+- 开机桌面显示顺序（v4.24）：先用壁纸同色底铺屏，桌面内容先出、顶栏与灵动岛淡入，底部任务栏等前端双 rAF 真实首帧信号（`/api/shell/ready`）后滑入，15 秒 `load-finished` 长兜底，不再先显示任务栏与空白桌面；`xsetroot` 移到 `xrandr` 后消除启动黑带。
+- 流畅度（v4.24）：性能统计按阈值/120 秒节流（消除每 8 秒整页重绘尖峰）、去大半径阴影、时钟按分钟去重、隐藏登录页停止秒级重绘、`xprop -spy` 实时切换桌面、开启平滑滚动、默认精简动画取消卡片悬停位移并增加 `contain` 与合成层；同环境实测空闲 WebKit CPU 由 36%~55% 降至 0%~6%。
+- 架构：x86_64
+- 启动：UEFI（Live ISO），安装版写入 UEFI 引导
+- 基础：Debian GNU/Linux 12 + Linux 6.1
+- 桌面：WebKitGTK + Python 后端 + 原生 HTML/CSS/JS
+- 本地 AI：PloxAI-0.5B-v7（Q4_K_M，约 380 MB）+ llama.cpp，完全离线，AVX2 自动加速；AI 操作层含 RAG 工具库与 PloxIR 自然语言工程语言
+
+## 功能
+
+- 自定义全屏桌面、Dock、控制中心、实时性能卡片、深浅色主题。
+- 文件管理器按类型打开文件：图片、视频、音乐、文本/代码、PDF、文档、表格、压缩包分别处理；不再把所有文件都送进文档编辑器。
+- 默认应用管理：可在文件管理器或设置页为每类文件选择处理器，配置保存在当前用户目录。
+- 内置图片查看器、视频播放器、音乐播放器；音乐播放时灵动岛上岛显示曲名、播放状态、上一首/播放/下一首和进度条，最小化或切到其他窗口仍继续后台播放。
+- 视频自定义全屏，不依赖 WebKitGTK 原生全屏，避免进入全屏后黑屏；支持 `F` 进入、`Escape` 退出。
+- 顶部灵动岛：无应用时收缩；打开应用显示应用名；音乐播放后显示曲名、播放状态、上一首/播放/下一首和进度条。
+- 主屏只保留最近使用的 4 个应用，其余统一进「全部应用」，不再铺满桌面。
+- 所有应用面板右上角有真正的关闭 ❌：关闭应用并清空面板内容；清空对话/清屏改用垃圾桶图标。
+- 控制中心点击空白、失焦、15 秒无操作都会自动收回；右下角悬浮恢复键闲置会自动缩小。
+- Wine 兼容层修复：自动识别 Debian multiarch 库布局，安装过程实时显示进度，结束时用 `wine --version` 验证。
+- 本地 AI 助手：顶栏星形按钮或“AI 助手”应用打开；内置 PloxAI-0.5B-v7（Q4_K_M）在本机 CPU 推理，不联网、不上传对话。
+- Live 运行 + 安装到磁盘；GPT 三分区（EFI、根分区、数据分区），`/home`、`/opt` 通过数据分区持久化。
+- 安装器支持大容量磁盘，`blockdev` 失败时回退 `lsblk` 和 sysfs，避免把 21.5GB 磁盘误报成“小于 8GB”。
+- 网络：NetworkManager 状态、真实错误、一键修复、重启 NM；`nova` 已加入 `netdev` 组并配置 polkit。
+- 应用市场：33 个精选应用、8 个分类，真实 apt 安装并显示依赖解析/下载/解包/配置进度，支持卸载与索引更新。
+- 动画预算：完整 / 精简 / 关闭三档，默认精简，只对 transform 与 opacity 做过渡；设置页可用 rAF 实测当前帧率。
+- 鸿蒙风格设置中心：账户卡、搜索、五组分类、20 个真实子页（WLAN、蓝牙、电池、存储、安全、日期时间、更新等）。
+- 用户管理：PBKDF2-SHA256 加盐密码、管理员/标准用户、添加/改名/改密/删除账户；支持指纹与人脸录入登录，无账户时自动以访客会话进入桌面。
+- 登录与锁屏：开机显示本地账户登录页；`Ctrl+Alt+L` 或顶栏锁图标立即锁定，支持密码/指纹/人脸解锁，默认 5 分钟无操作息屏，任意键鼠唤醒。
+- 时间与日期：内置 HTTP 校时服务，开机与每 6 小时校准；可选时区、24 小时制、日期格式，以及 Windows 双系统 RTC 本地时间开关。
+- 系统更新：检查 `update.json` 清单与 apt 可升级包，真实执行 `apt-get upgrade` 并显示进度与日志。
+- 磁盘管理：查看磁盘/分区表/分区、自动挂载；支持重建 GPT/MBR、格式化 ext4/FAT32/exFAT/NTFS/swap、改卷标、文件系统检查、擦除签名、SMART 与整盘弹出。危险操作需输入设备名确认，系统盘会被锁定。
+- 声音：ALSA 音量/静音，控制中心滑条 + 设置页状态；无声卡时明确提示而不是假装可调。
+- 开关机：同步返回结果并提示失败原因，控制中心电源栏固定可见。
+- 邮件：内置 IMAP 客户端已移除，改为 Claws Mail 4.0.0 轻量客户端。
+- 保密箱（v4.21）：文件用 AES-256-CBC + PBKDF2（20 万次）+ HMAC-SHA256 加密后从原目录移入隔离存储；支持单选/多选及整个文件夹移入、独立口令解锁、文本/图片/视频在线预览、提取到磁盘与彻底删除；锁屏或退出登录时自动锁定，可设置无操作自动锁定与修改口令。
+- 文件互传（v4.22）：同一局域网内的 ploxOS 设备通过 UDP 广播自动发现（也可手动添加 IP:端口），12 位设备 ID + 6 位动态接收码；使用独立端口 8799 提供手机/电脑可直接打开的浏览器上传页（拖拽/多选、进度条、同名自动编号），点对点发送以流式 HTTP 直传至对方「下载 / 互传」，不经过云端。
+- 灵动岛 AI 状态（v4.23）：模型已 100% 就绪后不再显示加载进度条；使用 AI 助手（打开 AI 面板或提问思考中）时，灵动岛圆点变为一双会眨的小眼睛。
+- 全部重启保活任务栏（v4.23）：`nova-session` 常驻守护 `server.py` 与 `nova-shell.py`；「重启所有应用」原地重启 Web 桌面与所有应用（不重启 X/Openbox/原生任务栏），约 1 秒恢复；仅在守护失效时回退重启 LightDM。
+- 系统优化（v4.22）：`/api/stats` 1 秒缓存、`nmcli`/本机 IP 15 秒缓存、天气接口单飞防线程堆积、账户列表按 mtime 缓存；静态 JS/CSS/HTML 启用 gzip（app.js 约 238 KB → 63 KB）与 ETag 304；HTTP 服务监听队列扩到 128、连接读写超时与请求体大小保护，所有接口最外层异常统一返回 JSON；文件接口严格类型校验。
+- 文件互传安全：接收端校验 6 位接收码（常量时间比较），同一 IP 连续错 5 次锁 30 秒；文件名只保留 basename 并过滤控制字符，先写 `.part` 临时文件再原子落盘，同名自动编号不覆盖；发送前预检、中断自动清理残留。
+
+## 目录
+
+```text
+desktop-v2/       当前桌面层（WebKitGTK 外壳、后端、HTML/CSS/JS、启动脚本）
+  shell/          桌面前端
+  server.py       桌面后端（文件、媒体、AI、安装、互传 API）
+  plox_transfer.py 文件互传（局域网发现、浏览器上传页、点对点发送）
+  ai/             本地模型说明与下载脚本（模型/运行时二进制不进入 Git）
+  nova-shell.py   桌面窗口与会话
+  nova_install.py 安装器后端
+installer/        Live 安装器与 zram 脚本
+source/           Debian Live 构建配置（历史 v1 builder）
+docs/             版本变更记录
+build.sh          历史 v1 live-build 构建脚本
+```
+
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.54 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+
+## 运行与安装
+
+Live ISO 可直接挂到 QEMU 或写入 U 盘：
+
+```sh
+qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
+  -cdrom ploxOS-v4.54-amd64.iso -boot d
+```
+
+写入 U 盘会清空整个设备，请先确认设备名：
+
+```sh
+sudo dd if=ploxOS-v4.54-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
+
+## 系统保护（v4.14 Sentinel）
+
+- `ploxos-guard` 常驻守护：每 2 秒探测桌面心跳，连续 16 秒无响应自动重启图形会话。
+- 内存压力保护：可用内存过低时先停止本地 AI 并清理缓存；AI 进程有较高 OOM 优先级。
+  v4.14 起不再给 llama.cpp 设置 `RLIMIT_AS`（旧的 1400MB 虚拟地址上限会让 0.5B 模型在 `ggml_backend_sched_new` 处 abort，表现为 AI 永远“待加载”）。
+- 设置 → 系统保护：查看桌面心跳、内存、AI 状态，并执行“立即体检 / 重启桌面 / 停止 AI 并释放内存”。
+- 文本恢复：Ctrl+Alt+F2 登录后运行 `ploxos-recover`；也可用 Ctrl+Alt+Backspace 重启 X。
+- 安全模式：GRUB 选择“安全模式（禁用 AI 与动画）”，内核参数 `novaos_safe=1`。
+
+> v4.14 新增：`Ctrl+Alt+R`、任务栏红色 ↻、桌面右下角悬浮 ↻ 都调用独立的 `ploxos-panic`；即使 `server.py` 或 WebKit 主线程卡死也能重启图形会话。
+
+> 构建提示：`mksquashfs` 必须用 root 运行。普通用户打包会读不到 `/etc/shadow`，把它打成 0 字节，导致 LightDM/PAM 无法登录。
+
+## 本地 AI 助手
+
+AI 助手默认随 ISO 一起提供，模型和推理运行时位于系统内 `/usr/lib/novaos/ai/`：
+
+- 模型：`PloxAI-0.5B-v7-Q4_K_M.gguf`，约 380 MB（379.4 MiB）；微调自 Qwen2.5-0.5B-Instruct（Apache-2.0）。
+- 运行时：`llama.cpp` 的 `llama-server`（CPU，x86_64）。
+- 接口：桌面后端 `server.py` 提供 `/api/ai/status` 与 `/api/ai/chat`，懒启动本地 `llama-server`，只监听 `127.0.0.1:8788`。
+- 使用：顶栏星形按钮，或应用列表中的“AI 助手”。对话保存在本机 `localStorage`，不会上传。
+
+源码仓库不提交模型和二进制；需要从源码运行桌面时，执行：
+
+```sh
+cd desktop-v2/ai
+./fetch-model.sh
+# 再把 llama-server 及其 lib*.so 放到同一目录
+```
+
+`fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## AI 操作层与 AI 精简工作台（v4.55）
+
+### v4.55 新增：统一五阶段 AI 操作流程 · PloxIR v2
+
+- **固定五阶段**：1）`plox_flow.compile_goal()` 先把自然语言编译为 PloxIR v2（规则优先，其次模型，最后自适应 RAG 兜底）；2）`_make_task_steps()` 判定步骤并绑定检查条件；3）`select_command()` / `resolve_dynamic_args()` 选取命令并分步执行（应用未打开自动补开）；4）每步校验失败重试最多 2 次，`_goal_check()` 目标级补齐最多 6 步，恢复成功后覆盖旧失败记录；5）`_build_summary()` 生成中文总结并 `finish`。每个阶段写入 `/api/ai/task/step` 与 `/tmp/plox_flow_trace.json`。
+- **PloxIR v2 规则覆盖**：B 站搜索摘要、状态记录、PNG 连续重命名、音乐随机播放与音量、系统状态报告通知、卡片 HTML 预览、大文件清单、截图、批量设置、按主题写文章（秋天/春天/夏天/冬天与通用模板）及桌面整理/壁纸/标签页清理等复合任务；24 个以上规则 op 统一映射 `plox.ir.v2`。
+- **修复**：PloxAI 默认 JSON 工具格式识别；仅含 `{"summary":"..."}`、代码块内 summary 的完成格式；计算表达式提取；壁纸规则误命中“把壁纸变暗”；“文件管理器”被“浏览”误触发浏览器；文章内容误用旧 RAG 测试说明；Phase 4 失败误报成功与 `checks` 为空。
+- **RAG 通用打开应用**：未命中规则时，单应用“打开/启动/运行计算器、设置、记事本、文件管理器、浏览器、音乐、终端、截图、图片”等表达会映射为 `open_app`；已打开直接完成。
+- **测试**：`tests/test_v455_unified_flow.py` 18/18；宿主真实端到端 14 项任务全部通过（五阶段齐全）；内置 PloxAI-0.5B-v7 真实模型走“模型无有效 IR → 自适应 RAG → 五阶段成功”通过；详见 `docs/REPORT-v4.55.md`。
+
+### v4.54 新增：PloxAI-0.5B-v7 内置 · RAG 工具库 · PloxIR 自然语言工程语言
+
+- **内置模型升级**：默认模型 `PloxAI-0.5B-v7-Q4_K_M.gguf` 内置到 `/usr/lib/novaos/ai/`，AI 工作台/模型库/浏览器 AI 标识统一为 `PloxAI-0.5B-v7 · Q4_K_M`；模型库下载列表首项保留 Qwen2.5-0.5B-Instruct · Q4_0 供回滚对比。
+- **全语义接口**：25 个内置 Web 应用、219 个语义动作、15 个精细 UI 工具、17 个 Agent 工具；`GET /api/ai/app_actions?app=<id>` 可查询动作与参数，危险动作仍强制确认。
+- **RAG 系统工具库**：`desktop-v2/plox_rag.py` + `desktop-v2/ai/rag/tools_index.json`，离线索引 25 应用 + 219 动作 + 17 工具 + 21 条系统知识 = 282 条文档；Agent 按目标检索并控制上下文预算。
+- **PloxIR v1**：`desktop-v2/plox_ir.py` 定义受限 IR `{"ir":"plox.ir.v1","tasks":[{"title","op","args"}]}`，支持 `files.organize_desktop`、`wallpaper.create_set`、`browser.tidy_tabs`、`app.call`、`notify`；`--ir-mode auto` 模型输出 + 规则校验补齐。
+- **默认开启**：`server.py` 在 AI 操作模式启动 Agent 时自动追加 `--rag --ir-mode auto`（可用 `PLOXOS_AGENT_RAG` / `PLOXOS_AGENT_IR_MODE` 覆盖）。
+- **验证**：`tests/test_v454_bundle.py` 6 项 + v4.51/v4.52/v4.53 既有测试全部通过；QEMU/OVMF 真机确认启动、桌面、任务视图、AI 工作台/模型库显示 PloxAI-0.5B-v7、操作模式任务提交；详见 `docs/REPORT-v4.54.md` 与 `screenshots/v4.54/`。
+
+### v4.52 新增：全应用语义接口 · 精细 UI 控制
+
+- **23 个内置应用语义适配器**：在 6 个基础应用之外新增应用市场、应用中心、保密箱、文件互传、图片查看器、PPT 查看器、音乐、视频、磁盘管理、系统安装、打印、开发者、系统保护、默认应用、网络连接、Wine 兼容层、AI 提问窗口。`/api/ai/apps` 与 `/api/ai/app_actions?app=<id>` 提供动作与参数查询；`/api/ai/act` 的 `app_action` 在 AI 工作台 iframe 内执行真实界面操作。危险动作（删除保密箱、格式化磁盘、写盘安装、卸载软件、重启桌面、重置 Wine 前缀、互传发送等）要求显式确认参数。
+- **精细键鼠与控件接口**：`click`（左/右/中键、1–3 次、ctrl/shift/alt/meta、控件内相对坐标 `at`、`hold_ms` 长按）、`hover`（悬停/移出）、`pointer`（mouse_move/down/up）、`drag`（到另一控件或像素偏移、步数/时长/鼠标键/修饰键）、`wheel`、`scroll_to`（上下左右或坐标）、`key`（组合键、真实文本编辑与 range 滑块 step）、`focus`、`set_checked`、`set_value`（下拉按 label/index/value）、`type`、`wait_for`（app/role/label_contains/text_contains/value_contains/absent/timeout_ms）。
+- **语义目标采集**：`ai_bridge.js` 跳过 `html/body`，覆盖按钮/链接/输入/下拉/开关/标签页/卡片/文件行/PPT 缩略图/音视频轨道/互传设备/可拖拽元素，最多 240 个；上报 `role/checked/disabled/selected/expanded/value/options/min/max/step` 等字段；`.hs-switch` 映射为 `switch` 并带「深色模式 [darkTheme]」标签。
+- **Agent 适配**：`plox_agent.py` 15 个工具新增 `scroll_to`、`focus`、`set_checked`，补全 `click/hover/drag/wheel/key` 参数；上下文只暴露已打开应用适配器并保留目标 `value/checked/disabled/options`。
+- **验证**：`tests/test_ai_interfaces_v452.py` 12 项 + 既有 14 项共 26 项通过；宿主 Chromium 23 应用全量回归、精细键鼠测试与 mock LLM 端到端通过；QEMU/OVMF 真机验证见 `docs/REPORT-v4.52.md`、`docs/AI-CONTROL-LAYER.md` 与 `screenshots/v4.52/`。
+
+### v4.51 新增：AI 提问窗口 · 模型库 · API 接口
+
+- **AI 提问窗口**：进入「AI 工作台」后自动打开常驻提问窗口，左侧为任务侧栏、右侧为对话区；离开 AI 工作台或任务结束时窗口与 iframe 全部销毁。提供「对话模式 / 操作模式」切换、当前后端/模型徽标、清空与快捷提示。
+- **本地模型库**：`模型 / API → 本地模型` 列出已安装 GGUF 模型（使用 / 删除，内置 Qwen 受保护）、推荐模型（Qwen2.5-0.5B 409 MB / Qwen2.5-1.5B 1120 MB / TinyLlama-1.1B 669 MB）、GGUF 直链下载（进度/速度/取消）与本地 `.gguf` 路径导入。后端接口：`/api/ai/models`、`/api/ai/models/{download,import,select,remove,job}`。
+- **OpenAI 兼容 API**：`模型 / API → API 接口` 支持切换本地/API 后端，配置 Base URL、模型名、API Key（仅保存在 `~/.config/ploxos/ai.json`，0600，不回显），支持保存、测试接口、清除密钥；对话模式与操作模式均可使用 API。
+- **本地模型操作模式**：操作模式在本地后端会先懒启动 `llama-server`，再由 `plox_agent.py --timeout 300` 驱动工具调用；无窗口时不暴露 `targets` 并在动作完成后自动收敛摘要，兼容 Qwen2.5-0.5B 小模型；慢机等待放宽（本地对话 300s、操作任务 900s）。
+- **验证**：`tests/test_ai_chat_models_v451.py` 5 项 + 既有 9 项共 14 项通过；QEMU/OVMF 真机完成提问窗口、真实本地模型对话、模型库下载/导入/切换/删除、API 配置/测试/对话与操作模式闭环；详见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.51.md` 与 `screenshots/v4.51/`。
+
+### v4.50 基础：隔离式 AI 工作台
+
+为了让 AI 不靠截图猜坐标也能稳定理解和操作电脑，同时不打扰宿主用户，`desktop-v2` 提供结构化 AI 控制层与隔离的「AI 工作台」：
+
+- **独立 AI 工作台**：多工作桌面末尾固定保留 `AI 工作台`（kind=ai），最多 12 个桌面包含它；不能删除/排序/放入用户窗口；空闲时不创建任何 AI 窗口、iframe 或应用进程，任务开始才后台按需启动，任务结束立即释放。
+- **不切走用户桌面**：`POST /api/ai/task/start` 后台启动任务并返回 `switched:false`；AI 窗口在宿主自己的桌面上保持 `left:-20000px` 离屏渲染、不抢焦点；宿主点击底部工作桌面面板的「AI 工作台」即可查看任务目标、步骤和 AI 当前窗口。
+- **语义 UI 地图**：`GET /api/ai/context` 任务中只暴露 AI 窗口与 `ai=true` 目标、内置应用适配器、任务快照；`POST /api/ai/act` 支持 `open_app`、`app_action`、`click`、`type`、`set_value`、`window`、`wait`、`screenshot` 等；任务态禁止切桌面、坐标点击、全局按键、打开宿主浏览器和操作非 `ai:` 窗口。
+- **内置应用接口**：设置（打开 22 个设置页）、文件（目录导航）、编辑器（读写保存文本）、终端（执行命令）、计算器（表达式求值）、关于（系统信息）共 6 个适配器，前端 `window.ploxAIAppCmd` 与后端 `AI_DESK_APPS` 对齐。
+- **极简自研 Agent**：`desktop-v2/plox_agent.py`（零第三方依赖，不依赖 OpenClaw）通过任意 OpenAI 兼容 API 驱动，支持原生 `tool_calls` 与 JSON 回退，自动完成 `task/start → context → act → task/end` 全流程。
+
+v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩展到 23 个内置应用与精细键鼠控制；v4.54 进一步内置 PloxAI-0.5B-v7、扩展为 25 个应用 / 219 个动作并默认启用 RAG 与 PloxIR；v4.55 把所有操作统一为五阶段流程并升级 PloxIR v2；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.55.md`、`docs/REPORT-v4.54.md` 与 `screenshots/v4.55/`。
+
+## 兼容命名说明
+
+产品已更名为 ploxOS，但以下内部名称暂未改动，以免破坏已有镜像和安装数据：
+
+- 用户：`nova`
+- 系统路径：`/usr/lib/novaos`、`/etc/novaos-release`
+- 分区卷标：`NOVAOS`、`NOVAOS-DATA`
+- systemd 服务/脚本：`nova-*`
+
+如果要从源码构建一个完全去除旧命名的新镜像，需要同步修改安装器、GRUB、持久化挂载和升级逻辑，不能只替换显示文字。
+
+## 已知限制
+
+- 安装版目前只写 UEFI 引导；Live ISO 支持 UEFI/BIOS。
+- PDF、文档、表格分别依赖系统内的 Evince、AbiWord、Gnumeric。
+- AI 助手使用 CPU 推理；首次打开需加载约 380 MB 模型，低配机器可能等待十几秒到几十秒。
+- 默认用户 `nova` 配置免密 sudo，仅适合演示/测试环境，正式使用前应修改。
+- 工作区中的 `tests/`、`v2/`、`v2-root/`、`v2-iso/` 和 ISO 属于构建/测试产物，不进入源码仓库。
+
+## 链接
+
+- GitHub：<https://github.com/sishangqu/ploxOS>
+- 版本记录：[docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

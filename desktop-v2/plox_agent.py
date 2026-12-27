@@ -774,64 +774,24 @@ class Agent:
         return None, "none", ""
 
     def run_ir_mode(self, started):
-        """确定性执行 IR：编译为 app_action 序列，不再让模型逐步猜参数。"""
+        """v4.55：启用 --ir-mode 时，所有任务进入统一五阶段流程（PloxFlow）。
+
+        1) 自然语言 → PloxIR v2 工程语言  2) 判定步骤  3) 选取命令分步执行
+        4) 分步检查/收尾  5) 总结。规则编译器优先，未知任务交给模型或自适应步骤。
+        """
         mode = str(getattr(self.args, "ir_mode", "off") or "off").lower()
         if mode == "off":
             return None
-        ir, source, raw = self.build_ir()
-        if not ir:
-            print("[agent] IR 编译未命中/无效，回退 ReAct 循环", file=sys.stderr)
-            return None
-        self.ir = ir
-        self.ir_source = source
-        self.ir_raw = raw
-        plan_tasks = [{"title": t["title"], "status": "pending"} for t in ir["tasks"]]
-        self.execute("update_plan", {"tasks": plan_tasks})  # 只更新本地/任务计划
-        summaries = []
-        actions_done = 0
-        for idx, task in enumerate(ir["tasks"]):
-            actions = compile_task_actions(task)
-            for name, args in actions:
-                actions_done += 1
-                self.steps = actions_done
-                res = self.execute(name, args)
-                ok = bool(res.get("ok"))
-                detail = str(res.get("detail") or res.get("error") or "")
-                print("[agent] step %d [IR %d/%d %s]: %s %s -> %s%s" % (
-                    self.steps, idx + 1, len(ir["tasks"]), task.get("op"),
-                    name, json.dumps(args, ensure_ascii=False)[:140],
-                    "ok" if ok else "FAIL ", detail[:180]), file=sys.stderr)
-                self.progress.append("#%d [IR] %s %s → %s%s" % (
-                    self.steps, name, json.dumps(args, ensure_ascii=False)[:100],
-                    "ok" if ok else "失败：", detail[:140]))
-                if not ok:
-                    err = "IR 执行失败（%s）：%s %s -> %s" % (
-                        task.get("op"), name, json.dumps(args, ensure_ascii=False)[:100], detail[:180])
-                    self.end_task("error", error=err[:300])
-                    print(json.dumps({"ok": False, "error": err[:300], "steps": actions_done,
-                                      "elapsed": round(time.time() - started, 1),
-                                      "ir_source": source, "ir": ir}, ensure_ascii=False))
-                    return 1
-                summaries.append("%s：%s" % (task.get("title"), detail[:110] if detail else "完成"))
-            if idx < len(self.plan):
-                self.plan[idx]["status"] = "done"
-            self.execute("update_plan", {"tasks": self.plan})
-        summary = "已完成 PloxIR 工程计划（%d 项）：%s" % (len(ir["tasks"]), "；".join(summaries))
-        summary = summary[:240]
-        self.steps = actions_done + 1
-        res = self.execute("finish", {"summary": summary})
-        if res.get("ok") and res.get("finished"):
-            print("[agent] IR finished in %d actions: %s" % (actions_done, summary[:220]), file=sys.stderr)
-            print(json.dumps({"ok": True, "summary": summary, "steps": actions_done,
-                              "elapsed": round(time.time() - started, 1),
-                              "ir_source": source, "ir": ir,
-                              "task": self.api("/api/ai/task")}, ensure_ascii=False))
-            return 0
-        err = "IR finish 失败：" + str(res.get("error") or res)[:200]
-        self.end_task("error", error=err)
-        print(json.dumps({"ok": False, "error": err, "steps": actions_done,
-                          "elapsed": round(time.time() - started, 1), "ir_source": source}, ensure_ascii=False))
-        return 1
+        try:
+            import plox_flow
+        except Exception as e:
+            err = "统一流程模块 plox_flow 加载失败：" + str(e)[:180]
+            print("[agent] " + err, file=sys.stderr)
+            self.end_task("error", error=err[:300])
+            print(json.dumps({"ok": False, "error": err[:300], "steps": self.steps,
+                              "elapsed": round(time.time() - started, 1)}, ensure_ascii=False))
+            return 1
+        return plox_flow.run_flow(self, started)
 
     def run(self):
         started = time.time()
@@ -975,6 +935,8 @@ def parse_json_action(content):
             ar = obj.get("args") or obj.get("arguments") or obj.get("parameters")
             if nm == "update_plan" and (not isinstance(ar, dict) or not ar) and isinstance(obj.get("tasks"), list):
                 return "update_plan", {"tasks": obj.get("tasks")}
+            if not nm and isinstance(obj.get("summary"), str) and obj.get("summary").strip():
+                return "finish", {"summary": obj.get("summary").strip()}
     if "```" in text:
         parts = text.split("```")
         for p in parts:
@@ -988,6 +950,8 @@ def parse_json_action(content):
                         name = obj.get("tool") or obj.get("name") or obj.get("action")
                         args = obj.get("args") or obj.get("arguments") or obj.get("parameters") or {}
                         return str(name), args if isinstance(args, dict) else {}
+                    if isinstance(obj, dict) and isinstance(obj.get("summary"), str) and obj.get("summary").strip() and not any(k in obj for k in ("tool", "name", "action")):
+                        return "finish", {"summary": obj.get("summary").strip()}
                 except Exception:
                     pass
     # 小模型有时一次输出多个 JSON 对象（{...},{...}）；只解析第一个完整对象，避免整段 json.loads 失败
@@ -1001,6 +965,8 @@ def parse_json_action(content):
                 if name:
                     args = obj.get("args") or obj.get("arguments") or obj.get("parameters") or {}
                     return str(name), args if isinstance(args, dict) else {}
+                if isinstance(obj.get("summary"), str) and obj.get("summary").strip():
+                    return "finish", {"summary": obj.get("summary").strip()}
             a = text.find("{", a + max(1, end))
         except Exception:
             # 2B 常漏掉末尾 1~2 个闭合花括号（如 finish/update_plan），补全后重试
@@ -1012,9 +978,19 @@ def parse_json_action(content):
                         if name:
                             args = obj.get("args") or obj.get("arguments") or obj.get("parameters") or {}
                             return str(name), args if isinstance(args, dict) else {}
+                        if isinstance(obj.get("summary"), str) and obj.get("summary").strip():
+                            return "finish", {"summary": obj.get("summary").strip()}
                 except Exception:
                     pass
             a = text.find("{", a + 1)
+    # 无 tool 字段、只有 summary 的完成输出（小模型常见）
+    ms = re.search(r'^\s*\{\s*"summary"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}?\s*$', text, re.S)
+    if ms and '"tool"' not in text and '"name"' not in text and '"action"' not in text:
+        try:
+            summary = json.loads('"' + ms.group(1) + '"')
+        except Exception:
+            summary = ms.group(1)
+        return "finish", {"summary": summary}
     # finish 漏括号/多余标点的容错
     mf = re.search(r'"tool"\s*:\s*"finish"[\s\S]*?"summary"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
     if mf:

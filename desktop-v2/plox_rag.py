@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ploxOS RAG 系统工具库（v4.54）
+"""ploxOS RAG 系统工具库（v4.55）
 
 一个零第三方依赖的本地检索库，把 ploxOS AI 操作层的系统工具/内置应用语义接口
 做成可检索的 RAG 知识库，供小模型（如 Qwen3.5-2B）在长任务中按需取用，避免
@@ -233,7 +233,7 @@ class PloxRAG:
                 "id": doc_id, "type": "system", "app": "", "action": "",
                 "title": title, "text": title + "：" + body, "desc": body,
             })
-        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.54"})
+        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.55"})
 
     @classmethod
     def from_json(cls, path=None):
@@ -473,13 +473,22 @@ class PloxRAG:
         m = re.search(r"日期", goal)
         if m and ("ISO" in goal.upper() or "iso" in goal):
             intents.append((m.start(), "dateFmt", "iso"))
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:×|\*|x|X)\s*(\d+(?:\.\d+)?)", goal)
-        if m:
-            intents.append((m.start(), "calc", m.group(1) + "*" + m.group(2)))
-        else:
+        calc_expr, calc_pos = "", 0
+        try:
+            from plox_ir import extract_calc_expr
+            calc_expr, calc_pos = extract_calc_expr(goal)
+        except Exception:
+            calc_expr = ""
+        if not calc_expr:
+            m = re.search(r"(\d+(?:\.\d+)?)\s*(?:×|\*|x|X)\s*(\d+(?:\.\d+)?)", goal)
+            if m:
+                calc_expr, calc_pos = m.group(1) + "*" + m.group(2), m.start()
+        if not calc_expr:
             m = re.search(r"(?:计算|算一下|算一算)[^0-9]{0,8}([0-9+\-*/().×÷ ]{3,})", goal)
             if m:
-                intents.append((m.start(), "calc", m.group(1).strip()))
+                calc_expr, calc_pos = m.group(1).strip(), m.start()
+        if calc_expr:
+            intents.append((calc_pos, "calc", calc_expr))
         path = ""
         pm = re.search(r"(?:保存到|保存至|写入到|写到|路径(?:为|是)?)[：:\s]*([/~][^\s，。；;、）)」”\"']+)", goal)
         if not pm:
@@ -824,6 +833,40 @@ class PloxRAG:
             if not done_ok("set_volume", str(vol)):
                 return {"tool": "app_action", "args": {"app": "music", "command": "set_volume", "args": {"value": vol}}}
             return {"_all_done": True}
+
+        # ---------- 5) 通用单应用打开意图（如“帮我打开计算器应用”“把设置打开看看”） ----------
+        if not re.search(r"然后|并且|以及|，|,|；|;|保存|写入|搜索|播放|音量|截图|重命名|清理|预览|报告|通知|清单|标签|写一|整理|分类|分屏|批量", goal):
+            app_alias = {
+                "计算器": "calc", "calc": "calc",
+                "设置": "settings", "设置中心": "settings",
+                "记事本": "editor", "文本编辑器": "editor", "编辑器": "editor", "文本编辑": "editor",
+                "文件管理器": "files", "资源管理器": "files", "文件": "files",
+                "浏览器": "browser", "音乐播放器": "music", "音乐": "music", "播放器": "music",
+                "终端": "terminal", "命令行": "terminal",
+                "截图工具": "screenshot", "截图": "screenshot",
+                "图片查看器": "image", "图片": "image", "图库": "image", "相册": "image",
+                "视频播放器": "video", "视频": "video",
+                "演示文稿": "ppt", "PPT": "ppt", "ppt": "ppt",
+                "应用市场": "market", "应用商店": "market", "应用中心": "apps",
+                "保密箱": "vault", "文件互传": "transfer", "磁盘管理": "devices",
+                "系统安装": "install", "打印": "printer", "开发者": "devtools",
+                "系统保护": "guard", "默认应用": "defaults", "网络连接": "net",
+                "兼容层": "compat", "关于": "about", "AI 提问": "assistant", "AI提问": "assistant",
+            }
+            m = re.search(r"(?:打开|启动|运行|开启|把)\s*(?:一下)?\s*(?:系统)?\s*(?:自带的|内置的)?\s*([\u4e00-\u9fffA-Za-z0-9 ]{1,16}?)\s*(?:应用|程序|软件|界面|窗口)?\s*(?:打开|看看|看一下|吧)?\s*(?:[。.!！?？]|$)", goal)
+            if m:
+                raw = re.sub(r"\s+", "", m.group(1))
+                raw = re.sub(r"(应用|程序|软件|界面|窗口)$", "", raw)
+                aid = app_alias.get(raw, "")
+                if not aid:
+                    for alias, cand in sorted(app_alias.items(), key=lambda kv: -len(kv[0])):
+                        if alias in raw:
+                            aid = cand
+                            break
+                if aid:
+                    if not opened(aid):
+                        return {"tool": "open_app", "args": {"app_id": aid}}
+                    return {"_all_done": True}
         return None
 
     def fallback_article(self, goal):

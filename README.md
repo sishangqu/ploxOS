@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.54 · Vega**
+- 桌面版本：**v4.55 · Orion**
+- v4.55 更新：AI 操作层统一为固定 **五阶段流程**（自然语言→工程语言 PloxIR v2 → 判定步骤 → 选取命令分步执行 → 分步检查/自动修复/收尾 → 总结），覆盖简单、日常、中等自动化、复合任务、批量设置与写文章；规则、模型生成与自适应 RAG 三路编译统一接入 `plox_flow.py`，修复 v4.54 暴露的工具格式识别、summary 完成 JSON、计算表达式、壁纸/文件管理误判与文章内容问题；同步重建 squashfs、ISO、zip 与分卷。
 - v4.54 更新：系统内置本地模型替换为微调版 **PloxAI-0.5B-v7 · Q4_K_M**（约 380 MB，基于 Qwen2.5-0.5B-Instruct 第 7 阶段；原版 Q4_0 保留为模型库可下载回滚项）；AI 操作层补齐 **25 个内置 Web 应用 / 219 个语义动作 / 17 个 Agent 工具**；操作模式默认启用离线 **RAG 系统工具库**（`plox_rag.py` + 282 条文档索引）与 **PloxIR v1 自然语言→工程语言**（`plox_ir.py`，`--rag --ir-mode auto`）；新增桌面整理、代码壁纸、浏览器标签页清理与链接清单、系统状态报告、截图、卡片 HTML、大文件清单、音乐控制等语义动作；同步更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单与发布镜像。
 - v4.52 更新：AI 隔离工作台语义接口从 6 个内置应用扩展到全部 **23 个内置 Web 应用**（设置、文件、编辑器、终端、计算器、关于、应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问）；新增 `GET /api/ai/app_actions` 与 `desktop-v2/shell/ai_adapters.js`；重写 `ai_bridge.js` 精细 UI 接口（click 右键/双击/三击/修饰键/相对坐标/长按、hover、pointer、drag、wheel、scroll_to、key 真实编辑、focus、set_checked、下拉 select_by、wait_for 规则）；`plox_agent.py` 增至 15 个工具并压缩上下文保留开关/下拉状态；26 项单测、宿主全应用回归与 QEMU/OVMF 真机验证通过。
 - v4.51 更新：AI 工作台新增常驻「AI 提问窗口」（进入 AI 工作台自动创建，离开/结束即销毁）；本地模型「对话模式 / 操作模式」切换；模型库支持 GGUF 直链下载、本地导入、切换/删除与推荐模型；支持 OpenAI 兼容 API 配置、测试与调用；优化 Qwen2.5-0.5B 操作模式与小模型超时；14 项单测、宿主真实模型与 QEMU/OVMF 真机闭环验证通过。
@@ -138,7 +139,15 @@ cd desktop-v2/ai
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
 
-## AI 操作层与 AI 精简工作台（v4.54）
+## AI 操作层与 AI 精简工作台（v4.55）
+
+### v4.55 新增：统一五阶段 AI 操作流程 · PloxIR v2
+
+- **固定五阶段**：1）`plox_flow.compile_goal()` 先把自然语言编译为 PloxIR v2（规则优先，其次模型，最后自适应 RAG 兜底）；2）`_make_task_steps()` 判定步骤并绑定检查条件；3）`select_command()` / `resolve_dynamic_args()` 选取命令并分步执行（应用未打开自动补开）；4）每步校验失败重试最多 2 次，`_goal_check()` 目标级补齐最多 6 步，恢复成功后覆盖旧失败记录；5）`_build_summary()` 生成中文总结并 `finish`。每个阶段写入 `/api/ai/task/step` 与 `/tmp/plox_flow_trace.json`。
+- **PloxIR v2 规则覆盖**：B 站搜索摘要、状态记录、PNG 连续重命名、音乐随机播放与音量、系统状态报告通知、卡片 HTML 预览、大文件清单、截图、批量设置、按主题写文章（秋天/春天/夏天/冬天与通用模板）及桌面整理/壁纸/标签页清理等复合任务；24 个以上规则 op 统一映射 `plox.ir.v2`。
+- **修复**：PloxAI 默认 JSON 工具格式识别；仅含 `{"summary":"..."}`、代码块内 summary 的完成格式；计算表达式提取；壁纸规则误命中“把壁纸变暗”；“文件管理器”被“浏览”误触发浏览器；文章内容误用旧 RAG 测试说明；Phase 4 失败误报成功与 `checks` 为空。
+- **RAG 通用打开应用**：未命中规则时，单应用“打开/启动/运行计算器、设置、记事本、文件管理器、浏览器、音乐、终端、截图、图片”等表达会映射为 `open_app`；已打开直接完成。
+- **测试**：`tests/test_v455_unified_flow.py` 18/18；宿主真实端到端 14 项任务全部通过（五阶段齐全）；内置 PloxAI-0.5B-v7 真实模型走“模型无有效 IR → 自适应 RAG → 五阶段成功”通过；详见 `docs/REPORT-v4.55.md`。
 
 ### v4.54 新增：PloxAI-0.5B-v7 内置 · RAG 工具库 · PloxIR 自然语言工程语言
 
@@ -175,7 +184,7 @@ cd desktop-v2/ai
 - **内置应用接口**：设置（打开 22 个设置页）、文件（目录导航）、编辑器（读写保存文本）、终端（执行命令）、计算器（表达式求值）、关于（系统信息）共 6 个适配器，前端 `window.ploxAIAppCmd` 与后端 `AI_DESK_APPS` 对齐。
 - **极简自研 Agent**：`desktop-v2/plox_agent.py`（零第三方依赖，不依赖 OpenClaw）通过任意 OpenAI 兼容 API 驱动，支持原生 `tool_calls` 与 JSON 回退，自动完成 `task/start → context → act → task/end` 全流程。
 
-v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩展到 23 个内置应用与精细键鼠控制；v4.54 进一步内置 PloxAI-0.5B-v7、扩展为 25 个应用 / 219 个动作并默认启用 RAG 与 PloxIR；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.54.md` 与 `screenshots/v4.54/`。
+v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩展到 23 个内置应用与精细键鼠控制；v4.54 进一步内置 PloxAI-0.5B-v7、扩展为 25 个应用 / 219 个动作并默认启用 RAG 与 PloxIR；v4.55 把所有操作统一为五阶段流程并升级 PloxIR v2；宿主回归与 QEMU 真机验证见 `docs/AI-CONTROL-LAYER.md`、`docs/REPORT-v4.55.md`、`docs/REPORT-v4.54.md` 与 `screenshots/v4.55/`。
 
 ## 兼容命名说明
 
@@ -199,5 +208,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md) · [docs/CHANGELOG-v4.51.md](docs/CHANGELOG-v4.51.md)
+- 版本记录：[docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

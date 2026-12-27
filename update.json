@@ -1,15 +1,15 @@
 {
-  "version": "4.54",
-  "name": "Vega",
+  "version": "4.55",
+  "name": "Orion",
   "date": "2026-12-27",
-  "notes": "v4.54（Vega）：内置模型替换为 PloxAI-0.5B-v7-Q4_K_M（380MB，Qwen2.5-0.5B-Instruct 第 7 阶段微调正式版）；替换原版 Qwen2.5-0.5B-Instruct Q4_0。AI 操作层默认开启 ploxOS RAG 系统工具库（25 个内置应用 / 219 个语义动作 / 282 条文档索引）与 PloxIR v1 自然语言→工程语言转换（--rag --ir-mode auto），模型输出受限 JSON 工程计划后由确定性编译器展开为 open_app/app_action 执行；同步全部应用语义适配器（桌面整理、代码壁纸生成预览、浏览器标签页清理与链接清单、系统报告、截图、音乐等）；更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单、官网与 Release 分卷。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.54",
+  "notes": "v4.55（Orion）：AI 操作层升级为统一五步流程——所有自然语言电脑操作都必须依次经过 1 自然语言转工程语言（PloxIR v2，支持规则、模型、自适应三路编译）、2 判定步骤、3 选取命令并分步执行、4 分步检查、自动修复与目标级收尾、5 总结；新增 PloxIR v2 工程指令集并覆盖 B 站搜索摘要、状态记录、PNG 连续重命名、音乐随机播放与音量、系统状态报告通知、卡片 HTML 预览、大文件清单、截图、批量设置与按主题写文章；修复内置 PloxAI-0.5B 工具格式识别、仅含 summary 的完成 JSON 解析、计算器表达式提取、桌面整理误判与写文章内容；保留 25 个内置应用 / 219 个语义动作 / 282 条 RAG 文档索引；更新 rootfs、ISO、官网与 Release 分卷。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.55",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip.002",
-    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-amd64.zip",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.54/ploxOS-v4.54-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.54"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip.002",
+    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.55"
   },
-  "zip_bytes": 2121005916
+  "zip_bytes": 2120653027
 }
