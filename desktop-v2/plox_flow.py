@@ -203,6 +203,10 @@ def checks_for_task(task, actions):
             "type": "file_exists", "path": os.path.join(d, "preview.png"),
             "min_bytes": 500, "label": "壁纸预览图"})
     elif op == "browser.tidy_tabs":
+        setc("browser", "close_tabs", {
+            "type": "result_fields", "fields": {
+                "duplicates": bool(a.get("duplicates", True)),
+                "unused_days": int(a.get("unused_days", 7))}})
         setc("browser", "save_links", {
             "type": "file_exists", "path": a.get("links_out") or "/home/user/Desktop/浏览器链接清单.txt",
             "min_bytes": 10, "label": "浏览器链接清单"})
@@ -239,7 +243,7 @@ def checks_for_task(task, actions):
     elif op == "screenshot.capture":
         setc("screenshot", "capture", {
             "type": "dir_newest_file", "path": a.get("dir") or "/home/user/Desktop/screenshot",
-            "ext": ".png", "max_age": 180, "label": "屏幕截图"})
+            "ext": ".png", "max_age": 180, "name_regex": r"\d{8}_\d{6}", "label": "屏幕截图"})
     elif op == "settings.set_theme":
         setc("settings", "set_theme", {"type": "result_fields", "fields": {"theme": a.get("theme", "dark")}})
     elif op == "settings.set_pref":
@@ -251,13 +255,47 @@ def checks_for_task(task, actions):
         setc("calc", "set_expression", {"type": "calc_result", "expression": a.get("expression") or ""})
     elif op == "editor.write_text":
         p = a.get("path") or "/home/user/Desktop/article.txt"
-        setc("editor", "save", {
+        chk = {
             "type": "file_exists", "path": p, "min_bytes": 10,
-            "min_chars": int(a.get("min_chars") or 0), "label": "文本文件"})
+            "min_chars": int(a.get("min_chars") or 0), "label": "文本文件"}
+        kws = [str(x) for x in (a.get("keywords") or []) if str(x).strip()]
+        if kws:
+            chk["contains_any"] = kws
+        setc("editor", "save", chk)
         # set_text 动作必须真正把正文放进编辑器
         i = _cmd_idx(actions, "editor", "set_text")
         if i >= 0:
             checks[i] = {"type": "step_ok"}
+    elif op == "files.mkdir":
+        setc("files", "mkdir", {
+            "type": "dir_exists", "path": a.get("path") or "", "label": "新建文件夹"})
+    elif op == "files.write_text":
+        p = a.get("path") or ""
+        content = str(a.get("content") or "")
+        chk = {"type": "file_exists", "path": p,
+               "min_bytes": max(1, len(content.encode("utf-8"))) if content else 0,
+               "label": "文本文件"}
+        if content:
+            chk["contains_all"] = [content[:400]]
+        setc("files", "write_file", chk)
+    elif op == "files.rename":
+        p = a.get("path") or ""
+        name = str(a.get("name") or "")
+        new_path = os.path.join(os.path.dirname(p), name) if name else ""
+        setc("files", "rename", {
+            "type": "file_renamed", "old_path": p, "new_path": new_path, "label": "重命名"})
+    elif op == "files.delete":
+        setc("files", "delete", {
+            "type": "file_missing", "path": a.get("path") or "", "label": "删除目标"})
+    elif op == "music.set_volume":
+        setc("music", "set_volume", {
+            "type": "result_fields", "fields": {"volume": int(a.get("volume", 35))}})
+    elif op == "music.control":
+        act = str(a.get("action") or "pause")
+        if act == "pause":
+            setc("music", "pause", {"type": "result_fields", "fields": {"playing": False}})
+        elif act == "play":
+            setc("music", "resume", {"type": "result_fields", "fields": {"playing": True}})
     elif op == "app.call":
         app, cmd = a.get("app"), a.get("command")
         args = a.get("args") or {}
@@ -380,9 +418,16 @@ _TOPIC_TAILS = [
 
 def _article_topic(goal):
     goal = str(goal or "")
-    m = re.search(r"关于\s*[“\"《]?([^，。；、\s”\"》的]{1,12})", goal)
-    if not m:
-        m = re.search(r"以\s*[“\"《]?([^，。；、\s”\"》的]{1,12})[”\"》]?\s*为题", goal)
+    m = None
+    for pat in (
+        r"主题(?:是|为|叫做|叫)\s*[：:]?\s*[“\"《]?([^，。；、\s”\"》]{1,20})",
+        r"题目(?:是|为|叫做|叫)\s*[：:]?\s*[“\"《]?([^，。；、\s”\"》]{1,20})",
+        r"关于\s*[“\"《]?([^，。；、\s”\"》的]{1,12})",
+        r"以\s*[“\"《]?([^，。；、\s”\"》的]{1,12})[”\"》]?\s*为题",
+    ):
+        m = re.search(pat, goal)
+        if m:
+            break
     if m:
         t = m.group(1).strip("的《》“”\"'")
         if t and t not in ("小文章", "短文", "文章", "作文", "文档", "文本"):
@@ -403,13 +448,17 @@ def _article_text(agent, goal, min_chars=0):
     if topic and topic in _ESSAYS:
         text = _ESSAYS[topic]
     elif topic:
-        text = (topic + "\n\n"
-                "说起" + topic + "，每个人心中或许都有不同的画面。它可能藏在清晨的第一缕阳光里，"
-                "也可能出现在街角一声熟悉的问候中。\n\n"
-                "当我们放慢脚步，认真去看、去听、去感受，就会发现" + topic + "并不是一个遥远而抽象的词语，"
-                "而是由许多具体而真实的细节组成的。它让平凡的生活多了一份温度，也让人愿意停下来思考。\n\n"
-                "把这些感受写成文字，是为了记住此刻的心情，也为了在以后的日子里重新翻阅时，"
-                "依然能想起当时的阳光、微风和心中的那份触动。\n")
+        matched = next((k for k in _ESSAYS if k in topic), "")
+        if matched:
+            text = (topic + "\n\n这是" + topic + "。" + _ESSAYS[matched] + "\n")
+        else:
+            text = (topic + "\n\n"
+                    "说起" + topic + "，每个人心中或许都有不同的画面。它可能藏在清晨的第一缕阳光里，"
+                    "也可能出现在街角一声熟悉的问候中。\n\n"
+                    "当我们放慢脚步，认真去看、去听、去感受，就会发现" + topic + "并不是一个遥远而抽象的词语，"
+                    "而是由许多具体而真实的细节组成的。它让平凡的生活多了一份温度，也让人愿意停下来思考。\n\n"
+                    "把这些感受写成文字，是为了记住此刻的心情，也为了在以后的日子里重新翻阅时，"
+                    "依然能想起当时的阳光、微风和心中的那份触动。\n")
     if not text:
         try:
             if agent is not None and getattr(agent, "rag", None) is not None:
@@ -682,7 +731,42 @@ def _check_dir_newest_file(chk):
     age = time.time() - newest[0]
     if age > max_age:
         return False, "最新截图不是本次任务生成的（%.0f 秒前）" % age
+    name_regex = str(chk.get("name_regex") or "")
+    if name_regex and not re.search(name_regex, newest[1]):
+        return False, "截图文件名不符合命名规则：%s" % newest[1]
     return True, "新截图：%s（%d 字节）" % (newest[1], os.path.getsize(os.path.join(path, newest[1])))
+
+
+def _check_dir_exists(chk):
+    path = str(chk.get("path") or "")
+    if not path:
+        return False, "检查缺少路径"
+    if os.path.isdir(path):
+        return True, "文件夹已创建：" + os.path.basename(path.rstrip("/"))
+    if os.path.isfile(path):
+        return False, "目标是文件而不是文件夹：" + path
+    return False, "文件夹未创建：" + path
+
+
+def _check_file_renamed(chk):
+    old_path = str(chk.get("old_path") or "")
+    new_path = str(chk.get("new_path") or "")
+    if not old_path or not new_path:
+        return False, "重命名检查缺少路径"
+    if os.path.exists(old_path):
+        return False, "旧文件仍然存在：" + os.path.basename(old_path)
+    if not os.path.isfile(new_path):
+        return False, "新文件未生成：" + new_path
+    return True, "已重命名为 %s（%d 字节）" % (os.path.basename(new_path), os.path.getsize(new_path))
+
+
+def _check_file_missing(chk):
+    path = str(chk.get("path") or "")
+    if not path:
+        return False, "删除检查缺少路径"
+    if os.path.lexists(path):
+        return False, "目标仍然存在：" + path
+    return True, "已删除：" + (os.path.basename(path.rstrip("/")) or path)
 
 
 def check_step(agent, step, res):
@@ -704,6 +788,15 @@ def check_step(agent, step, res):
     if ctype == "dir_newest_file":
         ok, msg = _check_dir_newest_file(chk)
         return (True, msg) if ok else (False, msg)
+    if ctype == "dir_exists":
+        ok, msg = _check_dir_exists(chk)
+        return (True, msg) if ok else (False, msg)
+    if ctype == "file_renamed":
+        ok, msg = _check_file_renamed(chk)
+        return (True, msg) if ok else (False, msg)
+    if ctype == "file_missing":
+        ok, msg = _check_file_missing(chk)
+        return (True, msg) if ok else (False, msg)
     if ctype == "result_fields":
         fields = chk.get("fields") or {}
         bad = [k for k, v in fields.items() if not _detail_field_matches(detail, k, v)]
@@ -720,7 +813,8 @@ def _wait_and_check(agent, step, res, timeout=1.5):
     """等待型检查：文件/目录类条件在 timeout 内轮询，其余立即检查。"""
     ctype = str((step.get("check") or {}).get("type") or "step_ok")
     ok, msg = check_step(agent, step, res)
-    if ok or ctype not in ("file_exists", "rename_sequence", "dir_newest_file"):
+    if ok or ctype not in ("file_exists", "rename_sequence", "dir_newest_file", "dir_exists",
+                           "file_renamed", "file_missing"):
         return ok, msg
     deadline = time.time() + max(0.0, timeout)
     while time.time() < deadline:
@@ -1345,7 +1439,8 @@ def _build_summary(plan, flow, adaptive_steps=None):
         for st in flow.get("steps") or []:
             if st.get("task") == tp.get("title") and st.get("check_ok"):
                 chk = st.get("check") or {}
-                if chk.get("type") in ("file_exists", "rename_sequence", "dir_newest_file"):
+                if chk.get("type") in ("file_exists", "rename_sequence", "dir_newest_file", "dir_exists",
+                                       "file_renamed", "file_missing"):
                     ev = st.get("check_detail") or ""
         if not ev:
             for st in reversed(tp.get("steps") or []):

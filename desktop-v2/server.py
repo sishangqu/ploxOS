@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import importlib.util
 import imaplib
+import ipaddress
 import json
 import mimetypes
 import os
@@ -37,6 +38,7 @@ import xml.etree.ElementTree as ET
 import posixpath
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from email import policy
 from email.header import decode_header, make_header
@@ -237,14 +239,14 @@ MEDIA_EXT = {
     "video": (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"),
 }
 
-# ---- 本地 AI 助手（llama.cpp + PloxAI-0.5B-v7 内置微调模型） ----
+# ---- 本地 AI 助手（llama.cpp + PloxAI-0.8B-v13F5 内置微调模型） ----
 AI_DIR = os.environ.get("PLOXOS_AI_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai"))
-AI_MODEL_FILE = os.environ.get("PLOXOS_AI_MODEL", "PloxAI-0.5B-v7-Q4_K_M.gguf")
+AI_MODEL_FILE = os.environ.get("PLOXOS_AI_MODEL", "PloxAI-Qwen3.5-0.8B-v13F5-Q4_K_M.gguf")
 AI_MODEL_PATH = os.path.join(AI_DIR, AI_MODEL_FILE)
 AI_PORT = int(os.environ.get("PLOXOS_AI_PORT", "8788"))
 AI_CTX = int(os.environ.get("PLOXOS_AI_CTX", "32768"))
 AI_LOG = "/tmp/ploxos-ai.log"
-AI_MODEL_LABEL = "PloxAI-0.5B-v7 · Q4_K_M"
+AI_MODEL_LABEL = "PloxAI-0.8B-v13F5 · Q4_K_M"
 # ---- v4.51：AI 模型库、对话/操作模式与 OpenAI 兼容 API 配置 ----
 _AI_BASE_HOME = HOME if os.path.isdir(HOME) else os.path.expanduser("~")
 AI_CONFIG_DIR = os.environ.get("PLOXOS_AI_CONFIG_DIR") or os.path.join(_AI_BASE_HOME, ".config", "ploxos")
@@ -260,6 +262,7 @@ AI_RUN_MODEL_PATH = ""
 AI_CONFIG_DEFAULT = {
     "model": "", "mode": "chat", "backend": "local",
     "api_base": "", "api_model": "", "api_key": "",
+    "web_search": "auto", "think": "auto",
 }
 AI_RECOMMENDED_MODELS = [
     {
@@ -267,7 +270,7 @@ AI_RECOMMENDED_MODELS = [
         "name": "Qwen2.5-0.5B-Instruct · Q4_0（原版基座）",
         "size_mb": 409,
         "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf",
-        "note": "原内置基座模型，可下载用于回滚与效果对比",
+        "note": "轻量回滚模型，可下载用于低内存环境",
     },
     {
         "id": "qwen2.5-1.5b-instruct-q4_k_m",
@@ -298,6 +301,13 @@ def _ai_cfg_sanitize(raw):
     cfg["api_base"] = str(raw.get("api_base") or "").strip()[:500]
     cfg["api_model"] = str(raw.get("api_model") or "").strip()[:160]
     cfg["api_key"] = str(raw.get("api_key") or "").strip()[:600]
+    ws = raw.get("web_search", "auto")
+    if isinstance(ws, bool):
+        ws = "on" if ws else "off"
+    ws = str(ws or "auto").strip().lower()
+    cfg["web_search"] = ws if ws in ("auto", "on", "off") else "auto"
+    think = str(raw.get("think") or "auto").strip().lower()
+    cfg["think"] = think if think in ("auto", "on", "off") else "auto"
     return cfg
 
 
@@ -540,7 +550,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.55 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.56 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -717,10 +727,48 @@ def ai_config_public(cfg=None):
         "api_model": cfg.get("api_model", ""),
         "api_key_set": bool(key),
         "api_key_mask": "••••••••" if key else "",
+        "web_search": cfg.get("web_search", "auto"),
+        "think": cfg.get("think", "auto"),
         "model": info["name"],
         "model_id": info["id"],
         "model_source": info["source"],
         "model_exists": info["exists"],
+    }
+
+
+def ai_capabilities():
+    """AI 能力发现接口：汇总模型、联网搜索、语义应用接口与可通过 API 使用的入口。"""
+    cfg = _ai_cfg_load()
+    info = ai_active_model_info()
+    apps = AI_DESK_APPS if "AI_DESK_APPS" in globals() else {}
+    actions = 0
+    app_rows = []
+    try:
+        for aid, a in apps.items():
+            acts = list(a.get("actions") or [])
+            actions += len(acts)
+            app_rows.append({"id": aid, "name": a.get("name") or aid, "actions": acts,
+                             "count": len(acts), "desc": a.get("desc") or ""})
+    except Exception:
+        app_rows = []
+    return {
+        "ok": True, "version": current_version().get("version", ""),
+        "model": {"id": info["id"], "name": info["name"], "source": info["source"],
+                  "exists": info["exists"], "size": info["size"], "context": AI_CTX},
+        "chat": {"backend": cfg.get("backend", "local"), "mode": cfg.get("mode", "chat"),
+                 "web_search": cfg.get("web_search", "auto"), "think": cfg.get("think", "auto")},
+        "web_search": {"enabled": True, "modes": ["auto", "on", "off"], "provider": "bing-rss",
+                       "endpoints": ["GET/POST /api/ai/search", "GET/POST /api/ai/web_fetch"],
+                       "query_params": {"q": "搜索关键词", "limit": "1-8，默认 5"},
+                       "fetch_params": {"url": "公网 http/https 链接", "chars": "200-12000，默认 3000"}},
+        "apps": {"count": len(app_rows), "actions": actions, "list": app_rows},
+        "agent": {"tools": ["click", "type", "key", "scroll", "drag", "hover", "wheel", "focus",
+                             "select", "check", "wait_for", "scroll_to", "screenshot", "open_app",
+                             "app_action", "update_plan", "finish"],
+                  "isolated_workspace": True, "rag": True},
+        "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
+                      "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
+                      "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions"],
     }
 
 
@@ -759,6 +807,23 @@ def ai_config_set(data):
                 cfg["api_key"] = key[:600]
         if data.get("clear_api_key"):
             cfg["api_key"] = ""
+        if "web_search" in data:
+            ws = data.get("web_search")
+            if isinstance(ws, bool):
+                ws = "on" if ws else "off"
+            ws = str(ws or "auto").strip().lower()
+            if ws in ("1", "true", "yes"):
+                ws = "on"
+            elif ws in ("0", "false", "no"):
+                ws = "off"
+            if ws not in ("auto", "on", "off"):
+                return {"ok": False, "error": "web_search 只能是 auto、on 或 off"}
+            cfg["web_search"] = ws
+        if "think" in data:
+            think = str(data.get("think") or "auto").strip().lower()
+            if think not in ("auto", "on", "off"):
+                return {"ok": False, "error": "think 只能是 auto、on 或 off"}
+            cfg["think"] = think
         _ai_cfg_save(cfg)
     return ai_config_public(cfg)
 
@@ -772,6 +837,21 @@ def _ai_api_chat_url(cfg):
     return base + "/chat/completions"
 
 
+def _ai_should_think(text):
+    """按需深度思考：短问题/桌面操作不思考，长文或推理演算才开启。"""
+    s = str(text or "")
+    if len(s) > 220:
+        return True
+    return bool(re.search(r"证明|推导|为什么|原因|比较|区别|设计|方案|调试|分析|推理|解方程|规划|怎么写|如何实现|代码|详细解释", s))
+
+
+def _strip_think_content(content):
+    s = str(content or "")
+    if "</think>" in s:
+        s = s.split("</think>")[-1]
+    return s.strip()
+
+
 def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
     url = _ai_api_chat_url(cfg)
     model = str(cfg.get("api_model") or "").strip()
@@ -781,43 +861,57 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    payload = {
-        "model": model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "stream": False,
-    }
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.55"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.56"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                                 headers=headers, method="POST")
+    base_msgs = [dict(m) for m in messages]
+    cur_msgs = base_msgs
+    cur_max = int(max_tokens or 512)
     started = time.time()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            body = json.loads(r.read().decode("utf-8", "replace"))
-    except urllib.error.HTTPError as e:
-        detail = ""
+    for attempt in range(2):
+        payload = {
+            "model": model,
+            "messages": cur_msgs,
+            "temperature": temperature,
+            "max_tokens": cur_max,
+            "stream": False,
+        }
+        req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                                     headers=headers, method="POST")
         try:
-            detail = e.read().decode("utf-8", "replace")[:400]
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                body = json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", "replace")[:400]
+            except Exception:
+                pass
+            return {"ok": False, "error": f"API 返回 HTTP {e.code}" + (("：" + detail) if detail else ""),
+                    "latency_ms": int((time.time() - started) * 1000)}
+        except Exception as e:
+            return {"ok": False, "error": "调用 API 失败：" + str(e)[:200],
+                    "latency_ms": int((time.time() - started) * 1000)}
+        msg = {}
+        choice = {}
+        try:
+            choice = (body.get("choices") or [{}])[0] or {}
+            msg = choice.get("message") or {}
+            reply = _strip_think_content(msg.get("content") or "")
         except Exception:
-            pass
-        return {"ok": False, "error": f"API 返回 HTTP {e.code}" + (("：" + detail) if detail else ""),
+            return {"ok": False, "error": "API 返回格式异常（需要 OpenAI 兼容的 choices[0].message.content）"}
+        if reply:
+            return {"ok": True, "reply": reply, "model": model, "usage": body.get("usage") or {},
+                    "latency_ms": int((time.time() - started) * 1000)}
+        # 空回答或只输出思考：放宽输出预算、关闭思考并追加“直接输出答案”指令重试一次
+        if attempt == 0:
+            cur_max = min(4096, max(256, cur_max * 2 + 64))
+            cur_msgs = base_msgs + [{"role": "user", "content": "请直接输出最终答案，不要输出思考过程，也不要返回空内容。"}]
+            _ = (msg.get("reasoning_content") or choice.get("finish_reason") or "")
+            continue
+        return {"ok": False, "error": "API 返回了空内容（已关闭思考并放宽预算重试仍为空）",
                 "latency_ms": int((time.time() - started) * 1000)}
-    except Exception as e:
-        msg = str(e)[:200]
-        return {"ok": False, "error": "调用 API 失败：" + msg,
-                "latency_ms": int((time.time() - started) * 1000)}
-    try:
-        reply = body["choices"][0]["message"]["content"].strip()
-    except Exception:
-        return {"ok": False, "error": "API 返回格式异常（需要 OpenAI 兼容的 choices[0].message.content）"}
-    if not reply:
-        return {"ok": False, "error": "API 返回了空内容"}
-    return {"ok": True, "reply": reply, "model": model, "usage": body.get("usage") or {},
-            "latency_ms": int((time.time() - started) * 1000)}
 
 
 def ai_config_test(data):
@@ -936,11 +1030,15 @@ def _ai_operate_worker(jid, goal):
     else:
         env.pop("PLOXOS_LLM_API_KEY", None)
     ir_mode = os.environ.get("PLOXOS_AGENT_IR_MODE", "auto") or "auto"
+    traj_store = os.environ.get("PLOXOS_TRAJ_STORE", "").strip() or os.path.expanduser("~/.local/share/ploxos/ai/trajectories.jsonl")
+    env["PLOXOS_TRAJ_STORE"] = traj_store
     args = cmd + ["--goal", goal, "--server", f"http://127.0.0.1:{BIND[1]}",
                   "--llm-url", url, "--model", model, "--max-steps", "0",
                   "--max-tokens", "1536", "--context", str(AI_CTX),
                   "--tool-format", tool_fmt, "--timeout", "600",
-                  "--rag", "--ir-mode", ir_mode]
+                  "--rag", "--ir-mode", ir_mode,
+                  "--traj-store", traj_store,
+                  "--think-mode", os.environ.get("PLOXOS_AGENT_THINK_MODE", "auto")]
     _ai_operate_update(jid, stage="规划并执行")
     try:
         proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -1096,6 +1194,287 @@ def browser_ai_progress(job_id=""):
     return p
 
 
+# ---- v4.56：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
+GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.56")
+_WEB_SEARCH_CACHE = {}
+_WEB_SEARCH_LOCK = threading.Lock()
+
+
+def _web_clean_text(text, limit=320):
+    import html as _html
+    t = re.sub(r"<[^>]+>", " ", str(text or ""))
+    t = _html.unescape(t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:limit] if limit else t
+
+
+def _web_url_is_public(url):
+    """只允许访问公网 http/https 地址，阻止本地回环/内网 SSRF。"""
+    try:
+        u = urllib.parse.urlparse(str(url or "").strip())
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return False
+        host = u.hostname.lower()
+        if host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
+            return False
+        port = u.port or (443 if u.scheme == "https" else 80)
+        for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+            ip = ipaddress.ip_address(info[4][0])
+            if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                    or ip.is_multicast or ip.is_unspecified):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def _web_get(url, timeout=10, max_bytes=1200000):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": GENERAL_SEARCH_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        final_url = r.geturl()
+        ctype = r.headers.get("content-type", "") or ""
+        raw = r.read(max_bytes)
+    return final_url, ctype, raw
+
+
+def _web_bing_rss(query, mkt="zh-CN", max_results=5, timeout=10):
+    q = str(query or "").strip()[:160]
+    params = urllib.parse.urlencode({"q": q, "format": "rss", "mkt": mkt,
+                                     "setlang": mkt.split("-")[0]})
+    url = "https://www.bing.com/search?" + params
+    try:
+        _final, _ctype, raw = _web_get(url, timeout=timeout, max_bytes=800000)
+        root = ET.fromstring(raw)
+    except Exception as e:
+        return [], str(e)[:120]
+    out = []
+    for it in root.iter("item"):
+        title = _web_clean_text(it.findtext("title") or "", 120)
+        link = str(it.findtext("link") or "").strip()
+        snippet = _web_clean_text(it.findtext("description") or "", 220)
+        try:
+            host = (urllib.parse.urlparse(link).hostname or "").lstrip("www.") if link else ""
+        except Exception:
+            host = ""
+        if title and re.match(r"^https?://", link, re.I):
+            out.append({"title": title, "url": link, "snippet": snippet, "site": host})
+        if len(out) >= max_results:
+            break
+    return out, ""
+
+
+def web_search_query(query, limit=5):
+    """通用网页搜索：必应 RSS（中文优先、英文兜底），返回结构化结果，带 2 分钟缓存。"""
+    q = re.sub(r"\s+", " ", str(query or "")).strip()[:160]
+    if not q:
+        return {"ok": False, "error": "需要搜索关键词 query"}
+    try:
+        limit = max(1, min(8, int(limit or 5)))
+    except Exception:
+        limit = 5
+    ck = (q.lower(), limit)
+    now = time.time()
+    with _WEB_SEARCH_LOCK:
+        hit = _WEB_SEARCH_CACHE.get(ck)
+        if hit and now - hit[0] < 120:
+            return dict(hit[1], cached=True)
+    results, err = _web_bing_rss(q, "zh-CN", limit)
+    if len(results) < 2:
+        extra, err2 = _web_bing_rss(q, "en-US", limit)
+        seen = {r["url"] for r in results}
+        for r in extra:
+            if r["url"] not in seen:
+                results.append(r)
+                seen.add(r["url"])
+        err = err or err2
+    results = results[:limit]
+    out = {
+        "ok": bool(results) or not err,
+        "query": q, "provider": "bing-rss", "count": len(results),
+        "results": results, "fetched_at": int(now), "cached": False,
+    }
+    if not results:
+        out["error"] = ("联网搜索失败：" + err) if err else "联网搜索没有找到相关结果"
+    with _WEB_SEARCH_LOCK:
+        if len(_WEB_SEARCH_CACHE) > 80:
+            _WEB_SEARCH_CACHE.clear()
+        _WEB_SEARCH_CACHE[ck] = (now, dict(out))
+    return out
+
+
+class _WebPageText(HTMLParser):
+    _SKIP = {"script", "style", "noscript", "svg", "template", "nav", "footer", "aside", "form", "button", "select"}
+    _BLOCK = {"p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "article", "section", "main", "tr", "td", "br"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.skip = 0
+        self.in_title = False
+        self.title_parts = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = (tag or "").lower()
+        if tag == "title":
+            self.in_title = True
+        elif tag in self._SKIP:
+            self.skip += 1
+        elif tag in self._BLOCK and not self.skip:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        tag = (tag or "").lower()
+        if tag == "title":
+            self.in_title = False
+        elif tag in self._SKIP and self.skip:
+            self.skip -= 1
+        elif tag in self._BLOCK and not self.skip:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title_parts.append(data)
+        elif not self.skip:
+            self.parts.append(data)
+
+    def text(self):
+        lines = [re.sub(r"[ \t\r\f\v]+", " ", x).strip() for x in "".join(self.parts).split("\n")]
+        return "\n".join(x for x in lines if x)
+
+
+def web_fetch_page(url, max_chars=3000):
+    """读取公网 http/https 网页并提取标题与正文（去除脚本/样式，限制长度）。"""
+    u = str(url or "").strip()[:1000]
+    if not re.match(r"^https?://", u, re.I):
+        return {"ok": False, "error": "仅支持 http:// 或 https:// 开头的网页链接"}
+    if not _web_url_is_public(u):
+        return {"ok": False, "error": "出于安全考虑，仅允许读取公网网页（禁止本机与内网地址）"}
+    try:
+        try:
+            max_chars = max(200, min(12000, int(max_chars or 3000)))
+        except Exception:
+            max_chars = 3000
+        final_url, ctype, raw = _web_get(u, timeout=12, max_bytes=1500000)
+        if final_url and final_url != u and not _web_url_is_public(final_url):
+            return {"ok": False, "error": "网页跳转到了非公网地址，已阻止读取"}
+        charset = ""
+        m = re.search(r"charset=([\w\-]+)", ctype, re.I)
+        if m:
+            charset = m.group(1)
+        if not charset:
+            m = re.search(br"<meta[^>]+charset=[\"']?([\w\-]+)", raw[:4096], re.I)
+            if m:
+                charset = m.group(1).decode("ascii", "replace")
+        try:
+            html_text = raw.decode(charset or "utf-8", errors="replace")
+        except Exception:
+            html_text = raw.decode("utf-8", errors="replace")
+        parser = _WebPageText()
+        try:
+            parser.feed(html_text)
+            parser.close()
+        except Exception:
+            pass
+        title = _web_clean_text("".join(parser.title_parts), 160)
+        text = parser.text()[:max_chars]
+        if not text:
+            text = _web_clean_text(html_text, max_chars)
+        if not text:
+            return {"ok": False, "error": "网页没有可读正文", "url": final_url, "title": title}
+        return {"ok": True, "url": final_url, "title": title, "text": text,
+                "chars": len(text), "fetched_at": int(time.time())}
+    except Exception as e:
+        return {"ok": False, "error": "读取网页失败：" + str(e)[:160]}
+
+
+def _ai_clean_search_query(text):
+    """把口语化提问整理成搜索关键词：去掉“搜索一下/帮我查/是多少？”等提问壳。"""
+    q = re.sub(r"\s+", " ", str(text or "")).strip()
+    lead = (r"^(?:(?:请|麻烦|帮我|帮忙|可以|能否|能不能|我想|想)?\s*"
+            r"(?:联网搜索一下|联网搜索|联网查一下|联网查|搜索一下|搜一下|搜下|查一下|查一查|查询一下|查询|搜索|"
+            r"百度一下|必应一下|上网搜一下|上网搜|查查|请问|告诉我|我想知道|想知道)\s*[：:,，]?\s*)+")
+    for _ in range(3):
+        nq = re.sub(lead, "", q)
+        if nq == q:
+            break
+        q = nq
+    q = re.sub(r"(?:是多少啊?|是什么|是哪一年|是哪天|多少钱|怎么样|如何|吗|呢|啊|呀|吧)?[？?！!。.\s]*$", "", q)
+    q = q.strip(" 的了：:，,")
+    if re.search(r"天气|气温|温度", q):
+        q = re.sub(r"^(?:今天|今日|现在|目前|当前|最近|近期)\s*", "", q).strip()
+    return (q or re.sub(r"\s+", " ", str(text or "")).strip())[:120]
+
+
+def _ai_search_excerpt(query, results, max_chars=520):
+    """读取第一条搜索结果的正文并抽取与问题相关的几行，补充搜索摘要，减少小模型臆测。"""
+    if not results:
+        return ""
+    url = str((results[0] or {}).get("url") or "").strip()
+    if not url:
+        return ""
+    fr = web_fetch_page(url, 4000)
+    if not fr.get("ok"):
+        return ""
+    lines = [re.sub(r"\s+", " ", x).strip() for x in (fr.get("text") or "").split("\n")]
+    lines = [x for x in lines if 8 <= len(x) <= 220]
+    stop = {"最新", "版本", "多少", "是什么", "怎么", "什么", "查询", "一下"}
+    toks = [w.lower() for w in re.findall(r"[A-Za-z0-9._+-]{2,}", query) if w.lower() not in stop][:6]
+    keys = ("最新", "版本", "发布", "时间", "价格", "天气", "温度", "下载", "官网", "release", "download", "latest")
+    scored = []
+    for i, line in enumerate(lines[:110]):
+        low = line.lower()
+        score = 0
+        if re.search(r"\d+\.\d+(?:\.\d+)?|\d{4}[-年/]\d{1,2}", line):
+            score += 2
+        if any(t in low for t in toks):
+            score += 3
+        if any(k in line for k in keys):
+            score += 2
+        if i < 22:
+            score += 1
+        if score >= 3:
+            scored.append((score, -i, line))
+    picked = []
+    for _sc, _neg, line in sorted(scored, reverse=True):
+        if line in picked:
+            continue
+        picked.append(line)
+        if len(picked) >= 4:
+            break
+    if not picked:
+        picked = lines[:3]
+    excerpt = " | ".join(picked)[:max_chars]
+    return ("来源 " + url + "：" + excerpt) if excerpt else ""
+
+
+def _ai_should_search(text):
+    """自动联网触发：时效性问题、明确搜索请求或事实查证类问题；普通寒暄/讲解不联网。"""
+    s = str(text or "").strip()
+    if len(s) > 600:
+        # 长段落只在明确要求搜索时联网，避免把整段文章当搜索词
+        return bool(re.search(r"搜索|搜一下|查一下|联网|最新|新闻|官网", s))
+    return bool(re.search(
+        r"搜索|搜一下|搜下|查一下|查一查|查询|联网|百度|必应|最新|今天|今日|现在|目前|近期|最近|新闻|天气|气温|"
+        r"股价|汇率|价格|多少钱|比分|赛程|比赛结果|发布日期|发布时间|版本|官网|排名|榜单|在哪|哪里|是谁|谁是|"
+        r"是什么|定义|百科|实时|202[4-9]年", s))
+
+
+def _ai_search_context_block(query, results):
+    lines = ["【联网搜索结果】以下是刚刚通过联网搜索获得的实时网页资料（按相关性排序）。请优先依据这些资料回答用户问题；"
+             "在相关事实后用 [1]、[2] 这样的编号标注来源；如果资料不足以回答，请如实说明，不要编造来源、数字或网址。"]
+    for i, r in enumerate(results[:4], 1):
+        title = _web_clean_text(r.get("title") or "", 70)
+        link = str(r.get("url") or "")[:220]
+        snip = _web_clean_text(r.get("snippet") or "", 150)
+        lines.append("[%d] %s\n链接：%s\n摘要：%s" % (i, title, link, snip))
+    return "\n".join(lines)
+
+
 BROWSER_LAST_SEARCH_FILE = "/tmp/ploxos-browser-last-search.json"
 _BROWSER_COOKIE_JAR = None
 
@@ -1247,14 +1626,15 @@ def ai_threads():
     return max(1, min(2, cpus))
 
 AI_SYSTEM_PROMPT = (
-    "你是 ploxOS（基于 Debian 12 的本地 Linux 桌面系统）的内置离线 AI 助手，运行在用户自己的电脑上。"
+    "你是 ploxOS（基于 Debian 12 的本地 Linux 桌面系统）的内置本地 AI 助手，模型运行在用户自己的电脑上，并可按需联网搜索。"
     "你不是阿里云、通义千问或任何在线服务的客服；不要这样介绍自己。"
-    "当用户问你是谁时，回答：我是 ploxOS 的本地系统助手，模型在本机离线运行，可以解释系统功能、文件操作和终端命令。"
+    "当用户问你是谁时，回答：我是 ploxOS 的本地系统助手，模型在本机运行，可以解释系统功能、文件操作和终端命令，也能按需联网搜索。"
     "请用简洁、准确、友好的中文回答。已知系统功能：左下角最左按钮打开工作桌面面板（最多 12 个桌面，3×4 排版，可添加、命名、重命名、删除、排序）；"
     "底部任务栏可固定和切换应用，并有应用重启按钮；点击右下角时间会弹出时钟和系统通知面板，全系统使用 24 小时制；顶部灵动岛显示当前应用与音乐；"
     "AI 工作台有提问模式（对话）和操作模式（让 AI 操作独立的精简桌面），支持本地模型库和 OpenAI 兼容 API；"
     "内置应用中心、应用市场、文件管理器、浏览器、编辑器、终端、计算器、保密箱、文件互传、图片/PPT/音乐/视频查看器、Wine 兼容层和磁盘安装器；"
     "设置里可管理默认应用、网络、外观壁纸和色系。"
+    "当系统消息中提供了【联网搜索结果】或【网页正文摘录】时，优先依据它们回答，并用 [1][2] 等编号标注来源；只陈述结果或摘录里明确出现的信息，没有的日期、版本、数字不要补充或推测，找不到就直说没找到，不要编造来源或网址；只有【实时天气】时直接用它回答。"
     "不要声称已经执行了你没有执行的操作；涉及删除、格式化、安装系统或修改权限时，先提醒用户确认。"
 )
 
@@ -1544,58 +1924,164 @@ def ai_chat(data):
         res = ai_operate_start({"goal": clean[-1]["content"]})
         res["mode"] = "operate"
         return res
+    # v4.56：联网搜索（auto 自动判定 / on 总是搜索 / off 关闭）与按需思考（auto / on / off）
+    web_mode = data.get("web_search") if "web_search" in data else cfg.get("web_search", "auto")
+    if isinstance(web_mode, bool):
+        web_mode = "on" if web_mode else "off"
+    web_mode = str(web_mode or "auto").strip().lower()
+    if web_mode not in ("auto", "on", "off"):
+        web_mode = "auto"
+    last_user = clean[-1]["content"]
+    search_query = _ai_clean_search_query(last_user)[:160]
+    use_search = (web_mode == "on") or (web_mode == "auto" and _ai_should_search(last_user))
+    sources = []
+    search_info = {"mode": web_mode, "enabled": web_mode != "off", "used": False,
+                   "query": search_query if use_search else ""}
+    sys_prompt = ai_system_prompt()
+    # 天气类问题优先使用本地实时天气服务（Open-Meteo），避免搜索摘要过时或不含当地实况
+    if use_search and re.search(r"天气|气温|温度", last_user):
+        wcity = next((c for c in CITY_COORDS if c in last_user), None)
+        if not wcity and not re.search(r"(北京|上海|广州|深圳|南京|杭州|扬州|苏州|成都|重庆|武汉|西安|天津|青岛|厦门|长沙|郑州|济南|合肥|福州|昆明|沈阳|大连|哈尔滨|长春|石家庄|太原|南昌|贵阳|南宁|海口|兰州|银川|西宁|拉萨|乌鲁木齐|呼和浩特)", last_user):
+            wcity = "扬州"
+        if wcity:
+            try:
+                w = weather(wcity)
+                if w.get("ok") and w.get("source") == "live":
+                    wtxt = ("【实时天气】%s当前气温 %s°C，%s，风速 %s km/h，相对湿度 %s%%，%s。"
+                            % (wcity, w.get("temp"), w.get("cond"), w.get("wind"), w.get("hum"), w.get("updated")))
+                    sys_prompt = sys_prompt + "\n\n" + wtxt
+                    search_info["weather"] = {"city": wcity, "temp": w.get("temp"), "cond": w.get("cond"),
+                                              "wind": w.get("wind"), "hum": w.get("hum"), "updated": w.get("updated")}
+                    if use_search and search_query in ("天气", "气温", "温度"):
+                        # 没有具体地点/关键词过短时，仅用实时天气即可，避免把“天气”两个字当搜索词
+                        use_search = False
+                        search_info["query"] = ""
+            except Exception:
+                pass
+    if use_search:
+        sr = web_search_query(search_query, limit=4)
+        if sr.get("ok") and sr.get("results"):
+            sources = sr.get("results")[:4]
+            search_info.update({"used": True, "provider": sr.get("provider") or "bing-rss",
+                                "count": len(sources), "fetched_at": sr.get("fetched_at"),
+                                "cached": bool(sr.get("cached"))})
+            sys_prompt = sys_prompt + "\n\n" + _ai_search_context_block(search_query, sources)
+            try:
+                excerpt = _ai_search_excerpt(search_query, sources)
+                if excerpt:
+                    sys_prompt += "\n\n【网页正文摘录】" + excerpt
+                    search_info["excerpt"] = True
+            except Exception:
+                pass
+        else:
+            search_info["error"] = sr.get("error") or "联网搜索没有找到相关结果"
+    think_mode = str(data.get("think") or cfg.get("think") or "auto").strip().lower()
+    if think_mode not in ("auto", "on", "off"):
+        think_mode = "auto"
+    if think_mode == "on":
+        want_think = True
+    elif think_mode == "off":
+        want_think = False
+    else:
+        want_think = _ai_should_think(last_user)
+    base_extra = {"sources": sources, "search": search_info, "think_mode": think_mode}
     if cfg.get("backend") == "api":
         api_res = _ai_api_call(
             cfg,
-            [{"role": "system", "content": ai_system_prompt()}] + clean,
-            max_tokens=640, timeout=90, temperature=0.6,
+            [{"role": "system", "content": sys_prompt}] + clean,
+            max_tokens=900 if sources else 640, timeout=90, temperature=0.6,
         )
         if not api_res.get("ok"):
-            return {"ok": False, "error": api_res.get("error") or "API 调用失败",
-                    "backend": "api", "mode": "chat"}
-        return {"ok": True, "reply": api_res["reply"], "model": "API · " + str(api_res.get("model") or cfg.get("api_model")),
-                "backend": "api", "mode": "chat", "usage": api_res.get("usage") or {},
-                "latency_ms": api_res.get("latency_ms", 0)}
+            out = {"ok": False, "error": api_res.get("error") or "API 调用失败",
+                   "backend": "api", "mode": "chat"}
+            out.update(base_extra)
+            return out
+        out = {"ok": True, "reply": api_res["reply"], "model": "API · " + str(api_res.get("model") or cfg.get("api_model")),
+               "backend": "api", "mode": "chat", "usage": api_res.get("usage") or {},
+               "latency_ms": api_res.get("latency_ms", 0)}
+        out.update(base_extra)
+        return out
     info = ai_active_model_info()
     ok, err = ai_start(wait=240)
     if not ok:
-        return {"ok": False, "error": err, "installed": bool(info["exists"])}
-    payload = {
-        "model": "ploxos-local",
-        "messages": ([{"role": "system", "content": ai_system_prompt()}] + clean),
-        "temperature": 0.6,
-        "top_p": 0.9,
-        "max_tokens": 512,
-        "stream": False,
-        "cache_prompt": True,
-    }
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            body = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        detail = ""
-        try:
-            detail = e.read().decode("utf-8", "replace")[:500]
-        except Exception:
-            pass
-        return {"ok": False, "error": f"模型返回 HTTP {e.code}" + (("：" + detail) if detail else "")}
-    except Exception as e:
-        return {"ok": False, "error": "调用本地模型失败：" + str(e)}
-    try:
-        reply = body["choices"][0]["message"]["content"].strip()
-    except Exception:
-        return {"ok": False, "error": "模型返回格式异常"}
-    if not reply:
-        return {"ok": False, "error": "模型没有生成内容"}
-    return {"ok": True, "reply": reply, "model": info["name"],
-            "backend": "local", "mode": "chat",
-            "usage": body.get("usage") or {}, "timings": body.get("timings") or {}}
+        out = {"ok": False, "error": err, "installed": bool(info["exists"])}
+        out.update(base_extra)
+        return out
+    system_msg = {"role": "system", "content": sys_prompt}
+    cur_msgs = [system_msg] + [dict(m) for m in clean]
+    cur_max = 640 if sources else 512
+    cur_think = want_think
+    cur_temp = 0.6
+    last_reason = ""
+    for attempt in range(3):
+        payload = {
+            "model": "ploxos-local",
+            "messages": cur_msgs,
+            "temperature": cur_temp,
+            "top_p": 0.9,
+            "max_tokens": cur_max,
+            "stream": False,
+            "cache_prompt": True,
+        }
+        if cur_think is not None:
+            payload["chat_template_kwargs"] = {"enable_thinking": bool(cur_think)}
+        resp_body = None
+        for kw_try in range(2):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    resp_body = json.loads(r.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as e:
+                detail = ""
+                try:
+                    detail = e.read().decode("utf-8", "replace")[:500]
+                except Exception:
+                    pass
+                if e.code == 400 and "chat_template_kwargs" in payload and kw_try == 0:
+                    payload.pop("chat_template_kwargs", None)
+                    continue
+                out = {"ok": False, "error": f"模型返回 HTTP {e.code}" + (("：" + detail) if detail else "")}
+                out.update(base_extra)
+                return out
+            except Exception as e:
+                out = {"ok": False, "error": "调用本地模型失败：" + str(e)}
+                out.update(base_extra)
+                return out
+        if resp_body is None:
+            out = {"ok": False, "error": "调用本地模型失败：空响应"}
+            out.update(base_extra)
+            return out
+        choice = (resp_body.get("choices") or [{}])[0] or {}
+        msg = choice.get("message") or {}
+        reply = _strip_think_content(msg.get("content") or "")
+        reasoning = msg.get("reasoning_content") or msg.get("reasoning") or choice.get("reasoning_content") or ""
+        if reply:
+            out = {"ok": True, "reply": reply, "model": info["name"],
+                   "backend": "local", "mode": "chat",
+                   "usage": resp_body.get("usage") or {}, "timings": resp_body.get("timings") or {},
+                   "think_requested": bool(cur_think), "attempts": attempt + 1}
+            out.update(base_extra)
+            return out
+        last_reason = "仅输出思考内容" if reasoning else "输出为空"
+        if attempt == 0:
+            cur_think = False
+            cur_max = min(2048, max(1024, cur_max + 512))
+        elif attempt == 1:
+            cur_think = False
+            cur_max = min(3072, max(1536, cur_max + 512))
+            cur_msgs = [system_msg] + [dict(m) for m in clean] + [
+                {"role": "user", "content": "请直接给出简洁的最终答案，不要输出思考过程，也不要返回空内容。"}]
+        else:
+            break
+    out = {"ok": False, "error": "模型没有生成内容（%s；已关闭思考并放宽输出预算重试仍为空）" % (last_reason or "空回答")}
+    out.update(base_extra)
+    return out
 
 
 
@@ -1676,7 +2162,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.55",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.56",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -1809,6 +2295,8 @@ def browser_ai_summarize(data):
         _browser_ai_progress_set(job_id, "error", message=str(err), error=str(err))
         return {"ok": False, "error": err, "installed": ai_active_model_info()["exists"], "job_id": job_id}
     max_tok = 160 if question else (90 if mode == "brief" else (300 if mode == "detailed" else 180))
+    if data.get("_retry_empty"):
+        max_tok = min(480, max_tok + 120)
     payload = {
         "model": "ploxos-local",
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -1819,6 +2307,8 @@ def browser_ai_summarize(data):
         "stream": True,
         "cache_prompt": True,
     }
+    if not data.get("_no_think"):
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     req = urllib.request.Request(
         f"http://127.0.0.1:{AI_PORT}/v1/chat/completions",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -1873,6 +2363,11 @@ def browser_ai_summarize(data):
                                                      partial=reply[:4000], chars=len(reply),
                                                      message="本地 AI 正在生成总结…")
     except urllib.error.HTTPError as e:
+        if e.code == 400 and "chat_template_kwargs" in payload and not data.get("_no_think"):
+            d2 = dict(data)
+            d2["_no_think"] = True
+            d2["job_id"] = job_id
+            return browser_ai_summarize(d2)
         err = f"模型返回 HTTP {e.code}"
         _browser_ai_progress_set(job_id, "error", message=err, error=err)
         return {"ok": False, "error": err, "job_id": job_id}
@@ -1884,7 +2379,14 @@ def browser_ai_summarize(data):
     reply = re.sub(r"\*\*(.+?)\*\*", r"\1", reply)
     reply = re.sub(r"^#{1,6}\s*", "", reply, flags=re.M)
     if not reply:
-        err = "模型没有生成总结内容"
+        # 空回答/只产生思考内容：关闭思考并放宽输出预算重试一次
+        if not data.get("_retry_empty"):
+            d2 = dict(data)
+            d2["_retry_empty"] = True
+            d2["_no_think"] = True
+            d2["job_id"] = job_id
+            return browser_ai_summarize(d2)
+        err = "模型没有生成总结内容（已关闭思考并放宽预算重试仍为空）"
         _browser_ai_progress_set(job_id, "error", message=err, error=err)
         return {"ok": False, "error": err, "job_id": job_id}
     elapsed = max(0.1, time.time() - started)
@@ -3296,7 +3798,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.55", "pretty": "ploxOS v4.55 (Orion)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.56", "pretty": "ploxOS v4.56 (Lyra)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -5087,15 +5589,16 @@ AI_DESK_APPS = {
     },
     "files": {
         "name": "文件", "icon": "folder", "kind": "web",
-        "actions": ["navigate", "open_path", "up", "refresh", "mkdir", "write_file", "open_selected", "rename", "rename_sequence", "organize", "find_large", "send_to_transfer", "vault_add", "get_state"],
-        "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱",
+        "actions": ["navigate", "open_path", "up", "refresh", "mkdir", "write_file", "open_selected", "rename", "rename_sequence", "organize", "find_large", "send_to_transfer", "vault_add", "delete", "get_state"],
+        "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱",
         "args": {"navigate": "path 绝对路径", "open_path": "path 绝对路径", "up": "{}", "refresh": "{}",
                  "mkdir": "path 或 name", "write_file": "path 或 name + content", "open_selected": "path",
                  "rename": "path, name（同一目录内新文件名）",
                  "rename_sequence": "path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
                  "organize": "root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
                  "find_large": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
-                 "send_to_transfer": "path", "vault_add": "path, move?=true", "get_state": "{}"},
+                 "send_to_transfer": "path", "vault_add": "path, move?=true",
+                 "delete": "path（仅允许 /home、/tmp 下非主目录路径；文件直接删除，文件夹递归删除）", "get_state": "{}"},
     },
     "editor": {
         "name": "文本编辑", "icon": "edit", "kind": "web",
@@ -5174,10 +5677,10 @@ AI_DESK_APPS = {
     },
     "music": {
         "name": "音乐", "icon": "music", "kind": "web",
-        "actions": ["list", "play", "shuffle", "pause", "toggle", "next", "prev", "seek", "set_volume", "refresh", "get_state"],
-        "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量",
+        "actions": ["list", "play", "shuffle", "pause", "resume", "toggle", "next", "prev", "seek", "set_volume", "refresh", "get_state"],
+        "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量",
         "args": {"list": "{}", "play": "index（0 起）或 name 或 path", "shuffle": "{}（从播放列表随机选一首播放）",
-                 "pause": "{}", "toggle": "{}", "next": "{}", "prev": "{}",
+                 "pause": "{}", "resume": "{}（继续播放当前曲目）", "toggle": "{}", "next": "{}", "prev": "{}",
                  "seek": "seconds 或 ratio(0-1)", "set_volume": "value(0-100)", "refresh": "{}", "get_state": "{}"},
     },
     "video": {
@@ -5262,9 +5765,11 @@ AI_DESK_APPS = {
     },
     "browser": {
         "name": "浏览器", "icon": "globe", "kind": "web",
-        "actions": ["search", "open_path", "list_tabs", "close_tabs", "save_links", "get_state"],
-        "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
-        "args": {"search": "query（搜索关键词，如 Linux 桌面美化教程）",
+        "actions": ["search", "web_search", "web_fetch", "open_path", "list_tabs", "close_tabs", "save_links", "get_state"],
+        "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
+        "args": {"search": "query（B 站视频搜索关键词，如 Linux 桌面美化教程）",
+                 "web_search": "query（通用联网搜索关键词）, limit?=5（1-8）",
+                 "web_fetch": "url（公网 http/https 链接）, max_chars?=3000（200-12000）",
                  "open_path": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
                  "list_tabs": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
                  "close_tabs": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
@@ -5280,9 +5785,11 @@ AI_DESK_APPS = {
     },
     "assistant": {
         "name": "AI 提问", "icon": "spark", "kind": "web",
-        "actions": ["set_mode", "send", "clear", "open_models", "get_state"],
-        "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板",
-        "args": {"set_mode": "mode=chat|operate", "send": "text", "clear": "{}", "open_models": "{}", "get_state": "{}"},
+        "actions": ["set_mode", "set_web_search", "set_think", "search", "send", "clear", "open_models", "get_state"],
+        "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板",
+        "args": {"set_mode": "mode=chat|operate", "set_web_search": "mode=auto|on|off",
+                 "set_think": "mode=auto|on|off", "search": "query（联网搜索并提问）, mode?=on|off",
+                 "send": "text", "clear": "{}", "open_models": "{}", "get_state": "{}"},
     },
 }
 
@@ -5440,7 +5947,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.55"),
+        "version": current_version().get("version", "4.56"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -6672,7 +7179,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.55")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.56")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -6777,7 +7284,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.55")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.56")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -7025,6 +7532,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, f.read(), "image/png", cache=False)
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:120]}, 500)
+        if path == "/api/ai/search":
+            q = parse_qs(parsed.query)
+            query = (q.get("q", [""])[0] or q.get("query", [""])[0] or "").strip()
+            return self._json(web_search_query(query, (q.get("limit", ["5"])[0] or "5")))
+        if path == "/api/ai/web_fetch":
+            q = parse_qs(parsed.query)
+            return self._json(web_fetch_page((q.get("url", [""])[0] or "").strip(),
+                                             (q.get("chars", [q.get("max_chars", ["3000"])[0]])[0] or "3000")))
+        if path == "/api/ai/capabilities":
+            return self._json(ai_capabilities())
         if path == "/api/browser/search":
             q = parse_qs(parsed.query)
             return self._json(browser_web_search((q.get("q", [""])[0] or "").strip(), (q.get("limit", ["5"])[0] or "5")))
@@ -7357,6 +7874,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(calc(str(data.get("expr", ""))))
         if path == "/api/ai/chat":
             return self._json(ai_chat(data))
+        if path == "/api/ai/search":
+            return self._json(web_search_query(data.get("query") or data.get("q") or data.get("keyword") or "",
+                                               data.get("limit", 5)))
+        if path == "/api/ai/web_fetch":
+            return self._json(web_fetch_page(data.get("url") or "", data.get("max_chars", data.get("chars", 3000))))
         if path == "/api/ai/config":
             return self._json(ai_config_set(data))
         if path == "/api/ai/config/test":
@@ -7820,17 +8342,28 @@ def open_with_app(path):
 
 
 def delete_path(path):
+    """删除文件或文件夹（AI 文件接口）。仅允许用户主目录与 /tmp 下的具体路径，禁止删除主目录本身。"""
     if not isinstance(path, str):
         return {"ok": False, "error": "参数不合法"}
-    path = os.path.normpath(path)
-    if not human_ok(path) or path in ("/", HOME) or not os.path.exists(path):
+    raw = os.path.normpath(path.strip())
+    if not raw.startswith("/") or not human_ok(raw) or raw in ("/", "/home", "/tmp", HOME) or not os.path.lexists(raw):
         return {"ok": False, "error": "不能删除这个路径"}
+    real = os.path.realpath(raw)
+    protected = {os.path.realpath("/"), os.path.realpath("/home"), os.path.realpath("/tmp"),
+                 os.path.realpath(HOME), os.path.realpath("/home/user"), os.path.realpath("/home/nova")}
+    if real in protected or not any(real.startswith(root) for root in
+                                    (os.path.realpath("/home") + os.sep, os.path.realpath("/tmp") + os.sep)):
+        return {"ok": False, "error": "只能删除主目录或 /tmp 下的具体文件/文件夹"}
+    if raw in ("/home/user/Desktop", "/home/user/Downloads", "/home/user/Documents", "/home/user/Pictures",
+               "/home/user/Music", "/home/user/Videos"):
+        return {"ok": False, "error": "拒绝删除用户常用目录本身"}
     try:
-        if os.path.isdir(path):
-            os.rmdir(path)
+        kind = "dir" if os.path.isdir(raw) and not os.path.islink(raw) else "file"
+        if kind == "dir":
+            shutil.rmtree(raw)
         else:
-            os.remove(path)
-        return {"ok": True}
+            os.remove(raw)
+        return {"ok": True, "kind": kind, "path": raw}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 

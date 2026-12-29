@@ -1,9 +1,10 @@
 {
   "meta": {
     "source": "server.py:AI_DESK_APPS",
-    "version": "4.55",
-    "doc_count": 282,
-    "app_count": 25
+    "version": "4.56",
+    "doc_count": 294,
+    "app_count": 25,
+    "trajectory_count": 4
   },
   "apps": {
     "settings": {
@@ -60,7 +61,7 @@
     "files": {
       "id": "files",
       "name": "文件",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱",
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱",
       "actions": [
         "navigate",
         "open_path",
@@ -75,6 +76,7 @@
         "find_large",
         "send_to_transfer",
         "vault_add",
+        "delete",
         "get_state"
       ],
       "args": {
@@ -91,6 +93,7 @@
         "find_large": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
         "send_to_transfer": "path",
         "vault_add": "path, move?=true",
+        "delete": "path（仅允许 /home、/tmp 下非主目录路径；文件直接删除，文件夹递归删除）",
         "get_state": "{}"
       },
       "pages": []
@@ -344,12 +347,13 @@
     "music": {
       "id": "music",
       "name": "音乐",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量",
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量",
       "actions": [
         "list",
         "play",
         "shuffle",
         "pause",
+        "resume",
         "toggle",
         "next",
         "prev",
@@ -363,6 +367,7 @@
         "play": "index（0 起）或 name 或 path",
         "shuffle": "{}（从播放列表随机选一首播放）",
         "pause": "{}",
+        "resume": "{}（继续播放当前曲目）",
         "toggle": "{}",
         "next": "{}",
         "prev": "{}",
@@ -664,9 +669,11 @@
     "browser": {
       "id": "browser",
       "name": "浏览器",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单",
       "actions": [
         "search",
+        "web_search",
+        "web_fetch",
         "open_path",
         "list_tabs",
         "close_tabs",
@@ -674,7 +681,9 @@
         "get_state"
       ],
       "args": {
-        "search": "query（搜索关键词，如 Linux 桌面美化教程）",
+        "search": "query（B 站视频搜索关键词，如 Linux 桌面美化教程）",
+        "web_search": "query（通用联网搜索关键词）, limit?=5（1-8）",
+        "web_fetch": "url（公网 http/https 链接）, max_chars?=3000（200-12000）",
         "open_path": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
         "list_tabs": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
         "close_tabs": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
@@ -700,9 +709,12 @@
     "assistant": {
       "id": "assistant",
       "name": "AI 提问",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板",
       "actions": [
         "set_mode",
+        "set_web_search",
+        "set_think",
+        "search",
         "send",
         "clear",
         "open_models",
@@ -710,6 +722,9 @@
       ],
       "args": {
         "set_mode": "mode=chat|operate",
+        "set_web_search": "mode=auto|on|off",
+        "set_think": "mode=auto|on|off",
+        "search": "query（联网搜索并提问）, mode?=on|off",
         "send": "text",
         "clear": "{}",
         "open_models": "{}",
@@ -824,8 +839,8 @@
       "app": "files",
       "action": "",
       "title": "文件 (files)",
-      "text": "files 文件 文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作:navigate open_path up refresh mkdir write_file open_selected rename rename_sequence organize find_large send_to_transfer vault_add get_state 页面:",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "text": "files 文件 文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作:navigate open_path up refresh mkdir write_file open_selected rename rename_sequence organize find_large send_to_transfer vault_add delete get_state 页面:",
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.navigate",
@@ -833,9 +848,9 @@
       "app": "files",
       "action": "navigate",
       "title": "files.navigate",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.navigate 参数 path 绝对路径",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.navigate 参数 path 绝对路径",
       "args_hint": "path 绝对路径",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.open_path",
@@ -843,9 +858,9 @@
       "app": "files",
       "action": "open_path",
       "title": "files.open_path",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_path 参数 path 绝对路径",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_path 参数 path 绝对路径",
       "args_hint": "path 绝对路径",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.up",
@@ -853,9 +868,9 @@
       "app": "files",
       "action": "up",
       "title": "files.up",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.up 参数 {}",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.up 参数 {}",
       "args_hint": "{}",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.refresh",
@@ -863,9 +878,9 @@
       "app": "files",
       "action": "refresh",
       "title": "files.refresh",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.refresh 参数 {}",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.refresh 参数 {}",
       "args_hint": "{}",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.mkdir",
@@ -873,9 +888,9 @@
       "app": "files",
       "action": "mkdir",
       "title": "files.mkdir",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.mkdir 参数 path 或 name",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.mkdir 参数 path 或 name",
       "args_hint": "path 或 name",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.write_file",
@@ -883,9 +898,9 @@
       "app": "files",
       "action": "write_file",
       "title": "files.write_file",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.write_file 参数 path 或 name + content",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.write_file 参数 path 或 name + content",
       "args_hint": "path 或 name + content",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.open_selected",
@@ -893,9 +908,9 @@
       "app": "files",
       "action": "open_selected",
       "title": "files.open_selected",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_selected 参数 path",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.open_selected 参数 path",
       "args_hint": "path",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.rename",
@@ -903,9 +918,9 @@
       "app": "files",
       "action": "rename",
       "title": "files.rename",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename 参数 path, name（同一目录内新文件名）",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename 参数 path, name（同一目录内新文件名）",
       "args_hint": "path, name（同一目录内新文件名）",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.rename_sequence",
@@ -913,9 +928,9 @@
       "app": "files",
       "action": "rename_sequence",
       "title": "files.rename_sequence",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename_sequence 参数 path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.rename_sequence 参数 path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
       "args_hint": "path, ext?（默认.png）, prefix?（默认img_）, start?=1, digits?=3, order?=mtime_asc|mtime_desc",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.organize",
@@ -923,9 +938,9 @@
       "app": "files",
       "action": "organize",
       "title": "files.organize",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.organize 参数 root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.organize 参数 root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
       "args_hint": "root?（默认 /home/user/Desktop）, report_path?（默认 桌面/整理结果.txt）, cleanup_temp?=true（删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档*）",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.find_large",
@@ -933,9 +948,9 @@
       "app": "files",
       "action": "find_large",
       "title": "files.find_large",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.find_large 参数 path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.find_large 参数 path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
       "args_hint": "path?（默认桌面/文档）, min_mb?=10, out?（清单保存路径）, paths?（多个目录）",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.send_to_transfer",
@@ -943,9 +958,9 @@
       "app": "files",
       "action": "send_to_transfer",
       "title": "files.send_to_transfer",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.send_to_transfer 参数 path",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.send_to_transfer 参数 path",
       "args_hint": "path",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.vault_add",
@@ -953,9 +968,19 @@
       "app": "files",
       "action": "vault_add",
       "title": "files.vault_add",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.vault_add 参数 path, move?=true",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.vault_add 参数 path, move?=true",
       "args_hint": "path, move?=true",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
+    },
+    {
+      "id": "files.delete",
+      "type": "action",
+      "app": "files",
+      "action": "delete",
+      "title": "files.delete",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.delete 参数 path（仅允许 /home、/tmp 下非主目录路径；文件直接删除，文件夹递归删除）",
+      "args_hint": "path（仅允许 /home、/tmp 下非主目录路径；文件直接删除，文件夹递归删除）",
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "files.get_state",
@@ -963,9 +988,9 @@
       "app": "files",
       "action": "get_state",
       "title": "files.get_state",
-      "text": "应用 文件 files (文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.get_state 参数 {}",
+      "text": "应用 文件 files (文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱)：文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱 动作 files.get_state 参数 {}",
       "args_hint": "{}",
-      "desc": "文件管理器：浏览目录、打开/新建文件、按用途整理分类/清理临时文件、送互传或移入保密箱"
+      "desc": "文件管理器：浏览目录、打开/写入/重命名/删除文件与文件夹、按用途整理分类/清理临时文件、送互传或移入保密箱"
     },
     {
       "id": "app:editor",
@@ -1793,8 +1818,8 @@
       "app": "music",
       "action": "",
       "title": "音乐 (music)",
-      "text": "music 音乐 音乐播放器：播放列表、切歌、暂停、进度、音量 动作:list play shuffle pause toggle next prev seek set_volume refresh get_state 页面:",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "text": "music 音乐 音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作:list play shuffle pause resume toggle next prev seek set_volume refresh get_state 页面:",
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.list",
@@ -1802,9 +1827,9 @@
       "app": "music",
       "action": "list",
       "title": "music.list",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.list 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.list 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.play",
@@ -1812,9 +1837,9 @@
       "app": "music",
       "action": "play",
       "title": "music.play",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.play 参数 index（0 起）或 name 或 path",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.play 参数 index（0 起）或 name 或 path",
       "args_hint": "index（0 起）或 name 或 path",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.shuffle",
@@ -1822,9 +1847,9 @@
       "app": "music",
       "action": "shuffle",
       "title": "music.shuffle",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.shuffle 参数 {}（从播放列表随机选一首播放）",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.shuffle 参数 {}（从播放列表随机选一首播放）",
       "args_hint": "{}（从播放列表随机选一首播放）",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.pause",
@@ -1832,9 +1857,19 @@
       "app": "music",
       "action": "pause",
       "title": "music.pause",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.pause 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.pause 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
+    },
+    {
+      "id": "music.resume",
+      "type": "action",
+      "app": "music",
+      "action": "resume",
+      "title": "music.resume",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.resume 参数 {}（继续播放当前曲目）",
+      "args_hint": "{}（继续播放当前曲目）",
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.toggle",
@@ -1842,9 +1877,9 @@
       "app": "music",
       "action": "toggle",
       "title": "music.toggle",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.toggle 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.toggle 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.next",
@@ -1852,9 +1887,9 @@
       "app": "music",
       "action": "next",
       "title": "music.next",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.next 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.next 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.prev",
@@ -1862,9 +1897,9 @@
       "app": "music",
       "action": "prev",
       "title": "music.prev",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.prev 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.prev 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.seek",
@@ -1872,9 +1907,9 @@
       "app": "music",
       "action": "seek",
       "title": "music.seek",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.seek 参数 seconds 或 ratio(0-1)",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.seek 参数 seconds 或 ratio(0-1)",
       "args_hint": "seconds 或 ratio(0-1)",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.set_volume",
@@ -1882,9 +1917,9 @@
       "app": "music",
       "action": "set_volume",
       "title": "music.set_volume",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.set_volume 参数 value(0-100)",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.set_volume 参数 value(0-100)",
       "args_hint": "value(0-100)",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.refresh",
@@ -1892,9 +1927,9 @@
       "app": "music",
       "action": "refresh",
       "title": "music.refresh",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.refresh 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.refresh 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "music.get_state",
@@ -1902,9 +1937,9 @@
       "app": "music",
       "action": "get_state",
       "title": "music.get_state",
-      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停、进度、音量)：音乐播放器：播放列表、切歌、暂停、进度、音量 动作 music.get_state 参数 {}",
+      "text": "应用 音乐 music (音乐播放器：播放列表、切歌、暂停/继续、进度、音量)：音乐播放器：播放列表、切歌、暂停/继续、进度、音量 动作 music.get_state 参数 {}",
       "args_hint": "{}",
-      "desc": "音乐播放器：播放列表、切歌、暂停、进度、音量"
+      "desc": "音乐播放器：播放列表、切歌、暂停/继续、进度、音量"
     },
     {
       "id": "app:video",
@@ -2983,8 +3018,8 @@
       "app": "browser",
       "action": "",
       "title": "浏览器 (browser)",
-      "text": "browser 浏览器 浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作:search open_path list_tabs close_tabs save_links get_state 页面:",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "text": "browser 浏览器 浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作:search web_search web_fetch open_path list_tabs close_tabs save_links get_state 页面:",
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.search",
@@ -2992,9 +3027,29 @@
       "app": "browser",
       "action": "search",
       "title": "browser.search",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.search 参数 query（搜索关键词，如 Linux 桌面美化教程）",
-      "args_hint": "query（搜索关键词，如 Linux 桌面美化教程）",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.search 参数 query（B 站视频搜索关键词，如 Linux 桌面美化教程）",
+      "args_hint": "query（B 站视频搜索关键词，如 Linux 桌面美化教程）",
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.web_search",
+      "type": "action",
+      "app": "browser",
+      "action": "web_search",
+      "title": "browser.web_search",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.web_search 参数 query（通用联网搜索关键词）, limit?=5（1-8）",
+      "args_hint": "query（通用联网搜索关键词）, limit?=5（1-8）",
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+    },
+    {
+      "id": "browser.web_fetch",
+      "type": "action",
+      "app": "browser",
+      "action": "web_fetch",
+      "title": "browser.web_fetch",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.web_fetch 参数 url（公网 http/https 链接）, max_chars?=3000（200-12000）",
+      "args_hint": "url（公网 http/https 链接）, max_chars?=3000（200-12000）",
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.open_path",
@@ -3002,9 +3057,9 @@
       "app": "browser",
       "action": "open_path",
       "title": "browser.open_path",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.open_path 参数 path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.open_path 参数 path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
       "args_hint": "path（本地 .html/.txt 绝对路径，如 /home/user/Desktop/card.html）",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.list_tabs",
@@ -3012,9 +3067,9 @@
       "app": "browser",
       "action": "list_tabs",
       "title": "browser.list_tabs",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.list_tabs 参数 {}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.list_tabs 参数 {}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
       "args_hint": "{}（列出 AI 浏览器标签页：标题/URL/最近使用/使用次数）",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.close_tabs",
@@ -3022,9 +3077,9 @@
       "app": "browser",
       "action": "close_tabs",
       "title": "browser.close_tabs",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.close_tabs 参数 duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.close_tabs 参数 duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
       "args_hint": "duplicates?=true（关闭重复 URL）, unused_days?=7（关闭超过 N 天未用的标签）",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.save_links",
@@ -3032,9 +3087,9 @@
       "app": "browser",
       "action": "save_links",
       "title": "browser.save_links",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.save_links 参数 path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.save_links 参数 path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
       "args_hint": "path?（默认 /home/user/Desktop/浏览器链接清单.txt）, title?",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "browser.get_state",
@@ -3042,9 +3097,9 @@
       "app": "browser",
       "action": "get_state",
       "title": "browser.get_state",
-      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.get_state 参数 {}",
+      "text": "应用 浏览器 browser (浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单)：浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单 动作 browser.get_state 参数 {}",
       "args_hint": "{}",
-      "desc": "浏览器：搜索 B 站视频、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
+      "desc": "浏览器：搜索 B 站视频、通用联网网页搜索与网页正文读取、预览本地 HTML/文本，管理 AI 浏览器标签页并导出有用链接清单"
     },
     {
       "id": "app:screenshot",
@@ -3081,8 +3136,8 @@
       "app": "assistant",
       "action": "",
       "title": "AI 提问 (assistant)",
-      "text": "assistant AI 提问 ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作:set_mode send clear open_models get_state 页面:",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "text": "assistant AI 提问 ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作:set_mode set_web_search set_think search send clear open_models get_state 页面:",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "assistant.set_mode",
@@ -3090,9 +3145,39 @@
       "app": "assistant",
       "action": "set_mode",
       "title": "assistant.set_mode",
-      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.set_mode 参数 mode=chat|operate",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.set_mode 参数 mode=chat|operate",
       "args_hint": "mode=chat|operate",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.set_web_search",
+      "type": "action",
+      "app": "assistant",
+      "action": "set_web_search",
+      "title": "assistant.set_web_search",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.set_web_search 参数 mode=auto|on|off",
+      "args_hint": "mode=auto|on|off",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.set_think",
+      "type": "action",
+      "app": "assistant",
+      "action": "set_think",
+      "title": "assistant.set_think",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.set_think 参数 mode=auto|on|off",
+      "args_hint": "mode=auto|on|off",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
+    },
+    {
+      "id": "assistant.search",
+      "type": "action",
+      "app": "assistant",
+      "action": "search",
+      "title": "assistant.search",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.search 参数 query（联网搜索并提问）, mode?=on|off",
+      "args_hint": "query（联网搜索并提问）, mode?=on|off",
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "assistant.send",
@@ -3100,9 +3185,9 @@
       "app": "assistant",
       "action": "send",
       "title": "assistant.send",
-      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.send 参数 text",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.send 参数 text",
       "args_hint": "text",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "assistant.clear",
@@ -3110,9 +3195,9 @@
       "app": "assistant",
       "action": "clear",
       "title": "assistant.clear",
-      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.clear 参数 {}",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.clear 参数 {}",
       "args_hint": "{}",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "assistant.open_models",
@@ -3120,9 +3205,9 @@
       "app": "assistant",
       "action": "open_models",
       "title": "assistant.open_models",
-      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.open_models 参数 {}",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.open_models 参数 {}",
       "args_hint": "{}",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "assistant.get_state",
@@ -3130,9 +3215,9 @@
       "app": "assistant",
       "action": "get_state",
       "title": "assistant.get_state",
-      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板 动作 assistant.get_state 参数 {}",
+      "text": "应用 AI 提问 assistant (ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板)：ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板 动作 assistant.get_state 参数 {}",
       "args_hint": "{}",
-      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、发送消息、清空、打开模型/API 面板"
+      "desc": "ploxOS 内置 AI 提问窗口：对话/操作模式切换、联网搜索三态与思考策略设置、一键联网提问、发送消息、清空、打开模型/API 面板"
     },
     {
       "id": "tool:open_app",
@@ -3400,8 +3485,8 @@
       "app": "",
       "action": "",
       "title": "音乐随机播放与音量",
-      "text": "音乐随机播放与音量：open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；可用 music.get_state 读取当前曲目/音量/播放状态。",
-      "desc": "open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；可用 music.get_state 读取当前曲目/音量/播放状态。"
+      "text": "音乐随机播放与音量：open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；只调音量用 music.set_volume，暂停/继续用 music.pause / music.resume；可用 music.get_state 读取当前曲目/音量/播放状态。",
+      "desc": "open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({\"value\":35}) 把音量设为 35%；只调音量用 music.set_volume，暂停/继续用 music.pause / music.resume；可用 music.get_state 读取当前曲目/音量/播放状态。"
     },
     {
       "id": "system.report",
@@ -3462,9 +3547,9 @@
       "type": "system",
       "app": "",
       "action": "",
-      "title": "工程语言 PloxIR v1",
-      "text": "工程语言 PloxIR v1：自然语言可先编译为 {\"ir\":\"plox.ir.v1\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.organize_desktop\",\"args\":{...}}]}；op 支持 files.organize_desktop（root/report_path/cleanup_temp）、wallpaper.create_set（dir/count/query）、browser.tidy_tabs（duplicates/unused_days/links_out）、app.call（app/command/args）、notify；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。",
-      "desc": "自然语言可先编译为 {\"ir\":\"plox.ir.v1\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.organize_desktop\",\"args\":{...}}]}；op 支持 files.organize_desktop（root/report_path/cleanup_temp）、wallpaper.create_set（dir/count/query）、browser.tidy_tabs（duplicates/unused_days/links_out）、app.call（app/command/args）、notify；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。"
+      "title": "工程语言 PloxIR v2",
+      "text": "工程语言 PloxIR v2：自然语言可先编译为 {\"ir\":\"plox.ir.v2\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.write_text\",\"args\":{...}}]}；op 支持 files.organize_desktop、wallpaper.create_set、browser.tidy_tabs、browser.search_summary、files.mkdir、files.write_text、files.rename、files.delete、music.set_volume、music.control、settings.set_theme、settings.set_prefs、editor.write_text、calc.evaluate、app.call、notify 等；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。",
+      "desc": "自然语言可先编译为 {\"ir\":\"plox.ir.v2\",\"tasks\":[{\"title\":\"...\",\"op\":\"files.write_text\",\"args\":{...}}]}；op 支持 files.organize_desktop、wallpaper.create_set、browser.tidy_tabs、browser.search_summary、files.mkdir、files.write_text、files.rename、files.delete、music.set_volume、music.control、settings.set_theme、settings.set_prefs、editor.write_text、calc.evaluate、app.call、notify 等；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。"
     },
     {
       "id": "system.organize",
@@ -3490,8 +3575,275 @@
       "app": "",
       "action": "",
       "title": "浏览器标签页清理与链接清单",
-      "text": "浏览器标签页清理与链接清单：{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。",
-      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。"
+      "text": "浏览器标签页清理与链接清单：{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签（unused_days 按用户说的天数传入，如 30 天就传 30）；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。",
+      "desc": "{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"list_tabs\",\"args\":{}}} 查看 AI 浏览器标签页；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"close_tabs\",\"args\":{\"duplicates\":true,\"unused_days\":7}}} 关闭重复和超过 7 天未用标签（unused_days 按用户说的天数传入，如 30 天就传 30）；{\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"save_links\",\"args\":{\"path\":\"/home/user/Desktop/浏览器链接清单.txt\"}}} 保存剩余有用链接清单。"
+    },
+    {
+      "id": "system.files_ops",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "新建/写入/重命名/删除文件与文件夹",
+      "text": "新建/写入/重命名/删除文件与文件夹：通用文件操作（files）：新建文件夹 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"mkdir\",\"args\":{\"path\":\"/home/user/Desktop/项目资料\"}}}；新建文本并写入 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"write_file\",\"args\":{\"path\":\"/home/user/Desktop/周报.txt\",\"content\":\"正文\"}}}；重命名 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"rename\",\"args\":{\"path\":\"/home/user/Desktop/旧名.txt\",\"name\":\"新名.txt\"}}}；删除 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"delete\",\"args\":{\"path\":\"/home/user/Desktop/临时.log\"}}}；均先 open_app files，路径用绝对路径。",
+      "desc": "通用文件操作（files）：新建文件夹 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"mkdir\",\"args\":{\"path\":\"/home/user/Desktop/项目资料\"}}}；新建文本并写入 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"write_file\",\"args\":{\"path\":\"/home/user/Desktop/周报.txt\",\"content\":\"正文\"}}}；重命名 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"rename\",\"args\":{\"path\":\"/home/user/Desktop/旧名.txt\",\"name\":\"新名.txt\"}}}；删除 {\"tool\":\"app_action\",\"args\":{\"app\":\"files\",\"command\":\"delete\",\"args\":{\"path\":\"/home/user/Desktop/临时.log\"}}}；均先 open_app files，路径用绝对路径。"
+    },
+    {
+      "id": "system.structured_action",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "结构化动作与状态机约束",
+      "text": "结构化动作与状态机约束：只输出一个合法 JSON：{\"tool\":\"工具名\",\"args\":{...}}。工具名只能是 update_plan/open_app/app_action/notify/click/hover/drag/wheel/scroll_to/key/focus/set_checked/type/set_value/wait_for/window/finish。open_app 只用于未打开应用；应用已打开时改用 app_action；app_action 必须在已打开应用上调用且 command 属于该应用适配器；计划已完成项不能回退，最多一个 doing，完成一项立即标 done。",
+      "desc": "只输出一个合法 JSON：{\"tool\":\"工具名\",\"args\":{...}}。工具名只能是 update_plan/open_app/app_action/notify/click/hover/drag/wheel/scroll_to/key/focus/set_checked/type/set_value/wait_for/window/finish。open_app 只用于未打开应用；应用已打开时改用 app_action；app_action 必须在已打开应用上调用且 command 属于该应用适配器；计划已完成项不能回退，最多一个 doing，完成一项立即标 done。"
+    },
+    {
+      "id": "system.plan_repair",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "多任务计划状态",
+      "text": "多任务计划状态：计划格式 {\"tool\":\"update_plan\",\"args\":{\"tasks\":[{\"title\":\"默认应用查看列表\",\"status\":\"done\"},{\"title\":\"设置色系 ocean 与壁纸调暗 15\",\"status\":\"done\"},{\"title\":\"计算器计算 88*12\",\"status\":\"doing\"}]}}；每完成一项立刻把该项 done、下一项 doing；全部 done 后再 finish。",
+      "desc": "计划格式 {\"tool\":\"update_plan\",\"args\":{\"tasks\":[{\"title\":\"默认应用查看列表\",\"status\":\"done\"},{\"title\":\"设置色系 ocean 与壁纸调暗 15\",\"status\":\"done\"},{\"title\":\"计算器计算 88*12\",\"status\":\"doing\"}]}}；每完成一项立刻把该项 done、下一项 doing；全部 done 后再 finish。"
+    },
+    {
+      "id": "system.empty_answer",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "空回答与思考预算",
+      "text": "空回答与思考预算：推理模型输出必须包含正文或工具 JSON，不得只输出思考内容；简单问答关闭深度思考直接回答，复杂推理才开启；若输出被截断或为空，系统会自动放宽预算并关闭思考重试。",
+      "desc": "推理模型输出必须包含正文或工具 JSON，不得只输出思考内容；简单问答关闭深度思考直接回答，复杂推理才开启；若输出被截断或为空，系统会自动放宽预算并关闭思考重试。"
+    },
+    {
+      "id": "system.web_search",
+      "type": "system",
+      "app": "",
+      "action": "",
+      "title": "通用联网搜索与网页读取接口",
+      "text": "通用联网搜索与网页读取接口：联网搜索：先在 AI 工作台打开 browser，再 {\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"web_search\",\"args\":{\"query\":\"关键词\",\"limit\":5}}}，返回真实网页结果的标题、链接、摘要；读取网页正文用 browser.web_fetch({\"url\":\"https://...\",\"max_chars\":3000})。也可直接调用 API：GET/POST /api/ai/search?q=关键词&limit=5 与 /api/ai/web_fetch?url=链接&chars=3000；AI 提问窗口对话模式默认「联网·自动」，可切「开启/关闭」，回答会附带来源卡片。",
+      "desc": "联网搜索：先在 AI 工作台打开 browser，再 {\"tool\":\"app_action\",\"args\":{\"app\":\"browser\",\"command\":\"web_search\",\"args\":{\"query\":\"关键词\",\"limit\":5}}}，返回真实网页结果的标题、链接、摘要；读取网页正文用 browser.web_fetch({\"url\":\"https://...\",\"max_chars\":3000})。也可直接调用 API：GET/POST /api/ai/search?q=关键词&limit=5 与 /api/ai/web_fetch?url=链接&chars=3000；AI 提问窗口对话模式默认「联网·自动」，可切「开启/关闭」，回答会附带来源卡片。"
+    }
+  ],
+  "trajectories": [
+    {
+      "goal": "连续完成三个子任务：在默认应用里查看当前默认应用列表；在设置中把色系改为 ocean，把壁纸调暗 wallDim 改为 15；用计算器计算 88*12",
+      "actions": [
+        {
+          "tool": "update_plan",
+          "args": {
+            "tasks": [
+              {
+                "title": "默认应用查看列表",
+                "status": "pending"
+              },
+              {
+                "title": "设置色系 ocean 与壁纸调暗 15",
+                "status": "pending"
+              },
+              {
+                "title": "计算器计算 88*12",
+                "status": "pending"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "defaults"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "defaults",
+            "command": "list",
+            "args": {}
+          }
+        },
+        {
+          "tool": "update_plan",
+          "args": {
+            "tasks": [
+              {
+                "title": "默认应用查看列表",
+                "status": "done"
+              },
+              {
+                "title": "设置色系 ocean 与壁纸调暗 15",
+                "status": "doing"
+              },
+              {
+                "title": "计算器计算 88*12",
+                "status": "pending"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "settings"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "settings",
+            "command": "set_prefs",
+            "args": {
+              "prefs": {
+                "scheme": "ocean",
+                "wallDim": 15
+              }
+            }
+          }
+        },
+        {
+          "tool": "update_plan",
+          "args": {
+            "tasks": [
+              {
+                "title": "默认应用查看列表",
+                "status": "done"
+              },
+              {
+                "title": "设置色系 ocean 与壁纸调暗 15",
+                "status": "done"
+              },
+              {
+                "title": "计算器计算 88*12",
+                "status": "doing"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "calc"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "calc",
+            "command": "set_expression",
+            "args": {
+              "expression": "88*12"
+            }
+          }
+        },
+        {
+          "tool": "finish",
+          "args": {
+            "summary": "已查看默认应用列表，色系改为 ocean 且 wallDim=15，计算 88*12=1056"
+          }
+        }
+      ],
+      "summary": "默认应用/settings/计算器多子任务成功轨迹"
+    },
+    {
+      "goal": "把系统设置切换到深色模式",
+      "actions": [
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "settings"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "settings",
+            "command": "set_theme",
+            "args": {
+              "theme": "dark"
+            }
+          }
+        },
+        {
+          "tool": "finish",
+          "args": {
+            "summary": "已切换深色模式"
+          }
+        }
+      ],
+      "summary": "设置深色模式"
+    },
+    {
+      "goal": "打开计算器，计算 25 乘以 4",
+      "actions": [
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "calc"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "calc",
+            "command": "set_expression",
+            "args": {
+              "expression": "25*4"
+            }
+          }
+        },
+        {
+          "tool": "finish",
+          "args": {
+            "summary": "25*4=100"
+          }
+        }
+      ],
+      "summary": "计算器运算"
+    },
+    {
+      "goal": "打开记事本，新建文件写入一段文本并保存到桌面 note.txt",
+      "actions": [
+        {
+          "tool": "open_app",
+          "args": {
+            "app_id": "editor"
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "editor",
+            "command": "open_path",
+            "args": {
+              "path": "/home/user/Desktop/note.txt"
+            }
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "editor",
+            "command": "set_text",
+            "args": {
+              "text": "正文"
+            }
+          }
+        },
+        {
+          "tool": "app_action",
+          "args": {
+            "app": "editor",
+            "command": "save",
+            "args": {}
+          }
+        },
+        {
+          "tool": "finish",
+          "args": {
+            "summary": "已保存到 /home/user/Desktop/note.txt"
+          }
+        }
+      ],
+      "summary": "编辑器写入并保存"
     }
   ]
 }

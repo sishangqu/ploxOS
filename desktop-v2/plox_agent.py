@@ -12,6 +12,7 @@
 支持原生 tool_calls，也支持无 tools 的小模型输出 JSON；不依赖 OpenClaw。
 """
 import argparse
+import copy
 import json
 import os
 import re
@@ -19,6 +20,23 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+try:
+    from plox_guard import (ACTION_SCHEMA, normalize_action, validate_action,
+                            repair_action_with_state, repair_plan, score_candidate,
+                            action_matches_task, state_consistency)
+except Exception as _guard_imp_err:  # 兼容旧部署：缺少 guard 时退化为不校验
+    ACTION_SCHEMA = None
+    normalize_action = validate_action = repair_action_with_state = repair_plan = score_candidate = action_matches_task = state_consistency = None
+    _GUARD_IMPORT_ERROR = str(_guard_imp_err)
+else:
+    _GUARD_IMPORT_ERROR = ""
+
+try:
+    from plox_traj import TrajectoryStore, record_rejection
+except Exception:
+    TrajectoryStore = None
+    record_rejection = None
 
 try:
     from plox_ir import (IR_SYSTEM_PROMPT, nl_to_ir_rules, validate_ir, parse_ir_text,
@@ -158,6 +176,14 @@ def http_json(url, data=None, timeout=30, headers=None):
         raise HTTPError(str(e))
 
 
+def needs_deep_think(text):
+    """按需深度思考判定：仅长文本/推理演算类目标开启思考，简单桌面操作默认关闭。"""
+    s = str(text or "")
+    if len(s) > 180:
+        return True
+    return bool(re.search(r"证明|推导|为什么|原因|比较|区别|设计|方案|调试|分析|推理|解方程|规划|怎么写|如何实现|代码", s))
+
+
 class Agent:
     def __init__(self, args):
         self.args = args
@@ -170,6 +196,23 @@ class Agent:
         self.plan = []
         self.progress = []
         self.rag = None
+        self.trace = []
+        self.success_events = []
+        self._current_state = None
+        self._state_text = ""
+        self._req_opts = {}
+        self._structured_ok = True
+        self._chat_template_kwargs_ok = True
+        self._last_repair = ""
+        self._last_chat_meta = {}
+        self.traj_store_path = getattr(args, "traj_store", "") or os.environ.get("PLOXOS_TRAJ_STORE", "").strip()
+        self.rejection_store_path = getattr(args, "rejection_store", "") or os.environ.get("PLOXOS_REJECTION_STORE", "").strip()
+        self.structured_decode = bool(getattr(args, "structured_decode", True)) and not bool(getattr(args, "no_structured", False))
+        self.think_mode = str(getattr(args, "think_mode", "auto") or "auto").lower()
+        self.rejection_k = max(1, int(getattr(args, "rejection_k", 1) or 1))
+        self.save_trajectory = bool(getattr(args, "save_trajectory", False) or self.traj_store_path)
+        self._trace_saved = False
+        self._traj_rec = None
 
     def init_rag(self):
         """可选加载 ploxOS RAG 系统工具库；不依赖第三方包，失败不影响原流程。"""
@@ -210,7 +253,11 @@ class Agent:
             return ""
         q = str(self.args.goal or "") + "\n" + "\n".join(str(x) for x in self.progress[-2:])
         try:
-            out = self.rag.prompt(q, char_budget=int(getattr(self.args, "rag_budget", 1200)))
+            try:
+                out = self.rag.prompt(q, char_budget=int(getattr(self.args, "rag_budget", 1200)),
+                                      state_text=(self._state_text or "")[:2400])
+            except TypeError:
+                out = self.rag.prompt(q, char_budget=int(getattr(self.args, "rag_budget", 1200)))
             last = str(self.progress[-1]) if self.progress else ""
             out = self.rag_next_step_line() + out
             if "重复动作被跳过" in last and self.use_json:
@@ -251,10 +298,37 @@ class Agent:
         return res
 
     def end_task(self, status="done", summary="", error=""):
+        self._save_trace(status == "done", summary=summary, error=error)
         try:
             return self.api("/api/ai/task/end", {"status": status, "summary": summary, "error": error})
         except Exception as e:
             return {"ok": False, "error": str(e)}
+
+    def _save_trace(self, success, summary="", error=""):
+        """任务结束时落盘真实轨迹，供 RAG 成功轨迹检索与 SFT 导出复用。"""
+        if getattr(self, "_trace_saved", False) or not getattr(self, "trace", None):
+            return
+        self._trace_saved = True
+        if not getattr(self, "save_trajectory", False) or TrajectoryStore is None:
+            return
+        try:
+            rec = {
+                "id": "rt-%d-%d" % (int(time.time()), os.getpid()),
+                "goal": str(getattr(self.args, "goal", "") or ""),
+                "ts": time.time(),
+                "source": "runtime",
+                "success": bool(success),
+                "summary": str(summary or "")[:240],
+                "error": str(error or "")[:240],
+                "model": str(getattr(self.args, "model", "") or ""),
+                "closed_loop": True,
+                "steps": copy.deepcopy(self.trace),
+            }
+            store = TrajectoryStore(self.traj_store_path or None)
+            if success or self.traj_store_path:
+                store.append(rec)
+        except Exception as e:
+            print("[agent] 轨迹保存失败: %s" % str(e)[:160], file=sys.stderr)
 
     def context(self):
         ctx = self.api("/api/ai/context")
@@ -398,27 +472,48 @@ class Agent:
         self.history = [system, {"role": "user", "content": "目标：" + self.args.goal + "（历史已折叠）"}, latest]
 
     def chat(self, messages, use_tools=True):
+        opts = dict(getattr(self, "_req_opts", {}) or {})
         body = {
             "model": self.args.model,
             "messages": messages,
-            "temperature": self.args.temperature,
-            "max_tokens": self.args.max_tokens,
+            "temperature": opts.get("temperature", self.args.temperature),
+            "max_tokens": opts.get("max_tokens", self.args.max_tokens),
             "stream": False,
         }
         if use_tools:
             body["tools"] = build_tools(self.app_map)
             body["tool_choice"] = "auto"
-        return http_json(self.args.llm_url, body, timeout=self.args.timeout,
-                         headers=self.llm_headers())
+        # 按需思考预算：显式关闭时避免小模型把 max_tokens 全花在 </think> 前导致空正文
+        think = opts.get("enable_thinking")
+        if think is not None and getattr(self, "_chat_template_kwargs_ok", True):
+            body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
+        # 结构化约束解码：仅对 JSON 模式、模型未显式使用 tools 时附加 json_schema；服务端不支持则自动降级
+        if (not use_tools) and opts.get("structured") and getattr(self, "_structured_ok", True) and ACTION_SCHEMA is not None:
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "plox_action", "schema": ACTION_SCHEMA}}
+        try:
+            return http_json(self.args.llm_url, body, timeout=self.args.timeout, headers=self.llm_headers())
+        except HTTPError as e:
+            emsg = str(e).lower()
+            changed = False
+            if "chat_template_kwargs" in body and any(k in emsg for k in ("400", "500", "template", "think", "unknown")):
+                self._chat_template_kwargs_ok = False
+                body.pop("chat_template_kwargs", None)
+                changed = True
+            if "response_format" in body and any(k in emsg for k in ("400", "500", "response_format", "schema", "json_schema")):
+                self._structured_ok = False
+                body.pop("response_format", None)
+                changed = True
+            if changed:
+                return http_json(self.args.llm_url, body, timeout=self.args.timeout, headers=self.llm_headers())
+            raise
 
     def summary_content(self):
         """单步决策格式（JSON 模式 / SFT）与原生多轮格式共用的进度摘要。"""
         if self.use_json:
-            # SFT/JSON 模式：只带最近 8 条精简动作摘要，长任务靠计划(plan)+摘要滚动推进
             body = "\n".join(str(x)[:90] for x in self.progress[-3:])
         else:
             body = "\n".join(self.progress[-120:])
-        # 32K 上下文预算下，摘要最多占用 (context - max_tokens - 约2000 给系统提示和状态) 的字符预算
         budget_chars = max(1200, int((int(getattr(self.args, "context", 32768)) - int(self.args.max_tokens) - 2200) * 2.2))
         if len(body) > budget_chars:
             body = "（更早步骤已省略）\n" + body[-budget_chars:]
@@ -427,15 +522,96 @@ class Agent:
         out = "目标：" + self.args.goal + "\n历史动作摘要（已完成步骤，请继续）：\n" + body
         rt = self.rag_text()
         if rt:
-            # RAG 按目标+最近动作动态检索最相关的系统工具/应用语义接口，避免每步注入全部适配器
             out += "\n\n[RAG 系统工具库] 与当前目标最相关的工具（按需调用，参数以此为准）：\n" + rt
         return out
 
-    def ask(self, compact):
-        ctx_text = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    def _should_enable_thinking(self):
+        mode = str(getattr(self, "think_mode", "auto") or "auto").lower()
+        if mode == "on":
+            return True
+        if mode == "off":
+            return False
+        # 结构化操作模式下默认关闭思考：动作选择短，思考易超预算造成空正文；native 模式按目标复杂度按需开
         if self.use_json:
-            # 小模型/SFT 格式：每步都重建为 系统提示 + 进度摘要 + 最新状态，历史再长也不溢出上下文；
-            # 完整历史仍保留在 self.progress（供状态接口/日志查看），32K 预算用于容纳更长的动作摘要。
+            return False
+        return needs_deep_think(self.args.goal)
+
+    def _decode_response(self, res, use_tools):
+        choice = ((res.get("choices") or [{}])[0] or {})
+        msg = choice.get("message") or {}
+        content = msg.get("content") or ""
+        reasoning = msg.get("reasoning_content") or msg.get("reasoning") or choice.get("reasoning_content") or ""
+        if "</think>" in content:
+            content = content.split("</think>")[-1].strip()
+        tool_calls = msg.get("tool_calls") or []
+        name, args, call_id = "", {}, ""
+        if tool_calls and use_tools:
+            tc = tool_calls[0] or {}
+            fn = tc.get("function") or {}
+            name = str(fn.get("name") or "")
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
+            except Exception:
+                args = {}
+            call_id = tc.get("id") or "call_1"
+            if normalize_action is not None:
+                name, args = normalize_action(name, args)
+        else:
+            parsed = parse_json_action(content)
+            if parsed:
+                name, args = parsed[0], parsed[1]
+                if normalize_action is not None:
+                    name, args = normalize_action(name, args)
+        return {"name": name, "args": args if isinstance(args, dict) else {}, "call_id": call_id,
+                "content": content, "msg": msg, "reasoning": reasoning,
+                "finish_reason": choice.get("finish_reason"), "tool_calls": tool_calls,
+                "raw_res": res}
+
+    def _invoke_decide(self, messages, use_tools, max_tokens, enable_thinking, temperature,
+                       allow_retry=True, structured=True):
+        """调用模型并处理空回答/仅思考/输出截断重试。返回 (decoded, retries)."""
+        retries = 0
+        cur_msgs = list(messages)
+        cur_max = int(max_tokens or 512)
+        cur_think = enable_thinking
+        cur_temp = float(temperature)
+        last = None
+        for i in range(3 if allow_retry else 1):
+            self._req_opts = {"max_tokens": cur_max, "temperature": cur_temp,
+                              "enable_thinking": cur_think, "structured": bool(structured)}
+            try:
+                res = self.chat(cur_msgs, use_tools=use_tools)
+            finally:
+                self._req_opts = {}
+            dec = self._decode_response(res, use_tools)
+            last = dec
+            if dec.get("name"):
+                break
+            # 空回答 / 只有思考块 / JSON 截断：放宽输出预算并关闭思考重试
+            if i == 0 and allow_retry:
+                retries += 1
+                cur_think = False
+                cur_temp = max(0.1, min(0.3, cur_temp + 0.05))
+                cur_max = min(4096, max(cur_max + 768, 1536))
+            elif i == 1 and allow_retry:
+                retries += 1
+                cur_think = False
+                cur_max = min(4096, max(cur_max, 2048))
+                cur_msgs = list(messages) + [
+                    {"role": "user", "content": "请不要输出思考过程或解释，直接输出一个合法的工具调用 JSON 对象，例如 "
+                                                '{"tool":"open_app","args":{"app_id":"settings"}}。'}]
+            else:
+                break
+        return last or {"name": "", "args": {}, "call_id": "", "content": "", "msg": {},
+                        "reasoning": "", "finish_reason": None, "tool_calls": [], "raw_res": {}}, retries
+
+    def ask(self, compact):
+        self._current_state = copy.deepcopy(compact) if isinstance(compact, dict) else {}
+        ctx_text = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+        self._state_text = ctx_text
+        if self.use_json:
+            # 小模型/SFT：每步重建 系统提示 + 进度摘要（含 RAG 工具/成功轨迹） + 最新状态
             self.history = [{"role": "system", "content": JSON_SYSTEM_PROMPT},
                             {"role": "user", "content": self.summary_content()},
                             {"role": "user", "content": self.rag_next_step_line() + "当前 AI 工作台状态：" + ctx_text}]
@@ -448,38 +624,125 @@ class Agent:
             self.history.append({"role": "user", "content": "最新 AI 工作台状态：" + ctx_text})
         if not self.use_json:
             self._fit_history(ctx_text)
+        use_tools = not self.use_json
+        think = self._should_enable_thinking()
+        base_max = int(getattr(self.args, "max_tokens", 1536) or 1536)
+        base_temp = float(getattr(self.args, "temperature", 0.1) or 0.1)
         try:
-            res = self.chat(self.history, use_tools=not self.use_json)
+            dec, retries = self._invoke_decide(self.history, use_tools, base_max, think, base_temp,
+                                               allow_retry=True, structured=self.structured_decode)
         except HTTPError as e:
             if not self.use_json and ("400" in str(e) or "tools" in str(e).lower() or "500" in str(e)):
                 self.use_json = True
                 self.fallback_json = True
+                use_tools = False
                 self.history[0]["content"] = JSON_SYSTEM_PROMPT
-                res = self.chat(self.history, use_tools=False)
+                dec, retries = self._invoke_decide(self.history, False, base_max, False, base_temp,
+                                                   allow_retry=True, structured=self.structured_decode)
             else:
                 raise
-        msg = ((res.get("choices") or [{}])[0]).get("message") or {}
-        content = msg.get("content") or ""
-        # 部分推理模型会在 content 中夹带思考块；只解析 </think> 后的正文
-        if "</think>" in content:
-            content = content.split("</think>")[-1].strip()
-        tool_calls = msg.get("tool_calls")
-        if tool_calls:
-            self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
-            fn = tool_calls[0].get("function") or {}
-            name = str(fn.get("name") or "")
-            raw_args = fn.get("arguments") or "{}"
-            try:
-                args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
-            except Exception:
-                args = {}
-            return name, args if isinstance(args, dict) else {}, tool_calls[0].get("id", "call_1"), content
-        # 无原生 tool_calls：尝试从 content 解析 JSON
-        self.history.append({"role": "assistant", "content": content})
-        parsed = parse_json_action(content)
-        if parsed:
-            return parsed[0], parsed[1], "", content
-        return "", {}, "", content
+        name, args = dec["name"], dec["args"]
+        content, msg, tool_calls = dec["content"], dec["msg"], dec["tool_calls"]
+        self._last_chat_meta = {"reasoning": bool(dec.get("reasoning")), "finish_reason": dec.get("finish_reason"),
+                                "content_len": len(content), "empty_retry": retries, "think": think}
+
+        # ---------- 结构化校验/状态机修复/一次纠错重试 ----------
+        repair_note = ""
+        if name and self.structured_decode and validate_action is not None:
+            rname, rargs, reason = repair_action_with_state(name, args, self._current_state,
+                                                            goal=str(self.args.goal or ""),
+                                                            apps=getattr(self, "app_map", None))
+            if reason:
+                repair_note = reason
+                name, args = rname, rargs
+            ok, errs = validate_action(name, args, state=None)
+            issues = []
+            if state_consistency is not None:
+                try:
+                    _cons, issues = state_consistency(name, args, self._current_state, getattr(self, "app_map", None))
+                except Exception:
+                    issues = []
+            hard_issues = [x for x in issues if x in ("unknown_command", "target_missing", "app_not_open")]
+            if not ok or hard_issues:
+                all_errs = list(errs) + [x for x in hard_issues if x not in errs]
+                if not self.use_json and normalize_action is not None:
+                    # 原生 tool_calls 模式不强行改路由，只记录
+                    self._last_repair = repair_note
+                else:
+                    fb_msgs = list(self.history) + [{"role": "user", "content":
+                        "上一步输出不合法（%s）。请只输出一个严格符合 schema 的 JSON 动作，"
+                        "不要重复无效参数；若应用已打开直接 app_action，否则先 open_app。" % "; ".join(all_errs[:4])}]
+                    try:
+                        dec2, _ = self._invoke_decide(fb_msgs, False, min(2048, max(base_max, 1024)), False, 0.05,
+                                                      allow_retry=False, structured=self.structured_decode)
+                        if dec2.get("name"):
+                            n2, a2 = dec2["name"], dec2["args"]
+                            r2, ar2, reason2 = repair_action_with_state(n2, a2, self._current_state,
+                                                                        goal=str(self.args.goal or ""),
+                                                                        apps=getattr(self, "app_map", None))
+                            if reason2:
+                                repair_note = reason2
+                                n2, a2 = r2, ar2
+                            ok2, errs2 = validate_action(n2, a2, state=None)
+                            issues2 = []
+                            if state_consistency is not None:
+                                try:
+                                    _c2, issues2 = state_consistency(n2, a2, self._current_state, getattr(self, "app_map", None))
+                                except Exception:
+                                    issues2 = []
+                            hard2 = [x for x in issues2 if x in ("unknown_command", "target_missing", "app_not_open")]
+                            if ok2 and not hard2:
+                                name, args = n2, a2
+                                content = dec2.get("content") or content
+                                msg, tool_calls = dec2.get("msg") or msg, dec2.get("tool_calls") or tool_calls
+                            else:
+                                name, args = "", {}
+                        else:
+                            name, args = "", {}
+                    except Exception:
+                        name, args = "", {}
+        self._last_repair = repair_note
+
+        # ---------- 可选拒绝采样：多候选择优（默认 k=1 完全关闭） ----------
+        if name and self.use_json and int(getattr(self, "rejection_k", 1) or 1) > 1 and score_candidate is not None:
+            cands = []
+            def _prep(n, a):
+                rn, ra, _rs = repair_action_with_state(n, a, self._current_state,
+                                                       goal=str(self.args.goal or ""),
+                                                       apps=getattr(self, "app_map", None))
+                okc, _ec = validate_action(rn, ra, state=None)
+                sc = score_candidate(rn, ra, state=self._current_state, goal=str(self.args.goal or ""),
+                                     plan=self.plan, recent_sigs=[p.split(" ", 2)[1] if len(p.split(" ", 2)) > 1 else "" for p in self.progress[-8:]]) if okc else -1.0
+                return rn, ra, sc, okc
+            rn, ra, sc, okc = _prep(name, args)
+            cands.append({"tool": rn, "args": ra, "score": sc, "ok": okc})
+            for _k in range(int(self.rejection_k) - 1):
+                try:
+                    dec_k, _ = self._invoke_decide(self.history, False, base_max, False, 0.45,
+                                                   allow_retry=False, structured=self.structured_decode)
+                    if not dec_k.get("name"):
+                        continue
+                    rn2, ra2, sc2, okc2 = _prep(dec_k["name"], dec_k["args"])
+                    cands.append({"tool": rn2, "args": ra2, "score": sc2, "ok": okc2})
+                except Exception:
+                    continue
+            best = max(cands, key=lambda x: x.get("score", -1.0))
+            if best.get("ok") and best.get("score", -1) > sc:
+                name, args = best["tool"], best["args"]
+            if self.rejection_store_path and record_rejection is not None:
+                try:
+                    record_rejection(self.rejection_store_path, {"goal": self.args.goal, "state": self._current_state,
+                                                                 "candidates": cands, "chosen": {"tool": name, "args": args}})
+                except Exception:
+                    pass
+
+        # 原生模式维护历史；JSON 模式每步重建，仅把当前状态写回 history 供日志/回退使用
+        if not self.use_json:
+            if tool_calls:
+                self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
+            else:
+                self.history.append({"role": "assistant", "content": content})
+        return name, args, dec.get("call_id", ""), content
 
     # ---------- execution ----------
     def _norm_args(self, args):
@@ -491,7 +754,63 @@ class Agent:
             return merged
         return out
 
+    def _record_trace(self, orig_name, orig_args, name, args, res, repair_note=""):
+        ok = bool(res.get("ok"))
+        step = {
+            "state": copy.deepcopy(self._current_state),
+            "action": {"tool": name, "args": copy.deepcopy(args)},
+            "orig_action": {"tool": orig_name, "args": copy.deepcopy(orig_args)},
+            "ok": ok,
+            "detail": str(res.get("detail") or res.get("error") or "")[:240],
+            "repair": str(repair_note or "")[:120],
+        }
+        self.trace.append(step)
+        if ok and name not in ("update_plan", "finish", "notify"):
+            self.success_events.append({"name": name, "args": copy.deepcopy(args),
+                                        "detail": step["detail"], "ok": True})
+        return step
+
     def execute(self, name, args):
+        """执行动作的统一入口：结构归一化 → 状态感知修复 → 计划状态机修复 → 执行 → 记录轨迹。"""
+        raw_name, raw_args = name, copy.deepcopy(args) if isinstance(args, dict) else args
+        if normalize_action is not None:
+            try:
+                name, args = normalize_action(name, args)
+            except Exception:
+                pass
+        repair_note = ""
+        if self.structured_decode and repair_action_with_state is not None:
+            try:
+                rn, ra, reason = repair_action_with_state(name, args, self._current_state,
+                                                          goal=str(getattr(self.args, "goal", "") or ""),
+                                                          apps=getattr(self, "app_map", None))
+                if reason:
+                    repair_note = reason
+                    name, args = rn, ra
+            except Exception:
+                pass
+        if name == "update_plan" and repair_plan is not None and isinstance(args, dict):
+            try:
+                tasks, changes = repair_plan(args.get("tasks"), prev_plan=self.plan,
+                                             success_events=self.success_events,
+                                             goal=str(getattr(self.args, "goal", "") or ""))
+                if tasks:
+                    args = {"tasks": tasks}
+                    if changes:
+                        repair_note = ((repair_note + "; ") if repair_note else "") + ",".join(changes[:4])
+            except Exception:
+                pass
+        res = self._execute_raw(name, args)
+        self._record_trace(raw_name, raw_args, name, args, res, repair_note)
+        self._last_execute = {"name": name, "args": copy.deepcopy(args), "orig_name": raw_name,
+                              "orig_args": copy.deepcopy(raw_args), "ok": bool(res.get("ok")),
+                              "detail": str(res.get("detail") or res.get("error") or "")[:300],
+                              "repair": repair_note}
+        if name == "update_plan" and res.get("ok"):
+            self.success_events = []
+        return res
+
+    def _execute_raw(self, name, args):
         if name == "update_plan":
             raw = args.get("tasks") if isinstance(args, dict) else None
             if not isinstance(raw, list):
@@ -1035,6 +1354,18 @@ def main():
     ap.add_argument("--ir-mode", choices=["off", "auto", "model", "rules"],
                     default=os.environ.get("PLOXOS_AGENT_IR_MODE", "off"),
                     help="工程语言 PloxIR：auto=先让模型输出 IR，无效则规则编译器兜底；model=只用模型；rules=只用规则；off=关闭")
+    ap.add_argument("--traj-store", default=os.environ.get("PLOXOS_TRAJ_STORE", ""),
+                    help="真实轨迹 JSONL 路径；传入即启用本任务轨迹保存（默认仅 host/runtime 显式指定时写盘）")
+    ap.add_argument("--save-trajectory", action="store_true", default=os.environ.get("PLOXOS_SAVE_TRAJ", "") in ("1", "true", "yes"),
+                    help="启用轨迹保存（即使未显式指定 --traj-store）")
+    ap.add_argument("--no-structured", action="store_true", default=os.environ.get("PLOXOS_NO_STRUCTURED", "") in ("1", "true", "yes"),
+                    help="关闭结构化约束解码/状态机校验/空回答重试（排障用）")
+    ap.add_argument("--think-mode", choices=["auto", "on", "off"], default=os.environ.get("PLOXOS_AGENT_THINK_MODE", "auto"),
+                    help="按需思考预算：auto=JSON 操作默认关、native 按复杂度开；on=总是开；off=总是关")
+    ap.add_argument("--rejection-k", type=int, default=int(os.environ.get("PLOXOS_REJECTION_K", "1") or 1),
+                    help="拒绝采样候选数；1=关闭（默认），2+ 每步多采候选按约束/状态一致性评分选优")
+    ap.add_argument("--rejection-store", default=os.environ.get("PLOXOS_REJECTION_STORE", ""),
+                    help="拒绝采样候选记录 JSONL 路径（可选）")
     args = ap.parse_args()
     if args.max_steps < 0:
         args.max_steps = 0

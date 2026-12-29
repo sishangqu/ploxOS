@@ -1,0 +1,50 @@
+{
+  "version": "4.56",
+  "trajectories": [
+    {
+      "goal": "连续完成三个子任务：在默认应用里查看当前默认应用列表；在设置中把色系改为 ocean，把壁纸调暗 wallDim 改为 15；用计算器计算 88*12",
+      "actions": [
+        {"tool": "update_plan", "args": {"tasks": [{"title": "默认应用查看列表", "status": "pending"}, {"title": "设置色系 ocean 与壁纸调暗 15", "status": "pending"}, {"title": "计算器计算 88*12", "status": "pending"}]}},
+        {"tool": "open_app", "args": {"app_id": "defaults"}},
+        {"tool": "app_action", "args": {"app": "defaults", "command": "list", "args": {}}},
+        {"tool": "update_plan", "args": {"tasks": [{"title": "默认应用查看列表", "status": "done"}, {"title": "设置色系 ocean 与壁纸调暗 15", "status": "doing"}, {"title": "计算器计算 88*12", "status": "pending"}]}},
+        {"tool": "open_app", "args": {"app_id": "settings"}},
+        {"tool": "app_action", "args": {"app": "settings", "command": "set_prefs", "args": {"prefs": {"scheme": "ocean", "wallDim": 15}}}},
+        {"tool": "update_plan", "args": {"tasks": [{"title": "默认应用查看列表", "status": "done"}, {"title": "设置色系 ocean 与壁纸调暗 15", "status": "done"}, {"title": "计算器计算 88*12", "status": "doing"}]}},
+        {"tool": "open_app", "args": {"app_id": "calc"}},
+        {"tool": "app_action", "args": {"app": "calc", "command": "set_expression", "args": {"expression": "88*12"}}},
+        {"tool": "finish", "args": {"summary": "已查看默认应用列表，色系改为 ocean 且 wallDim=15，计算 88*12=1056"}}
+      ],
+      "summary": "默认应用/settings/计算器多子任务成功轨迹"
+    },
+    {
+      "goal": "把系统设置切换到深色模式",
+      "actions": [
+        {"tool": "open_app", "args": {"app_id": "settings"}},
+        {"tool": "app_action", "args": {"app": "settings", "command": "set_theme", "args": {"theme": "dark"}}},
+        {"tool": "finish", "args": {"summary": "已切换深色模式"}}
+      ],
+      "summary": "设置深色模式"
+    },
+    {
+      "goal": "打开计算器，计算 25 乘以 4",
+      "actions": [
+        {"tool": "open_app", "args": {"app_id": "calc"}},
+        {"tool": "app_action", "args": {"app": "calc", "command": "set_expression", "args": {"expression": "25*4"}}},
+        {"tool": "finish", "args": {"summary": "25*4=100"}}
+      ],
+      "summary": "计算器运算"
+    },
+    {
+      "goal": "打开记事本，新建文件写入一段文本并保存到桌面 note.txt",
+      "actions": [
+        {"tool": "open_app", "args": {"app_id": "editor"}},
+        {"tool": "app_action", "args": {"app": "editor", "command": "open_path", "args": {"path": "/home/user/Desktop/note.txt"}}},
+        {"tool": "app_action", "args": {"app": "editor", "command": "set_text", "args": {"text": "正文"}}},
+        {"tool": "app_action", "args": {"app": "editor", "command": "save", "args": {}}},
+        {"tool": "finish", "args": {"summary": "已保存到 /home/user/Desktop/note.txt"}}
+      ],
+      "summary": "编辑器写入并保存"
+    }
+  ]
+}

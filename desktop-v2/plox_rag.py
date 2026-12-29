@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ploxOS RAG 系统工具库（v4.55）
+"""ploxOS RAG 系统工具库（v4.56）
 
 一个零第三方依赖的本地检索库，把 ploxOS AI 操作层的系统工具/内置应用语义接口
 做成可检索的 RAG 知识库，供小模型（如 Qwen3.5-2B）在长任务中按需取用，避免
@@ -36,7 +36,10 @@ from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SERVER_PY = os.path.join(HERE, "server.py")
+DESKTOP_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_INDEX_PATH = os.path.join(HERE, "ai", "rag", "tools_index.json")
+DEFAULT_TRAJ_SEED = os.path.join(DESKTOP_DIR, "ai", "rag", "trajectories_seed.json")
+DEFAULT_TRAJ_RUNTIME = os.path.expanduser("~/.local/share/ploxos/ai/trajectories.jsonl")
 
 # 核心 Agent 工具文档（与 plox_agent.py build_tools 对齐，作为检索语料）
 CORE_TOOLS = [
@@ -70,17 +73,23 @@ SYSTEM_DOCS = [
     ("system.browser", "浏览器 B 站搜索与摘要", '打开浏览器：{"tool":"open_app","args":{"app_id":"browser"}}；搜索：{"tool":"app_action","args":{"app":"browser","command":"search","args":{"query":"Linux 桌面美化教程"}}}；结果会写入 /tmp/ploxos-browser-last-search.json，摘要保存用 editor.save_as(path="/home/user/Desktop/b站摘要.txt", text="整理后的前3标题与简介")。'),
     ("system.files_rename", "文件按修改时间批量重命名", '需要把图片文件夹 PNG 按修改时间连续命名时：open_app files → app_action files.navigate(path="/home/user/Pictures") → app_action files.rename_sequence({"path":"/home/user/Pictures","ext":".png","prefix":"img_","start":1,"digits":3,"order":"mtime_asc"})；mtime 升序=最旧为 img_001.png，server 用两阶段改名避免覆盖。'),
     ("system.status", "记录时间与剩余内存", '记事本=AI 工作台 editor。status.txt 示例："记录时间：2026-01-01 12:00:00\n剩余内存：约 3.2 GB（MemAvailable: 3355443 kB）"，用 app_action editor.save_as(path="/home/user/Desktop/status.txt", text="...") 保存。剩余内存读 /proc/meminfo 的 MemAvailable。'),
-    ("system.music", "音乐随机播放与音量", 'open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({"value":35}) 把音量设为 35%；可用 music.get_state 读取当前曲目/音量/播放状态。'),
+    ("system.music", "音乐随机播放与音量", 'open_app music → app_action music.shuffle({}) 随机播放列表中的一首 → app_action music.set_volume({"value":35}) 把音量设为 35%；只调音量用 music.set_volume，暂停/继续用 music.pause / music.resume；可用 music.get_state 读取当前曲目/音量/播放状态。'),
     ("system.report", "系统状态报告（磁盘/CPU/内存）", '打开终端 {"tool":"open_app","args":{"app_id":"terminal"}} → {"tool":"app_action","args":{"app":"terminal","command":"system_report","args":{"path":"/home/user/Desktop/system-report.txt"}}}；stdout/文件包含磁盘占用、CPU 使用率与 内存剩余/使用率；完成后调用 notify(title="系统状态报告已完成",text="报告已保存到桌面 system-report.txt",tone="ok") 通知用户。'),
     ("system.card_html", "创建卡片 HTML 并用浏览器预览", '{"tool":"open_app","args":{"app_id":"editor"}} → {"tool":"app_action","args":{"app":"editor","command":"create_card_html","args":{"path":"/home/user/Desktop/card.html"}}} → {"tool":"open_app","args":{"app_id":"browser"}} → {"tool":"app_action","args":{"app":"browser","command":"open_path","args":{"path":"/home/user/Desktop/card.html"}}}；browser 会在 AI 工作台内预览该 HTML。'),
     ("system.large_files", "遍历桌面/文档找大文件并输出清单", '{"tool":"open_app","args":{"app_id":"files"}} → {"tool":"app_action","args":{"app":"files","command":"find_large","args":{"min_mb":10,"out":"/home/user/Desktop/large-files.txt"}}}；默认递归扫描 /home/user/Desktop 及存在的 Documents/文档 目录，严格找出大于 min_mb MB 的文件，清单含文件名、大小、路径并保存。'),
     ("system.screenshot", "打开截图工具截屏并保存", '{"tool":"open_app","args":{"app_id":"screenshot"}} → {"tool":"app_action","args":{"app":"screenshot","command":"capture","args":{"dir":"/home/user/Desktop/screenshot"}}}；截图保存为 /home/user/Desktop/screenshot/Screenshot_YYYYMMDD_HHMMSS.png（文件名自动带当前时间），可选用 prefix 指定前缀。'),
     ("system.notify", "通知用户", '{"tool":"notify","args":{"title":"系统状态报告已完成","text":"报告已保存到桌面 system-report.txt","tone":"ok"}}；会写入系统通知中心并弹出灵动岛通知。'),
     ("system.exclusive", "单动作输出与打开应用", "一次只输出一个 JSON 对象，绝不一次输出多个动作；未打开应用先 open_app；app_action 提示未打开时下一步必须 open_app；刚成功的动作禁止重复。"),
-    ("system.ir_language", "工程语言 PloxIR v1", '自然语言可先编译为 {"ir":"plox.ir.v1","tasks":[{"title":"...","op":"files.organize_desktop","args":{...}}]}；op 支持 files.organize_desktop（root/report_path/cleanup_temp）、wallpaper.create_set（dir/count/query）、browser.tidy_tabs（duplicates/unused_days/links_out）、app.call（app/command/args）、notify；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。'),
+    ("system.ir_language", "工程语言 PloxIR v2", '自然语言可先编译为 {"ir":"plox.ir.v2","tasks":[{"title":"...","op":"files.write_text","args":{...}}]}；op 支持 files.organize_desktop、wallpaper.create_set、browser.tidy_tabs、browser.search_summary、files.mkdir、files.write_text、files.rename、files.delete、music.set_volume、music.control、settings.set_theme、settings.set_prefs、editor.write_text、calc.evaluate、app.call、notify 等；plox_agent --ir-mode auto 会把 IR 校验后确定性展开为 app_action。'),
     ("system.organize", "整理桌面文件并清理临时文件", '{"tool":"app_action","args":{"app":"files","command":"organize","args":{"root":"/home/user/Desktop","report_path":"/home/user/Desktop/整理结果.txt","cleanup_temp":true}}}；接口会按文档/图片/代码/压缩包/音视频分类移动顶层文件，删除 ~$*、*.tmp、*.part、*.log、未命名*、新建文本文档* 等临时文件，并写出整理结果报告。'),
     ("system.wallpaper", "代码背景图生成保存预览", '{"tool":"app_action","args":{"app":"image","command":"create_wallpapers","args":{"dir":"/home/user/Desktop/壁纸","count":3,"query":"柔和代码背景"}}}；再 {"tool":"app_action","args":{"app":"image","command":"open_path","args":{"path":"/home/user/Desktop/壁纸/preview.png"}}} 预览拼接图。'),
-    ("system.browser_tabs", "浏览器标签页清理与链接清单", '{"tool":"app_action","args":{"app":"browser","command":"list_tabs","args":{}}} 查看 AI 浏览器标签页；{"tool":"app_action","args":{"app":"browser","command":"close_tabs","args":{"duplicates":true,"unused_days":7}}} 关闭重复和超过 7 天未用标签；{"tool":"app_action","args":{"app":"browser","command":"save_links","args":{"path":"/home/user/Desktop/浏览器链接清单.txt"}}} 保存剩余有用链接清单。'),
+    ("system.browser_tabs", "浏览器标签页清理与链接清单", '{"tool":"app_action","args":{"app":"browser","command":"list_tabs","args":{}}} 查看 AI 浏览器标签页；{"tool":"app_action","args":{"app":"browser","command":"close_tabs","args":{"duplicates":true,"unused_days":7}}} 关闭重复和超过 7 天未用标签（unused_days 按用户说的天数传入，如 30 天就传 30）；{"tool":"app_action","args":{"app":"browser","command":"save_links","args":{"path":"/home/user/Desktop/浏览器链接清单.txt"}}} 保存剩余有用链接清单。'),
+    ("system.files_ops", "新建/写入/重命名/删除文件与文件夹", '通用文件操作（files）：新建文件夹 {"tool":"app_action","args":{"app":"files","command":"mkdir","args":{"path":"/home/user/Desktop/项目资料"}}}；新建文本并写入 {"tool":"app_action","args":{"app":"files","command":"write_file","args":{"path":"/home/user/Desktop/周报.txt","content":"正文"}}}；重命名 {"tool":"app_action","args":{"app":"files","command":"rename","args":{"path":"/home/user/Desktop/旧名.txt","name":"新名.txt"}}}；删除 {"tool":"app_action","args":{"app":"files","command":"delete","args":{"path":"/home/user/Desktop/临时.log"}}}；均先 open_app files，路径用绝对路径。'),
+    ("system.structured_action", "结构化动作与状态机约束", '只输出一个合法 JSON：{"tool":"工具名","args":{...}}。工具名只能是 update_plan/open_app/app_action/notify/click/hover/drag/wheel/scroll_to/key/focus/set_checked/type/set_value/wait_for/window/finish。open_app 只用于未打开应用；应用已打开时改用 app_action；app_action 必须在已打开应用上调用且 command 属于该应用适配器；计划已完成项不能回退，最多一个 doing，完成一项立即标 done。'),
+    ("system.plan_repair", "多任务计划状态", '计划格式 {"tool":"update_plan","args":{"tasks":[{"title":"默认应用查看列表","status":"done"},{"title":"设置色系 ocean 与壁纸调暗 15","status":"done"},{"title":"计算器计算 88*12","status":"doing"}]}}；每完成一项立刻把该项 done、下一项 doing；全部 done 后再 finish。'),
+    ("system.empty_answer", "空回答与思考预算", '推理模型输出必须包含正文或工具 JSON，不得只输出思考内容；简单问答关闭深度思考直接回答，复杂推理才开启；若输出被截断或为空，系统会自动放宽预算并关闭思考重试。'),
+    ("system.web_search", "通用联网搜索与网页读取接口", '联网搜索：先在 AI 工作台打开 browser，再 {"tool":"app_action","args":{"app":"browser","command":"web_search","args":{"query":"关键词","limit":5}}}，返回真实网页结果的标题、链接、摘要；读取网页正文用 browser.web_fetch({"url":"https://...","max_chars":3000})。也可直接调用 API：GET/POST /api/ai/search?q=关键词&limit=5 与 /api/ai/web_fetch?url=链接&chars=3000；AI 提问窗口对话模式默认「联网·自动」，可切「开启/关闭」，回答会附带来源卡片。'),
+
 ]
 
 # 中文口语/同义词扩展，提升小模型自然语言目标的召回率
@@ -102,12 +111,13 @@ QUERY_ALIASES = [
     (r"显示|分辨率|刷新率|亮度", "settings display fontScale brightness refreshRate"),
     (r"安装|下载软件|装个|装一个|卸载", "market install remove"),
     (r"应用市场|软件源|软件包|商店", "market search list"),
-    (r"文件|目录|文件夹|新建|删除文件", "files navigate mkdir write_file organize"),
+    (r"文件|目录|文件夹|新建|删除文件|重命名|改名|新建文件夹|写入.*文件", "files navigate mkdir write_file rename delete organize"),
     (r"整理.*桌面|桌面.*乱|分类|清理.*临时|整理结果", "files organize organize_desktop 整理结果 临时文件"),
     (r"背景图|壁纸|代码.*背景|柔和.*背景", "image create_wallpapers wallpaper preview 壁纸"),
     (r"标签页|重复.*标签|很久没用|很久未用|有用.*链接|链接.*清单", "browser list_tabs close_tabs save_links tabs"),
-    (r"音乐|播放|歌|歌曲|音量|随机", "music play shuffle set_volume"),
+    (r"音乐|播放|歌|歌曲|音量|随机|暂停|下一首|上一首", "music play shuffle set_volume pause resume toggle next prev"),
     (r"b站|bilibili|浏览器|搜索视频|视频标题|简介", "browser search bilibili summary"),
+    (r"联网|网页搜索|搜索网页|上网搜|搜一下|网页正文|读取网页|最新|新闻", "browser web_search web_fetch search 联网搜索 网页"),
     (r"图片|png|重命名|连续编号|img_", "files rename_sequence mtime png"),
     (r"记事本|status\.txt|剩余内存|当前.*时间", "editor save_as status meminfo"),
     (r"视频|电影|播放器|字幕|倍速", "video play set_speed"),
@@ -134,6 +144,17 @@ QUERY_ALIASES = [
 
 _ASCII_RE = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", re.I)
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
+
+
+def _positive_random(text):
+    """是否存在非否定的“随机/shuffle”意图（忽略“不要/别/无需…随机”）。"""
+    t = str(text or "")
+    for m in re.finditer(r"随机|shuffle", t, re.I):
+        before = t[max(0, m.start() - 10):m.start()]
+        if re.search(r"(?:不要|别|不用|无需|不必|禁止|取消|关闭|关掉|不)[^，。；]{0,6}$", before):
+            continue
+        return True
+    return False
 
 
 def _norm_text(s):
@@ -165,13 +186,61 @@ def tokenize(text, expand=False):
     return [t for t in toks if t]
 
 
+def _load_seed_trajectories(path=None):
+    path = path or DEFAULT_TRAJ_SEED
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        rows = data.get("trajectories") if isinstance(data, dict) else data
+        return [x for x in (rows or []) if isinstance(x, dict) and x.get("goal")]
+    except Exception:
+        return []
+
+
+def _load_runtime_trajectories(limit=200):
+    path = os.environ.get("PLOXOS_TRAJ_STORE", "").strip() or DEFAULT_TRAJ_RUNTIME
+    out = []
+    try:
+        if not os.path.isfile(path):
+            return out
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()[-limit:]
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if not rec.get("success"):
+                continue
+            acts = []
+            for s in rec.get("steps") or []:
+                if not isinstance(s, dict) or s.get("ok") is False or s.get("duplicate"):
+                    continue
+                act = s.get("action") or {}
+                if not act and s.get("name"):
+                    act = {"tool": s.get("name"), "args": s.get("args") or {}}
+                if isinstance(act, dict) and act.get("tool"):
+                    acts.append(act)
+            if acts:
+                out.append({"goal": str(rec.get("goal") or ""), "actions": acts[-6:],
+                            "summary": str(rec.get("summary") or "")[:120],
+                            "source": "runtime"})
+    except Exception:
+        return out
+    return out
+
+
 class PloxRAG:
     """BM25 系统工具/应用语义检索库。"""
 
-    def __init__(self, docs=None, apps=None, meta=None):
+    def __init__(self, docs=None, apps=None, meta=None, trajectories=None):
         self.docs = list(docs or [])
         self.apps = dict(apps or {})
         self.meta = dict(meta or {})
+        self.trajectories = list(trajectories or [])
         self._df = Counter()
         self._doc_tokens = []
         self._doc_lens = []
@@ -233,7 +302,8 @@ class PloxRAG:
                 "id": doc_id, "type": "system", "app": "", "action": "",
                 "title": title, "text": title + "：" + body, "desc": body,
             })
-        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.55"})
+        trajs = _load_seed_trajectories()
+        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.56"}, trajectories=trajs)
 
     @classmethod
     def from_json(cls, path=None):
@@ -241,11 +311,12 @@ class PloxRAG:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         return cls(docs=data.get("docs") or [], apps=data.get("apps") or {},
-                   meta=data.get("meta") or {})
+                   meta=data.get("meta") or {}, trajectories=data.get("trajectories") or _load_seed_trajectories())
 
     def to_dict(self):
-        return {"meta": dict(self.meta, doc_count=len(self.docs), app_count=len(self.apps)),
-                "apps": self.apps, "docs": self.docs}
+        return {"meta": dict(self.meta, doc_count=len(self.docs), app_count=len(self.apps),
+                             trajectory_count=len(self.trajectories)),
+                "apps": self.apps, "docs": self.docs, "trajectories": self.trajectories}
 
     def save(self, path=None):
         path = path or DEFAULT_INDEX_PATH
@@ -423,12 +494,98 @@ class PloxRAG:
         return {"query": query, "apps": chosen, "cards": cards, "text": text,
                 "scores": {k: round(v, 4) for k, v in sorted(scores.items(), key=lambda kv: -kv[1])[:8]}}
 
-    def prompt(self, query, char_budget=1400):
-        """给模型用的可直接拼进上下文的 RAG 工具提示，严格限长。"""
-        res = self.retrieve(query, max_chars=char_budget)
-        if not res.get("text"):
+    # ---------- 成功轨迹检索（真实运行轨迹 + 种子轨迹） ----------
+    def _all_trajectories(self, limit=200):
+        items = list(self.trajectories or [])
+        items.extend(_load_runtime_trajectories(limit=limit))
+        # 去重（goal + actions）
+        seen = set()
+        out = []
+        for t in items:
+            if not isinstance(t, dict):
+                continue
+            goal = str(t.get("goal") or "")
+            acts = t.get("actions") or []
+            key = (goal, json.dumps(acts, ensure_ascii=False, sort_keys=True) if isinstance(acts, list) else str(acts))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(t)
+        return out
+
+    def search_trajectories(self, query, state_text="", top_k=2):
+        """按目标+当前状态检索最相似的成功动作轨迹（BM25 风格词项重叠）。"""
+        q = str(query or "") + " " + str(state_text or "")[:2400]
+        qt = Counter(tokenize(q, expand=True))
+        if not qt:
+            return []
+        scored = []
+        for idx, t in enumerate(self._all_trajectories()):
+            goal = str(t.get("goal") or "")
+            acts = t.get("actions") or []
+            body = goal + " " + json.dumps(acts, ensure_ascii=False)
+            tt = Counter(tokenize(body, expand=False))
+            if not tt:
+                continue
+            # 重叠词项 IDF 简化权重：目标词 + 动作名权重更高
+            score = 0.0
+            for tok, qn in qt.items():
+                if tok in tt:
+                    score += (1.0 + math.log(1.0 + tt[tok])) * (1.0 + math.log(1.0 + qn))
+            if score <= 0:
+                continue
+            covered = sum(1 for tok in qt if tok in tt) / max(1, len(set(qt)))
+            scored.append((score + 3.0 * covered, idx, t))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [t for _, _, t in scored[:max(1, int(top_k or 1))]]
+
+    def trajectory_prompt(self, goal, state_text="", char_budget=520):
+        """生成简短的成功轨迹 few-shot 提示，严格限长；无匹配/过弱返回空串。"""
+        try:
+            top = self.search_trajectories(goal, state_text, top_k=2)
+        except Exception:
             return ""
-        return res["text"]
+        if not top:
+            return ""
+        lines = []
+        used = 0
+        for t in top:
+            acts = [a for a in (t.get("actions") or [])
+                    if not (isinstance(a, dict) and str(a.get("tool") or "") == "finish")]
+            # 只展示前置执行动作，不回显 finish，避免小模型过早结束
+            if not acts:
+                continue
+            sample = " → ".join(str(a)[:160] for a in acts[-3:])
+            line = "目标：%s\n可用动作序列参考：%s" % (str(t.get("goal") or "")[:60], sample)
+            if used + len(line) > char_budget and lines:
+                break
+            lines.append(line[:max(80, char_budget - used)])
+            used += len(line)
+            if used >= char_budget:
+                break
+        return "\n".join(lines)
+
+    def prompt(self, query, char_budget=1400, state_text=""):
+        """给模型用的可直接拼进上下文的 RAG 工具提示，严格限长；附成功轨迹参考。"""
+        budget = max(60, int(char_budget or 1400))
+        try:
+            tp = self.trajectory_prompt(query, state_text, char_budget=min(480, max(80, budget // 3)))
+        except Exception:
+            tp = ""
+        tp_block = ("\n[成功轨迹参考]\n" + tp) if tp else ""
+        if tp_block and len(tp_block) > budget // 2:
+            tp_block = tp_block[:max(0, budget // 2)]
+        room = max(120, budget - len(tp_block))
+        res = self.retrieve(query, max_chars=room)
+        txt = res.get("text") or ""
+        if not txt and not tp_block:
+            return ""
+        out = txt + tp_block
+        if len(out) > budget:
+            # 严格预算：优先保留工具卡片正文，轨迹块按剩余空间截断
+            allow_tp = max(0, budget - len(txt))
+            out = txt[:budget] + (tp_block[:allow_tp] if allow_tp > 20 else "")
+        return out[:budget]
 
     # ---------- 目标到下一步工具调用（小模型 RAG 建议） ----------
     def next_step(self, goal, progress_text=""):
@@ -453,12 +610,21 @@ class PloxRAG:
             return daily
 
         intents = []
-        m = re.search(r"深色|暗色|夜间", goal)
-        if m:
-            intents.append((m.start(), "theme", "dark"))
-        m = re.search(r"浅色|亮色", goal)
-        if m:
-            intents.append((m.start(), "theme", "light"))
+        # v4.55 修复：优先识别“切回/切换到/改为…浅色/深色”这类明确目标，
+        # 不要被“现在是深色主题，帮我切回浅色”中的当前状态词误导。
+        mt = re.search(
+            r"(?:切换到|切换为|切回到|切回|切成|切到|换回到|换回|换成|改回到|改回|改成|改为|调成|调到|设置为|设置成|变回|变成)\s*(?:到|成|为)?\s*(深色|暗色|夜间|浅色|亮色)",
+            goal)
+        if mt:
+            val = "dark" if re.search(r"深色|暗色|夜间", mt.group(1)) else "light"
+            intents.append((mt.start(), "theme", val))
+        else:
+            m = re.search(r"深色|暗色|夜间", goal)
+            if m:
+                intents.append((m.start(), "theme", "dark"))
+            m = re.search(r"浅色|亮色", goal)
+            if m:
+                intents.append((m.start(), "theme", "light"))
         m = re.search(r"(?:缩放|字体(?:大小)?|界面)[^0-9%]{0,14}(\d{2,3})\s*%", goal)
         if not m:
             if re.search(r"缩放|界面缩放|字体大小", goal):
@@ -664,8 +830,8 @@ class PloxRAG:
             return {"_all_done": True}
 
         # ---------- D) 打开截图工具截取当前屏幕并保存到 screenshot 文件夹 ----------
-        if ((re.search(r"截图|截屏|抓屏|screenshot", goal, re.I) and re.search(r"截取|截屏|截图|屏幕|screen|capture", goal, re.I))
-                or (re.search(r"截取当前屏幕|截屏", goal))):
+        if ((re.search(r"截图|截屏|抓屏|screenshot|截一张当前屏幕|截取当前屏幕|把当前屏幕截", goal, re.I)
+             and re.search(r"截取|截屏|截图|屏幕|screen|capture", goal, re.I))):
             dirp = "/home/user/Desktop/screenshot"
             pm = re.search(r"(/[^\s，。；;、）)]+)", goal)
             if pm:
@@ -673,10 +839,13 @@ class PloxRAG:
                 if not re.search(r"\.(?:png|jpg|jpeg)$", cand, re.I):
                     dirp = cand
             else:
-                md = re.search(r"保存(?:到|至|进|在)?\s*(?:桌面\s*)?([^\s，。；;、]+?)\s*文件夹", goal)
+                md = re.search(
+                    r"(?:保存到|保存至|存到|存入|放到|放进|放入|输出到|输出至|移至|移到|保存|放|存|移)\s*"
+                    r"(?:(?:桌面(?:上|里)?的?|一个|个)\s*)?(?:名叫|叫做|名为|叫)?\s*"
+                    r"[“\"']?([^\s，。；;、”\"']+?)[”\"']?\s*的?\s*(?:文件夹|目录|里)", goal)
                 if md:
                     name = md.group(1).strip("“”\"'/")
-                    if name and name not in ("桌面", "screenshot"):
+                    if name and name not in ("桌面", "screenshot", "当前", "默认") and not name.startswith(("截", "图片", "照片")):
                         dirp = "/home/user/Desktop/" + name
             if not opened("screenshot"):
                 return {"tool": "open_app", "args": {"app_id": "screenshot"}}
@@ -685,24 +854,26 @@ class PloxRAG:
             return {"_all_done": True}
 
         # ---------- 1) 浏览器 B 站搜索 + 保存摘要 ----------
-        if re.search(r"b\s*站|bilibili", goal, re.I) and re.search(r"搜索", goal):
+        if re.search(r"b\s*站|bilibili", goal, re.I) and re.search(r"搜索|搜一下", goal):
+            bpos = re.search(r"b\s*站|bilibili", goal, re.I).start()
+            bseg = goal[bpos:bpos + 340]
             q = ""
-            mq = re.search(r"[“\"《]([^”\"》]{1,60})[”\"》]", goal)
+            mq = re.search(r"[“\"《]([^”\"》]{1,60})[”\"》]", bseg)
             if mq:
                 q = mq.group(1).strip()
             if not q:
-                mq = re.search(r"搜索[：:\s]*([^，。；;\n]{2,60})", goal)
+                mq = re.search(r"搜索[：:\s]*([^，。；;\n]{2,60})", bseg)
                 q = mq.group(1).strip() if mq else ""
             q = re.sub(r"\s+(把|并|然后|再|后).*$", "", q).strip()
             save_path = ""
-            pm = re.search(r"保存(?:到|至|为|成)\s*(?:桌面\s*)?([^\s，。；;、]+?\.(?:txt|md|json))", goal, re.I)
+            pm = re.search(r"(?:保存(?:到|至|为|成)?|写到|放到|输出到?)\s*(?:桌面(?:上|里)?的?\s*)?(?:一个|个)?\s*(?:文件名叫|文件名为|名为|叫做|名叫|叫)?\s*[“\"']?([^\s，。；;、”\"']+?\.(?:txt|md|json))", bseg, re.I)
             if not pm:
-                pm = re.search(r"桌面\s*([^\s，。；;、]+?\.(?:txt|md|json))", goal, re.I)
+                pm = re.search(r"桌面(?:上|里)?的?\s*[“\"']?([^\s，。；;、”\"']+?\.(?:txt|md|json))", bseg, re.I)
             if pm:
                 fn = pm.group(1).strip().strip("“”\"'")
                 save_path = fn if fn.startswith("/") else "/home/user/Desktop/" + fn
             else:
-                pm = re.search(r"(/[^\s，。；;、）)]+\.(?:txt|md|json))", goal, re.I)
+                pm = re.search(r"(/[^\s，。；;、）)]+\.(?:txt|md|json))", bseg, re.I)
                 if pm:
                     save_path = pm.group(1)
             wants_save = bool(save_path) or bool(re.search(r"保存|整理成文本|摘要", goal))
@@ -753,11 +924,21 @@ class PloxRAG:
             return {"tool": "app_action", "args": {"app": "editor", "command": "save_as", "args": {"path": save_path, "text": summary}}}
 
         # ---------- 2) 记事本记录当前时间 + 剩余内存 ----------
-        if re.search(r"status\.txt", goal, re.I) or (re.search(r"当前.*(?:时间|日期)|剩余内存|可用内存", goal) and re.search(r"记事本|文本|编辑器|\.txt", goal, re.I)):
+        status_cue = re.search(r"当前(?:的)?(?:时间|日期|系统时间)|剩余(?:可用)?内存|可用内存", goal)
+        if re.search(r"status\.txt", goal, re.I) or (status_cue and re.search(r"记事本|文本|编辑器|\.txt", goal, re.I)):
             fn = "status.txt"
-            mf = re.search(r"([^\s，。；;/\\]+\.txt)", goal, re.I)
-            if mf:
-                fn = mf.group(1)
+            if re.search(r"status\.txt", goal, re.I):
+                fm = re.search(r"(?:保存(?:成|为|到)?|写到|放到|桌面(?:上|里)?的?)\s*[“\"']?([^\s，。；;、”\"']*status\.txt)", goal, re.I)
+                if fm:
+                    fn = fm.group(1)
+                else:
+                    ap = re.search(r"(/[^\s，。；;、）)]*status\.txt)", goal, re.I)
+                    fn = ap.group(1) if ap else "status.txt"
+            else:
+                tail = goal[status_cue.start():] if status_cue else goal
+                mf = re.search(r"(?:保存(?:成|为|到)?|写到|放到)\s*(?:桌面(?:上|里)?的?\s*)?[“\"']?([^\s，。；;、”\"']+\.txt)", tail, re.I)
+                if mf:
+                    fn = mf.group(1)
             save_path = fn if fn.startswith("/") else "/home/user/Desktop/" + fn
             if not opened("editor"):
                 return {"tool": "open_app", "args": {"app_id": "editor"}}
@@ -791,7 +972,11 @@ class PloxRAG:
             return None
 
         # ---------- 3) 图片文件夹 PNG 按修改时间连续重命名 ----------
-        if re.search(r"png", goal, re.I) and re.search(r"重命名|改名", goal) and re.search(r"img_|连续编号|编号|修改时间", goal):
+        if re.search(r"png", goal, re.I) and (
+                (re.search(r"重命名|改名", goal) and re.search(r"img_|连续编号|编号|修改时间", goal))
+                or (re.search(r"修改时间|mtime|按时间", goal, re.I)
+                    and re.search(r"连续编号|重新编号|连续命名|重新排|重排|排一下|排序|img_", goal, re.I))
+                or (re.search(r"图片", goal) and re.search(r"连续编号|重新编号|连续命名", goal))):
             path = ""
             pm = re.search(r"(/[^\s，。；;、）)]+)", goal)
             if pm:
@@ -816,7 +1001,7 @@ class PloxRAG:
             return None
 
         # ---------- 4) 音乐播放器随机播放 + 音量 ----------
-        if re.search(r"音乐|播放器", goal) and re.search(r"随机|shuffle", goal, re.I):
+        if re.search(r"音乐|播放器", goal) and _positive_random(goal):
             vol = 35
             mv = re.search(r"(?:音量|volume)[^0-9]{0,12}(\d{1,3})\s*%?", goal, re.I)
             if not mv:
@@ -889,8 +1074,13 @@ class PloxRAG:
 
     def stats(self):
         by_type = Counter(d.get("type") for d in self.docs)
+        try:
+            traj_count = len(self.trajectories or [])
+        except Exception:
+            traj_count = 0
         return {"apps": len(self.apps), "docs": len(self.docs),
-                "by_type": dict(by_type), "meta": self.meta}
+                "by_type": dict(by_type), "meta": self.meta,
+                "trajectories": traj_count}
 
 
 def main(argv=None):

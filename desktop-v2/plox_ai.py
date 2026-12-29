@@ -518,7 +518,7 @@ def result_report(payload):
     except Exception:
         return {"ok": False, "error": "invalid seq"}
     rec = {"seq": seq, "ok": bool(payload.get("ok")),
-           "detail": _s(payload.get("detail"), 600), "ts": time.time()}
+           "detail": _s(payload.get("detail"), 2400), "ts": time.time()}
     with _LOCK:
         _RESULTS[seq] = rec
         if len(_RESULTS) > 200:

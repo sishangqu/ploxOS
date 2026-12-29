@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.55 · Orion**
+- 桌面版本：**v4.56 · Lyra**
+- v4.56 更新：内置模型升级为 **PloxAI-0.8B-v13F5 · Q4_K_M**（约 505 MB，32K 上下文）；AI 提问窗口新增联网搜索三态（自动/开启/关闭）、按需深度思考、来源卡片与引用角标；新增 `/api/ai/search`、`/api/ai/web_fetch`、`/api/ai/capabilities` 接口与浏览器语义动作 web_search/web_fetch，语义动作扩至 **25 个应用 / 226 个动作**，RAG 索引 **294 条文档 + 4 条种子轨迹**；合并 `plox_guard` 结构化动作约束与 `plox_traj` 成功轨迹检索；118 项单测与 QEMU/OVMF 真机验证通过，重建 squashfs、ISO、zip 与分卷。
 - v4.55 更新：AI 操作层统一为固定 **五阶段流程**（自然语言→工程语言 PloxIR v2 → 判定步骤 → 选取命令分步执行 → 分步检查/自动修复/收尾 → 总结），覆盖简单、日常、中等自动化、复合任务、批量设置与写文章；规则、模型生成与自适应 RAG 三路编译统一接入 `plox_flow.py`，修复 v4.54 暴露的工具格式识别、summary 完成 JSON、计算表达式、壁纸/文件管理误判与文章内容问题；同步重建 squashfs、ISO、zip 与分卷。
 - v4.54 更新：系统内置本地模型替换为微调版 **PloxAI-0.5B-v7 · Q4_K_M**（约 380 MB，基于 Qwen2.5-0.5B-Instruct 第 7 阶段；原版 Q4_0 保留为模型库可下载回滚项）；AI 操作层补齐 **25 个内置 Web 应用 / 219 个语义动作 / 17 个 Agent 工具**；操作模式默认启用离线 **RAG 系统工具库**（`plox_rag.py` + 282 条文档索引）与 **PloxIR v1 自然语言→工程语言**（`plox_ir.py`，`--rag --ir-mode auto`）；新增桌面整理、代码壁纸、浏览器标签页清理与链接清单、系统状态报告、截图、卡片 HTML、大文件清单、音乐控制等语义动作；同步更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单与发布镜像。
 - v4.52 更新：AI 隔离工作台语义接口从 6 个内置应用扩展到全部 **23 个内置 Web 应用**（设置、文件、编辑器、终端、计算器、关于、应用市场、应用中心、保密箱、文件互传、图片、PPT、音乐、视频、磁盘、安装器、打印、开发者、系统保护、默认应用、网络、兼容层、AI 提问）；新增 `GET /api/ai/app_actions` 与 `desktop-v2/shell/ai_adapters.js`；重写 `ai_bridge.js` 精细 UI 接口（click 右键/双击/三击/修饰键/相对坐标/长按、hover、pointer、drag、wheel、scroll_to、key 真实编辑、focus、set_checked、下拉 select_by、wait_for 规则）；`plox_agent.py` 增至 15 个工具并压缩上下文保留开关/下拉状态；26 项单测、宿主全应用回归与 QEMU/OVMF 真机验证通过。
@@ -36,7 +37,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 启动：UEFI（Live ISO），安装版写入 UEFI 引导
 - 基础：Debian GNU/Linux 12 + Linux 6.1
 - 桌面：WebKitGTK + Python 后端 + 原生 HTML/CSS/JS
-- 本地 AI：PloxAI-0.5B-v7（Q4_K_M，约 380 MB）+ llama.cpp，完全离线，AVX2 自动加速；AI 操作层含 RAG 工具库与 PloxIR 自然语言工程语言
+- 本地 AI：PloxAI-0.8B-v13F5（Q4_K_M，约 505 MB）+ llama.cpp，完全离线，AVX2 自动加速；AI 操作层含 RAG 工具库与 PloxIR 自然语言工程语言
 
 ## 功能
 
@@ -50,7 +51,7 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 - 所有应用面板右上角有真正的关闭 ❌：关闭应用并清空面板内容；清空对话/清屏改用垃圾桶图标。
 - 控制中心点击空白、失焦、15 秒无操作都会自动收回；右下角悬浮恢复键闲置会自动缩小。
 - Wine 兼容层修复：自动识别 Debian multiarch 库布局，安装过程实时显示进度，结束时用 `wine --version` 验证。
-- 本地 AI 助手：顶栏星形按钮或“AI 助手”应用打开；内置 PloxAI-0.5B-v7（Q4_K_M）在本机 CPU 推理，不联网、不上传对话。
+- 本地 AI 助手：顶栏星形按钮或“AI 助手”应用打开；内置 PloxAI-0.8B-v13F5（Q4_K_M）在本机 CPU 推理，可按需联网搜索并附来源，不上传对话。
 - Live 运行 + 安装到磁盘；GPT 三分区（EFI、根分区、数据分区），`/home`、`/opt` 通过数据分区持久化。
 - 安装器支持大容量磁盘，`blockdev` 失败时回退 `lsblk` 和 sysfs，避免把 21.5GB 磁盘误报成“小于 8GB”。
 - 网络：NetworkManager 状态、真实错误、一键修复、重启 NM；`nova` 已加入 `netdev` 组并配置 polkit。
@@ -124,7 +125,7 @@ Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清�
 
 AI 助手默认随 ISO 一起提供，模型和推理运行时位于系统内 `/usr/lib/novaos/ai/`：
 
-- 模型：`PloxAI-0.5B-v7-Q4_K_M.gguf`，约 380 MB（379.4 MiB）；微调自 Qwen2.5-0.5B-Instruct（Apache-2.0）。
+- 模型：`PloxAI-Qwen3.5-0.8B-v13F5-Q4_K_M.gguf`，约 505 MB；基于 Qwen3.5-0.8B 全层微调（Q4_K_M）。
 - 运行时：`llama.cpp` 的 `llama-server`（CPU，x86_64）。
 - 接口：桌面后端 `server.py` 提供 `/api/ai/status` 与 `/api/ai/chat`，懒启动本地 `llama-server`，只监听 `127.0.0.1:8788`。
 - 使用：顶栏星形按钮，或应用列表中的“AI 助手”。对话保存在本机 `localStorage`，不会上传。
@@ -139,7 +140,14 @@ cd desktop-v2/ai
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
 
-## AI 操作层与 AI 精简工作台（v4.55）
+## AI 操作层与 AI 精简工作台（v4.56）
+
+### v4.56 新增：内置 0.8B 模型 · 联网搜索与来源 · 按需思考
+
+- **模型升级**：`PloxAI-Qwen3.5-0.8B-v13F5-Q4_K_M.gguf` 内置到 `/usr/lib/novaos/ai/`，AI 提问窗口显示 `PloxAI-0.8B-v13F5 · Q4_K_M`。
+- **联网搜索**：`GET /api/ai/search`（必应 RSS、缓存与关键词清洗）、`GET /api/ai/web_fetch`（公网限制与正文提取）、`GET /api/ai/capabilities`；提问窗口可切换联网三态与思考三态，回答附带来源卡片、`[n]` 引用、网页正文摘录并支持实时天气。
+- **语义与 RAG**：浏览器新增 `web_search`/`web_fetch`，AI 助手新增 `set_web_search`/`set_think`/`search`；25 应用 / 226 动作 / 294 条 RAG 文档 + 4 条种子轨迹；新增 `plox_guard.py` 与 `plox_traj.py`。
+- **测试**：118 项单测通过；0.8B 宿主实测联网回答 Python 3.15.3 与扬州实时天气；详见 `docs/REPORT-v4.56.md`。
 
 ### v4.55 新增：统一五阶段 AI 操作流程 · PloxIR v2
 
@@ -208,5 +216,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

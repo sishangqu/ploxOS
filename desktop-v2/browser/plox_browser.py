@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ploxOS Browser (v4.55 Orion)
+"""ploxOS Browser (v4.56 Lyra)
 
 轻量现代浏览器：圆角界面、多标签、书签/历史、查找、缩放、下载、打印，
-并接入 ploxOS 本地 AI（PloxAI-0.5B-v7）实现网页总结与针对网页提问。
+并接入 ploxOS 本地 AI（PloxAI-0.8B-v13F5）实现网页总结与针对网页提问。
 """
 import getpass
 import json
@@ -28,7 +28,7 @@ gi.require_version("WebKit2", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango, WebKit2  # noqa: E402
 
 APP_NAME = "ploxOS 浏览器"
-APP_VERSION = "4.55"
+APP_VERSION = "4.56"
 API_BASE = "http://127.0.0.1:8765"
 HOME_PAGE = "file:///usr/share/ploxos/browser/home.html"
 NETSURF_BIN = "/usr/bin/netsurf-gtk3"
@@ -37,7 +37,7 @@ BOOKMARKS_FILE = os.path.join(CONFIG_DIR, "bookmarks.json")
 HISTORY_FILE = os.path.join(CONFIG_DIR, "history.json")
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.55"
+    "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.56"
 )
 
 CSS = r"""
@@ -919,7 +919,7 @@ class PloxBrowser:
         card.pack_start(sw, True, True, 0)
         self.panel.pack_start(card, True, True, 0)
 
-        meta = Gtk.Label(label="模型：PloxAI-0.5B-v7 · 本机离线运行")
+        meta = Gtk.Label(label="模型：PloxAI-0.8B-v13F5 · 本机离线运行")
         meta.get_style_context().add_class("panel-meta")
         meta.set_xalign(0)
         self.panel.pack_start(meta, False, False, 0)
@@ -1771,7 +1771,7 @@ class PloxBrowser:
             elapsed = result.get("elapsed")
             extra = f" · 生成用时 {elapsed:g} 秒" if isinstance(elapsed, (int, float)) else ""
             self.ai_status.set_text("总结完成 · 已读取约 %s 字正文%s" % (result.get("chars", 0), extra))
-            model = result.get("model") or "PloxAI-0.5B-v7 · 本地离线"
+            model = result.get("model") or "PloxAI-0.8B-v13F5 · 本地离线"
             self.set_status("AI 网页总结已生成 · " + model)
         else:
             err = (result or {}).get("error") or "生成失败，请稍后重试"

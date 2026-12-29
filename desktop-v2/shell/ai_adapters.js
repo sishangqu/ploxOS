@@ -1,4 +1,4 @@
-/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.55）
+/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.56）
  * 仅在嵌入 iframe（?embed=<app>）内生效。任何动作都直接操作用户当前看到的真实界面状态，
  * 并在执行后返回结构化结果；语义动作覆盖主要流程，其余每个按钮/开关/下拉/输入框
  * 均可通过 ai_bridge.js 的通用 click / hover / drag / wheel / key / set_value 精细操作。
@@ -122,18 +122,27 @@
     async set_theme(a) {
       const want = S(a.theme || a.value || '', 20).toLowerCase();
       if (!['light', 'dark', 'system', 'toggle'].includes(want)) throw new Error('theme 仅支持 light/dark/system/toggle');
-      let changed = false;
-      if (want === 'toggle') { if (typeof toggleTheme === 'function') toggleTheme(); changed = true; }
-      else if (want === 'system') {
+      const actual = () => (document.documentElement.dataset.theme || state.theme || 'light');
+      const before = actual();
+      if (want === 'toggle') {
+        if (typeof toggleTheme === 'function') toggleTheme();
+      } else if (want === 'system') {
         if (SET_PREFS.themeAuto !== true) { SET_PREFS.themeAuto = true; saveSetPrefs(); }
-        if (state.theme === 'dark' && typeof toggleTheme === 'function') { toggleTheme(); changed = true; }
+        if (actual() === 'dark' && typeof toggleTheme === 'function') toggleTheme();
         if (typeof syncDesktopPrefs === 'function') syncDesktopPrefs();
         applyUiPrefs();
       } else {
-        if (state.theme !== want && typeof toggleTheme === 'function') { toggleTheme(); changed = true; }
-        if (SET_PREFS.themeAuto !== false) { SET_PREFS.themeAuto = false; saveSetPrefs(); if (typeof syncDesktopPrefs === 'function') syncDesktopPrefs(); }
+        if (actual() !== want) {
+          if (typeof toggleTheme === 'function') toggleTheme();
+          else { state.theme = want; document.documentElement.dataset.theme = want; if (IS_EMBED) embedPost({ type: 'theme', theme: want }); }
+        }
+        if (SET_PREFS.themeAuto !== false) {
+          SET_PREFS.themeAuto = false; saveSetPrefs();
+          if (typeof syncDesktopPrefs === 'function') syncDesktopPrefs();
+        }
       }
-      return { theme: state.theme, themeAuto: SET_PREFS.themeAuto, changed };
+      const after = actual();
+      return { theme: after, themeAuto: SET_PREFS.themeAuto, changed: after !== before };
     },
     async set_pref(a) {
       const key = S(a.key, 40);
@@ -261,6 +270,14 @@
       if ((state.cwd || '') === p) await openFiles(p);
       return { path: r.path || p, count: r.count || 0, order: r.order || 'mtime_asc',
         mapping: (r.mapping || []).slice(0, 20) };
+    },
+    async delete(a) {
+      const p = abs(a.path, 'path');
+      const r = await post('/api/fs/delete', { path: p });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '删除失败');
+      const dir = p.split('/').slice(0, -1).join('/') || '/';
+      if (dir === (state.cwd || '')) await openFiles(state.cwd || '/home/nova');
+      return { path: p, deleted: true, kind: r.kind || '', removed: r.removed || (r.ok ? 1 : 0) };
     },
     async organize(a) {
       const root = a.root ? abs(a.root, 'root') : '/home/user/Desktop';
@@ -1006,6 +1023,12 @@
       return r;
     },
     async pause() { if (MUSIC.audio) MUSIC.audio.pause(); return { playing: false }; },
+    async resume() {
+      const a = MUSIC.audio;
+      if (!a) throw new Error('音频尚未加载');
+      try { await a.play(); await wait(160); } catch (e) {}
+      return { playing: musicState().playing };
+    },
     async toggle() { if (typeof toggleMusic === 'function') toggleMusic(); await wait(120); return { playing: musicState().playing }; },
     async next() { if (typeof musicNext === 'function') musicNext(1); return musicState(); },
     async prev() { if (typeof musicNext === 'function') musicNext(-1); return musicState(); },
@@ -1677,6 +1700,29 @@
       const text = top.map((x, i) => (i + 1) + '. 《' + x.title + '》\n简介：' + x.description).join('\n');
       return { site: 'bilibili', query: q, count: r.count || 0, top, text };
     },
+    async web_search(a) {
+      const q = S(a.query != null ? a.query : (a.q != null ? a.q : a.keyword), 160);
+      if (!q) throw new Error('需要搜索关键词 query');
+      const limit = intArg(a.limit, 5, 1, 8);
+      const r = await get('/api/ai/search?q=' + encodeURIComponent(q) + '&limit=' + limit);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '联网搜索失败');
+      const top = (r.results || []).slice(0, 5).map(x => ({
+        title: S(x.title, 80), url: String(x.url || '').slice(0, 220),
+        snippet: S(x.snippet, 130), site: S(x.site, 40),
+      }));
+      const text = top.slice(0, 3).map((x, i) =>
+        '[' + (i + 1) + '] ' + x.title + ' | ' + x.snippet + ' | ' + x.url).join('\n');
+      return { provider: r.provider || 'bing-rss', query: q, count: top.length,
+        results: top.slice(0, 3), text: S(text, 1900) };
+    },
+    async web_fetch(a) {
+      const u = String(a.url || '').trim();
+      if (!/^https?:\/\//i.test(u)) throw new Error('需要公网 http/https 链接 url');
+      const chars = intArg(a.max_chars != null ? a.max_chars : a.chars, 3000, 200, 12000);
+      const r = await get('/api/ai/web_fetch?url=' + encodeURIComponent(u) + '&chars=' + chars);
+      if (!r || r.ok === false) throw new Error((r && r.error) || '读取网页失败');
+      return { url: r.url || u, title: S(r.title, 120), chars: r.chars || 0, text: S(r.text, 1900) };
+    },
     async open_path(a) {
       const p = abs(a.path, 'path');
       if (typeof window.__ploxAIBrowserOpenPath !== 'function') throw new Error('浏览器预览面板尚未就绪');
@@ -1695,12 +1741,18 @@
     },
     async close_tabs(a) {
       if (typeof window.__ploxAIBrowserTidy !== 'function') throw new Error('标签页管理尚未就绪');
-      const r = window.__ploxAIBrowserTidy({ duplicates: boolArg(a.duplicates, true),
-        unused_days: a.unused_days != null ? numArg(a.unused_days, 7, 1, 3650) : 7 });
+      const dup = boolArg(a.duplicates, true);
+      const unusedDays = a.unused_days != null ? numArg(a.unused_days, 7, 1, 3650) : 7;
+      const r = window.__ploxAIBrowserTidy({ duplicates: dup, unused_days: unusedDays });
       const closed = (r.closed || []).map(t => ({ title: S(t.title, 100), url: t.url, reason: t.close_reason || '' }));
       const remaining = (r.remaining || []).map(t => ({ title: S(t.title, 100), url: t.url }));
-      return { detail: '已关闭 ' + closed.length + ' 个标签页，剩余 ' + r.after + ' 个',
-        before: r.before, after: r.after, closed_count: closed.length, closed, remaining };
+      // 紧凑结果：把可校验字段放最前，且不返回 detail 字段，
+      // 这样 /api/ai/act 的 600 字序列化截断不会切掉字段，流程也能做 result_fields 校验。
+      return { unused_days: unusedDays, duplicates: dup,
+        closed_unused: closed.filter(t => t.reason === 'unused').length,
+        closed_duplicates: closed.filter(t => t.reason === 'duplicate').length,
+        before: r.before, after: r.after, closed_count: closed.length,
+        message: '已关闭 ' + closed.length + ' 个标签页，剩余 ' + r.after + ' 个' };
     },
     async save_links(a) {
       const p = a.path ? abs(a.path, 'path') : '/home/user/Desktop/浏览器链接清单.txt';
@@ -1778,6 +1830,32 @@
     },
     async clear() { const b = document.getElementById('aiClear'); if (b) b.click(); return { cleared: true }; },
     async open_models() { const b = document.getElementById('aiOpenSheet'); if (b) b.click(); await wait(100); return { opened: true }; },
+    async set_web_search(a) {
+      const mode = S(a.mode, 8).toLowerCase() === 'on' ? 'on' : (S(a.mode, 8).toLowerCase() === 'off' ? 'off' : 'auto');
+      const r = await post('/api/ai/config', { web_search: mode });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '设置联网搜索失败');
+      if (typeof aiCfg !== 'undefined') aiCfg = r;
+      if (typeof aiUpdateModeUI === 'function') aiUpdateModeUI();
+      if (typeof aiRender === 'function') aiRender();
+      return { web_search: mode };
+    },
+    async set_think(a) {
+      const mode = S(a.mode, 8).toLowerCase() === 'on' ? 'on' : (S(a.mode, 8).toLowerCase() === 'off' ? 'off' : 'auto');
+      const r = await post('/api/ai/config', { think: mode });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '设置思考策略失败');
+      if (typeof aiCfg !== 'undefined') aiCfg = r;
+      if (typeof aiUpdateModeUI === 'function') aiUpdateModeUI();
+      if (typeof aiRender === 'function') aiRender();
+      return { think: mode };
+    },
+    async search(a) {
+      const text = S(a.query != null ? a.query : (a.text != null ? a.text : a.message), 500);
+      if (!text) throw new Error('需要搜索内容 query');
+      const mode = S(a.mode, 8).toLowerCase() === 'off' ? 'off' : 'on';
+      await this.set_web_search({ mode });
+      await this.send({ text });
+      return { searching: true, web_search: mode, query: text };
+    },
     async get_state() {
       const chat = document.getElementById('aiChat');
       return snap({

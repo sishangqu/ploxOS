@@ -1,15 +1,14 @@
 {
-  "version": "4.55",
-  "name": "Orion",
-  "date": "2026-12-27",
-  "notes": "v4.55（Orion）：AI 操作层升级为统一五步流程——所有自然语言电脑操作都必须依次经过 1 自然语言转工程语言（PloxIR v2，支持规则、模型、自适应三路编译）、2 判定步骤、3 选取命令并分步执行、4 分步检查、自动修复与目标级收尾、5 总结；新增 PloxIR v2 工程指令集并覆盖 B 站搜索摘要、状态记录、PNG 连续重命名、音乐随机播放与音量、系统状态报告通知、卡片 HTML 预览、大文件清单、截图、批量设置与按主题写文章；修复内置 PloxAI-0.5B 工具格式识别、仅含 summary 的完成 JSON 解析、计算器表达式提取、桌面整理误判与写文章内容；保留 25 个内置应用 / 219 个语义动作 / 282 条 RAG 文档索引；更新 rootfs、ISO、官网与 Release 分卷。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.55",
+  "version": "4.56",
+  "name": "Lyra",
+  "date": "2026-12-29",
+  "notes": "v4.56（Lyra）：内置模型升级为 PloxAI-0.8B-v13F5（Qwen3.5-0.8B 全层微调 · Q4_K_M，约 505MB，32K 上下文）；AI 提问窗口新增联网搜索三态（自动/开启/关闭，回答附带来源卡片与引用编号）、按需深度思考开关、0.8B 模型标识与全新界面；新增通用联网搜索 /api/ai/search 与网页正文读取 /api/ai/web_fetch 接口、AI 能力发现 /api/ai/capabilities；浏览器语义接口新增 web_search / web_fetch，AI 助手语义接口新增 set_web_search / set_think / search（25 应用 / 226 语义动作 / 294 条 RAG 文档 + 4 条种子轨迹）；合并 v4.56 AI 操作层优化：结构化动作约束 plox_guard、状态感知修复与计划状态机、成功轨迹 plox_traj、RAG 轨迹检索、空回答与思考预算修复；单元测试与 QEMU/OVMF 真机验证通过，重新构建 rootfs、squashfs、ISO、zip 与分卷。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.56",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip.002",
-    "zip": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-amd64.zip",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.55/ploxOS-v4.55-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.55"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.56"
   },
-  "zip_bytes": 2120653027
+  "zip_bytes": 2249664339
 }

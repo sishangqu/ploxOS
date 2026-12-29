@@ -80,7 +80,7 @@ const ICONS = {
 };
 
 const APPS = [
-  { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'PloxAI 0.5B v7' },
+  { id:'assistant',name:'AI 助手', icon:'spark',   cls:'g-ai',       desc:'PloxAI 0.8B v13F5' },
   { id:'files',    name:'文件',    icon:'folder',   cls:'g-files',    desc:'浏览本地文件' },
   { id:'vault',    name:'保密箱',  icon:'lock',     cls:'g-vault',    desc:'文件加密隔离' },
   { id:'transfer', name:'文件互传', icon:'transfer', cls:'g-transfer', desc:'局域网设备与浏览器互传文件' },
@@ -149,6 +149,12 @@ try {
   if (m === 'full' || m === 'lite' || m === 'off') state.motion = m;
 } catch (e) {}
 document.documentElement.dataset.motion = state.motion;
+/* v4.55 修复：嵌入窗口（设置 iframe）启动时按 URL 实际主题同步 state.theme，
+   避免 state.theme 固定为 light 造成 toggleTheme/set_theme 判断与实际 DOM 相反。 */
+if (IS_EMBED) {
+  const _bootTheme = document.documentElement.dataset.theme;
+  if (_bootTheme === 'dark' || _bootTheme === 'light') state.theme = _bootTheme;
+}
 
 function setMotion(level) {
   if (!['full', 'lite', 'off'].includes(level)) return;
@@ -1055,7 +1061,7 @@ let aiLoadWatch = null;
 const AI_LOAD = { active: false, progress: 0, stage: '' };
 let aiModelReady = false;
 let aiUsing = false;
-let aiCfg = { mode: 'chat', backend: 'local', api_base: '', api_model: '', api_key_set: false, model: '' };
+let aiCfg = { mode: 'chat', backend: 'local', api_base: '', api_model: '', api_key_set: false, model: '', web_search: 'auto', think: 'auto' };
 let aiModelsState = { loaded: false, models: [], recommended: [], jobs: [], active: null, storage: '', free_bytes: 0 };
 let aiSheetTab = 'models';
 let aiOperateWatch = null;
@@ -1068,6 +1074,19 @@ function aiSave() {
   try { localStorage.setItem(AI_KEY, JSON.stringify(aiHistory.slice(-20))); } catch (e) {}
 }
 function aiMode() { return aiCfg && aiCfg.mode === 'operate' ? 'operate' : 'chat'; }
+function aiWebMode() {
+  const v = String((aiCfg && aiCfg.web_search) || 'auto').toLowerCase();
+  return (v === 'on' || v === 'off') ? v : 'auto';
+}
+function aiThinkMode() {
+  const v = String((aiCfg && aiCfg.think) || 'auto').toLowerCase();
+  return (v === 'on' || v === 'off') ? v : 'auto';
+}
+function aiWebLabel(mode) { return mode === 'on' ? '联网·开启' : (mode === 'off' ? '联网·关闭' : '联网·自动'); }
+function aiThinkLabel(mode) { return mode === 'on' ? '思考·开启' : (mode === 'off' ? '思考·关闭' : '思考·自动'); }
+function aiMessageHtml(text) {
+  return escapeHtml(String(text || '')).replace(/\[(\d{1,2})\]/g, '<span class="ai-cite">[$1]</span>');
+}
 function aiFmtBytes(n) {
   n = Number(n) || 0;
   if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
@@ -1087,6 +1106,7 @@ function aiRenderQuick() {
     ['打开计算器', '打开计算器'],
     ['写一段文字', '在文本编辑器里写一段自我介绍'],
   ] : [
+    ['联网搜最新', '搜索一下 Python 的最新稳定版本是多少？'],
     ['介绍系统', '介绍一下 ploxOS 有哪些功能'],
     ['安装到硬盘', '怎么把 ploxOS 安装到硬盘？'],
     ['终端命令', '帮我写一个查看磁盘占用的终端命令'],
@@ -1103,19 +1123,39 @@ function aiRender() {
       <b>${op ? 'AI 操作模式' : 'ploxOS 提问窗口'}</b>
       <p>${op
         ? '输入想让 AI 电脑完成的任务。任务会在隔离的「AI 工作台」里执行，只会操作隔离工作台内可用的内置 Web 应用（原生应用除外），不会碰你当前的工作桌面。'
-        : '模型就在这台电脑上运行，也可以在「模型 / API」中下载、导入更多 GGUF 模型，或接入 OpenAI 兼容接口。'}</p>
+        : '0.8B 本地模型就在这台电脑上运行，支持自动/开启/关闭联网搜索、按需深度思考，也可以在「模型 / API」中下载或导入更多 GGUF 模型。'}</p>
+      <div class="ai-feats">${op
+        ? '<span>🧭 五步统一流程</span><span>🧩 25 个内置应用接口</span><span>🛡 隔离执行</span>'
+        : '<span>🧠 0.8B 本地推理</span><span>🌐 联网搜索 + 来源</span><span>⚡ 按需思考</span>'}</div>
     </div>`;
   } else {
-    box.innerHTML = aiHistory.map(m => `
+    box.innerHTML = aiHistory.map(m => {
+      const srcs = (m.role === 'assistant' && Array.isArray(m.sources)) ? m.sources.filter(x => x && x.url) : [];
+      const searchUsed = !!(m.search && m.search.used);
+      const searchNote = (m.role === 'assistant' && m.search && m.search.enabled && !m.search.used && m.search.query)
+        ? `<div class="ai-search-note">${escapeHtml(m.search.error || '联网搜索没有找到结果，已由本地模型直接回答')}</div>` : '';
+      const srcHtml = srcs.length ? `<div class="ai-sources">
+          <div class="ai-src-head"><span>${searchUsed ? '🌐 联网来源' : '参考来源'} · ${srcs.length} 条</span>${m.search && m.search.query ? `<em>${escapeHtml(String(m.search.query).slice(0, 42))}</em>` : ''}</div>
+          ${srcs.map((x, i) => `<a class="ai-src" href="${escapeHtml(String(x.url || ''))}" target="_blank" rel="noopener noreferrer" data-ai-src="${escapeHtml(String(x.url || ''))}">
+            <b><i>${i + 1}</i>${escapeHtml(String(x.title || x.url || '').slice(0, 80))}</b>
+            <span>${escapeHtml(String(x.snippet || '').slice(0, 120))}</span>
+            <em>${escapeHtml(String(x.site || '').slice(0, 40))}</em>
+          </a>`).join('')}
+        </div>` : '';
+      return `
       <div class="ai-msg ${m.role}">
-        <div class="ai-who">${m.role === 'user' ? '你' : (m.action === 'goto-ai' ? 'AI 操作层' : 'ploxOS')}</div>
-        <div class="ai-text">${escapeHtml(m.content)}</div>
+        <div class="ai-who">${m.role === 'user' ? '你' : (m.action === 'goto-ai' ? 'AI 操作层' : 'ploxOS')}${m.role === 'assistant' && searchUsed ? '<span class="ai-who-tag">已联网</span>' : ''}</div>
+        <div class="ai-text">${aiMessageHtml(m.content)}</div>
+        ${searchNote}
+        ${srcHtml}
         ${m.role === 'assistant' && m.action === 'goto-ai' ? `<button type="button" class="ai-goto-btn" data-ai-goto="1">查看 AI 工作台 →</button>` : ''}
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
   if (aiBusy) {
+    const busyText = aiMode() === 'chat' && aiWebMode() !== 'off' ? '正在搜索并思考…' : '';
     box.insertAdjacentHTML('beforeend',
-      `<div class="ai-msg assistant ai-typing" id="aiTyping"><div class="ai-who">ploxOS</div><div class="ai-text"><i></i><i></i><i></i></div></div>`);
+      `<div class="ai-msg assistant ai-typing" id="aiTyping"><div class="ai-who">ploxOS${busyText ? ' · ' + busyText : ''}</div><div class="ai-text"><i></i><i></i><i></i></div></div>`);
   }
   aiScroll();
 }
@@ -1133,11 +1173,37 @@ function aiUpdateModeUI() {
   if (input) input.placeholder = mode === 'operate'
     ? '描述要 AI 在 AI 工作台完成的任务…（Enter 发送）'
     : '问点什么…（Enter 发送，Shift+Enter 换行）';
+  const ws = aiWebMode(), th = aiThinkMode();
+  const webBtn = document.getElementById('aiWebToggle');
+  if (webBtn) {
+    webBtn.style.display = mode === 'operate' ? 'none' : '';
+    webBtn.dataset.mode = ws;
+    webBtn.classList.toggle('on', ws === 'on');
+    webBtn.classList.toggle('off', ws === 'off');
+    const label = webBtn.querySelector('span'); if (label) label.textContent = aiWebLabel(ws);
+    webBtn.title = ws === 'auto' ? '联网搜索：自动（时效/事实问题自动搜索，点击切换为总是开启）'
+      : (ws === 'on' ? '联网搜索：总是开启（点击切换为关闭）' : '联网搜索：关闭（点击切换为自动）');
+  }
+  const thinkBtn = document.getElementById('aiThinkToggle');
+  if (thinkBtn) {
+    thinkBtn.style.display = mode === 'operate' ? 'none' : '';
+    thinkBtn.dataset.mode = th;
+    thinkBtn.classList.toggle('on', th === 'on');
+    thinkBtn.classList.toggle('off', th === 'off');
+    const label = thinkBtn.querySelector('span'); if (label) label.textContent = aiThinkLabel(th);
+    thinkBtn.title = th === 'auto' ? '深度思考：自动按问题复杂度开启（点击切换为总是开启）'
+      : (th === 'on' ? '深度思考：总是开启（点击切换为关闭）' : '深度思考：关闭（点击切换为自动）');
+  }
   const hint = document.getElementById('aiHint');
   if (hint) {
     if (mode === 'operate') hint.textContent = '操作模式：任务在隔离的 AI 工作台执行，不会切换或操作你的当前桌面；可随时切到「AI 工作台」查看进度。';
-    else if (aiCfg.backend === 'api') hint.textContent = '当前使用 API 接口回答（模型：' + (aiCfg.api_model || '未配置') + '）。';
-    else hint.textContent = '模型在本机离线运行，首次回答会加载模型，可能需要几十秒。';
+    else {
+      const netTxt = ws === 'off' ? '联网已关闭' : (ws === 'on' ? '总是联网搜索' : '联网自动');
+      const thTxt = th === 'off' ? '思考关闭' : (th === 'on' ? '总是思考' : '思考自动');
+      hint.textContent = (aiCfg.backend === 'api'
+        ? '当前使用 API 接口回答（模型：' + (aiCfg.api_model || '未配置') + '）'
+        : '0.8B 模型在本机运行，首次回答会加载模型') + ' · ' + netTxt + ' · ' + thTxt + '。';
+    }
   }
   const modeHint = document.getElementById('aiModeHint');
   if (modeHint) modeHint.textContent = mode === 'operate' ? '让 AI 操作隔离工作台' : (aiCfg.backend === 'api' ? 'API 对话' : '本地模型对话');
@@ -1248,19 +1314,35 @@ async function aiSendChat(value) {
   aiRender();
   const send = document.getElementById('aiSend');
   if (send) send.disabled = true;
-  aiSetState('思考中', 'busy');
+  const webMode = aiWebMode(), thinkMode = aiThinkMode();
+  aiSetState(webMode !== 'off' ? '搜索 / 思考中' : '思考中', 'busy');
   if (aiCfg.backend === 'api') { AI_LOAD.active = false; updateIsland(); }
   else if (aiModelReady) { AI_LOAD.active = false; updateIsland(); }
   else startAiLoadWatch();
   try {
     const r = await api('/api/ai/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ messages: aiHistory, mode: 'chat' })
+      body: JSON.stringify({ messages: aiHistory, mode: 'chat', web_search: webMode, think: thinkMode })
     });
     aiBusy = false;
     if (r && r.ok) {
-      aiHistory.push({ role: 'assistant', content: r.reply });
-      if (r.backend === 'api') aiSetState('API 就绪', 'on');
+      const item = { role: 'assistant', content: r.reply };
+      if (Array.isArray(r.sources) && r.sources.length) {
+        item.sources = r.sources.slice(0, 4).map(x => ({
+          title: String(x.title || '').slice(0, 90), url: String(x.url || '').slice(0, 260),
+          snippet: String(x.snippet || '').slice(0, 140), site: String(x.site || '').slice(0, 40)
+        })).filter(x => x.url);
+      }
+      if (r.search) item.search = {
+        mode: r.search.mode || webMode, enabled: !!r.search.enabled, used: !!r.search.used,
+        query: String(r.search.query || '').slice(0, 120), error: String(r.search.error || '').slice(0, 120),
+        count: Number(r.search.count) || 0
+      };
+      aiHistory.push(item);
+      aiHistory = aiHistory.slice(-20);
+      aiSave();
+      if (r.search && r.search.used) aiSetState('已联网 · ' + (r.backend === 'api' ? 'API' : '本地') + '就绪', 'on');
+      else if (r.backend === 'api') aiSetState('API 就绪', 'on');
       else aiSetState('本地就绪', 'on');
     } else {
       aiHistory.push({ role: 'assistant', content: '错误：' + ((r && r.error) || '模型暂时不可用') });
@@ -1473,7 +1555,17 @@ function aiSheetModelsHtml() {
 function aiSheetApiHtml() {
   const backend = aiCfg.backend === 'api' ? 'api' : 'local';
   const keyPh = aiCfg.api_key_set ? '已保存密钥（留空保持不变）' : 'sk-…（可留空，用于本地免鉴权接口）';
+  const ws = aiWebMode(), th = aiThinkMode();
+  const seg = (attr, cur, opts) => `<div class="ai-mini-seg">${opts.map(o => `<button type="button" class="${cur === o[0] ? 'on' : ''}" ${attr}="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `
+    <div class="ai-sec">
+      <div class="ai-sec-title">联网与思考</div>
+      <div class="ai-pref-row"><span>🌐 联网搜索</span>
+        ${seg('data-ai-web-set', ws, [['auto', '自动'], ['on', '总是开启'], ['off', '关闭']])}</div>
+      <div class="ai-pref-row"><span>⚡ 深度思考</span>
+        ${seg('data-ai-think-set', th, [['auto', '自动'], ['on', '总是开启'], ['off', '关闭']])}</div>
+      <div class="ai-sec-note">自动联网会为最新资讯、天气、版本、价格等时效与事实问题先搜索网页，再把结果和来源交给模型；普通讲解保持离线。深度思考仅按问题复杂度启用，不拖慢日常问答。</div>
+    </div>
     <div class="ai-sec">
       <div class="ai-sec-title">对话后端</div>
       <div class="ai-backend-row">
@@ -1566,6 +1658,20 @@ function aiBindSheet(sheet) {
       return;
     }
     if (e.target.closest('#aiImportBtn')) { await aiDoImportModel(); return; }
+    const wsBtn = e.target.closest('[data-ai-web-set]');
+    if (wsBtn) {
+      const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ web_search: wsBtn.dataset.aiWebSet }) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '保存失败')); return; }
+      aiCfg = r; aiUpdateModeUI(); aiRenderSheet();
+      return;
+    }
+    const thBtn = e.target.closest('[data-ai-think-set]');
+    if (thBtn) {
+      const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ think: thBtn.dataset.aiThinkSet }) });
+      if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '保存失败')); return; }
+      aiCfg = r; aiUpdateModeUI(); aiRenderSheet();
+      return;
+    }
     const be = e.target.closest('[data-ai-backend]');
     if (be) {
       const backend = be.dataset.aiBackend === 'api' ? 'api' : 'local';
@@ -1659,8 +1765,29 @@ function bindAIAssistant() {
         aiSend(input.value);
       }
     });
+    input.addEventListener('input', () => {
+      try { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; } catch (err) {}
+    });
     setTimeout(() => { try { input.focus(); } catch (err) {} }, 120);
   }
+  const webBtn = document.getElementById('aiWebToggle');
+  if (webBtn) webBtn.addEventListener('click', async () => {
+    if (aiMode() === 'operate') return;
+    const next = { auto: 'on', on: 'off', off: 'auto' }[aiWebMode()] || 'auto';
+    const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ web_search: next }) });
+    if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '切换联网模式失败')); return; }
+    aiCfg = r; aiUpdateModeUI();
+    toast('联网搜索：' + (next === 'auto' ? '自动' : (next === 'on' ? '总是开启' : '关闭')));
+  });
+  const thinkBtn = document.getElementById('aiThinkToggle');
+  if (thinkBtn) thinkBtn.addEventListener('click', async () => {
+    if (aiMode() === 'operate') return;
+    const next = { auto: 'on', on: 'off', off: 'auto' }[aiThinkMode()] || 'auto';
+    const r = await api('/api/ai/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ think: next }) });
+    if (!r || !r.ok) { toast('错误：' + ((r && r.error) || '切换思考模式失败')); return; }
+    aiCfg = r; aiUpdateModeUI();
+    toast('深度思考：' + (next === 'auto' ? '自动' : (next === 'on' ? '总是开启' : '关闭')));
+  });
   const clear = document.getElementById('aiClear');
   if (clear) clear.addEventListener('click', () => {
     aiHistory = [];
@@ -1680,6 +1807,15 @@ function bindAIAssistant() {
   });
   const chat = document.getElementById('aiChat');
   if (chat) chat.addEventListener('click', e => {
+    const src = e.target.closest('[data-ai-src]');
+    if (src) {
+      e.preventDefault();
+      const u = src.dataset.aiSrc || '';
+      if (!/^https?:\/\//i.test(u)) return;
+      if (window.open) window.open(u, '_blank');
+      else location.href = u;
+      return;
+    }
     if (!e.target.closest('[data-ai-goto]')) return;
     if (IS_EMBED) embedPost({ type: 'goto-ai-desk' });
     else if (typeof switchWorkspace === 'function' && typeof AI_WS_INDEX !== 'undefined') switchWorkspace(AI_WS_INDEX);
@@ -1692,7 +1828,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口</b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.56</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
@@ -1702,6 +1838,8 @@ async function openAssistant() {
           <button type="button" data-ai-mode="chat" class="on">💬 对话模式</button>
           <button type="button" data-ai-mode="operate">🖥 操作模式</button>
         </div>
+        <button type="button" class="ai-chip" id="aiWebToggle" data-mode="auto" title="联网搜索：自动">🌐 <span>联网·自动</span></button>
+        <button type="button" class="ai-chip" id="aiThinkToggle" data-mode="auto" title="深度思考：自动">⚡ <span>思考·自动</span></button>
         <span class="ai-mode-hint" id="aiModeHint"></span>
       </div>
       <div class="ai-chat" id="aiChat"></div>
@@ -3312,7 +3450,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.55 · Orion</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.56 · Lyra</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -3325,7 +3463,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.55'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.56'}</span>`, noArrow: true });
   },
 };
 
@@ -4674,7 +4812,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.55 · Orion</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.56 · Lyra</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -4704,7 +4842,8 @@ function openCalc() {
 
 /* ---------------- theme & power ---------------- */
 function toggleTheme() {
-  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  const cur = document.documentElement.dataset.theme || state.theme;
+  state.theme = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = state.theme;
   const ts = $('#themeState'); if (ts) ts.textContent = state.theme === 'dark' ? '开启' : '关闭';
   const tt = $('#tileTheme'); if (tt) tt.classList.toggle('on', state.theme === 'dark');
@@ -7923,7 +8062,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.55')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.56')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}
