@@ -54,3 +54,9 @@
 - 官网：`site/index.html` 更新至 v4.58（meta/og、hero、gallery 前四图、性能与日志、下载区数字/哈希/链接、FAQ、footer），历史 v4.57 日志保留；`site/_redirects` 302 指向 v4.58 Release；`site/SITE.md`、`SITE.md`、`README.md`、`site/sitemap.xml` 更新。
 - GitHub：`main` 提交 `14ca2a8` 已推送；`gh-pages` 提交 `86e9d2c` 已推送；Release v4.58 正式发布（`https://github.com/sishangqu/ploxOS/releases/tag/v4.58`，latest，资产 `.zip.001`/`.zip.002`/SHA256 全部 uploaded；草稿阶段 `.001` 上传遇到一次 503，随后补传并 PATCH `draft=false, make_latest=true`）。
 - 剩余事项：完成 docs/screenshots/src/site zip 与双备份（含 workplace `LATEST`），复核三处 SHA256 一致性；`ploxos.pages.dev` 仍需用户在 Cloudflare Dashboard 手动上传 `ploxOS-v4.58-site.zip`；下一版本 v4.59「AI 任务历史管理升级」计划已写入 ROADMAP，下一轮（约 20:00 错峰槽）开始实施。
+
+## 2027-01-01 16:29–16:35 UTC+8（v4.58 收尾完成）
+
+- 补齐备份：`/home/user/Doubao/ploxOS-backup/v4.58/` 与 `/home/user/workplace_backup/ploxOS-v4.58-20270101/` 均已包含 ISO、squashfs、单文件 zip、`.zip.001`/`.zip.002`、两份 SHA256 清单、docs/、screenshots/（6 张）、docs.zip、src.zip、site.zip；`ploxOS-v4.58.LATEST.txt` 写入两处备份目录及 `/home/user/workplace_backup/`，根 `/home/user/Doubao/ploxOS-backup/LATEST.txt` 已更新指向 v4.58；旧 v4.57 等历史备份保持独立目录不干扰。
+- 一致性复核：本地备份与 workplace 备份五件大文件 `sha256sum` 完全一致且与 `ploxOS-v4.58-SHA256.txt` 逐项一致；`site/index.html` 中 zip 哈希/体积/文件名/链接/新 WebP 与最终产物一致；`gh-pages` 提交 `86e9d2c` 内容为 v4.58；Release v4.58 资产 `uploaded` 且为 latest。
+- 下一轮计划：约 20:00 错峰槽开始 v4.59「AI 任务历史管理升级」（详见 `docs/ROADMAP-v5.md`）。Cloudflare Pages `ploxos.pages.dev` 仍待用户手动上传 `ploxOS-v4.58-site.zip`。
