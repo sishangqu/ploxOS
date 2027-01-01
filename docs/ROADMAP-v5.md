@@ -78,7 +78,7 @@
 - **修复的真实问题**：(a) 自动锁屏「永不」被桌面外壳 `refreshLockLook()` 过期 `SET_PREFS` 整包写回 + 主壳计时器未重置（`patchStoredPrefs`/`prefs-patch`/`ploxReloadPrefs`/`authStartIdle`）；(b) AI 语义组合键 `ctrl+x/c/v` 因 `modifiers` 默认对象不解析（`ai_bridge.js doKey` 始终拆分 `+`）；(c) WebKitGTK/QEMU 原生 HTML5 拖拽不稳定（自有 pointer 拖拽 `FM_PTR_DRAG`/`fmPointerDropTargetAt`/`fmBindPointerDrag`/`fmEndPointerDrag`，兼容语义 `drag`）；(d) 剪贴板 `cut`→`move` 映射缺失（`fmPasteClipboard` 与右键「粘贴到此处」）。
 - **产物**：ISO `ploxOS-v4.61-amd64.iso` 2,558,527,488 B SHA256 `f127cbea5bf30b19b2561082d4d2fbbb9e5bac681d0049b9ffdc2e97a8f253c4`（BIOS+UEFI 双入口）；squashfs 2,449,494,016 B SHA256 `85fd09728850cf0cfe3a2a4c336e29033b2ea505943335b4c87dec71e27358db`；zip 2,545,046,065 B SHA256 `0960fe7aadfced0cc21219f09d14c2e988210fecdad64fadc5ccecb97bc5e4e8`；`.001` 1,468,006,400 B SHA256 `e9b0aec6ec7397e8593c90a95004c304a79064924478c88affebf7c3e18b8c37`、`.002` 1,077,039,665 B SHA256 `49aaadb747d883000476c6015786f8782b2c6e02f68dfb5b8e11cdb6956059f8`。
 - **截图**：`screenshots/v4.61/` 17 张真实 QEMU 1920×1080 PNG；官网 9 张 `v461-*.webp`。
-- **发布**：GitHub Release、main/tag/gh-pages、双备份与 LATEST 将在本轮收尾后记录。
+- **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.61 （latest，资产 `.zip.001/.002/SHA256.txt` digest 与本地一致）；main `28b8c4a` + 文档收尾提交，tag `v4.61`→`28b8c4a`，gh-pages `8fd1bd8`；本地与 workplace 双备份 + LATEST；官网已更新（Cloudflare Pages 需手动上传 `ploxOS-v4.61-site.zip`，GitHub Pages 已随 gh-pages 同步）。
 
 ## 下一版本：v4.62（规划中 · 文件管理器多标签页与批量重命名）
 

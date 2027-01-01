@@ -16,7 +16,7 @@
 - [x] 前端多选/剪贴板/冲突弹窗/拖拽/快捷键实现与版本号 4.61/Xenia
 - [x] 同步 rootfs 与重建 zstd-12 squashfs/ISO（候选构建，未验收）
 - [x] QEMU/OVMF 真机验证 0 失败（最终 43/43 PASS，VERIFY_EXIT=0，日志 `/tmp/v461-verify.log`、报告 `/tmp/v461-verify/report.json`）
-- [x] 文档/打包/双备份（待 Release/官网/交付收尾后勾选最终项）
+- [x] 文档/官网/打包/双备份/GitHub Release 完成（Release v4.61 已发布，资产 digest 与本地一致；官网与 gh-pages 已同步）
 
 ## 已发现并修复的真机验证问题（2027-01-02）
 
@@ -40,3 +40,12 @@
 - 17 张 1920×1080 真实截图在 `ploxOS/screenshots/v4.61/`。
 
 
+
+## 收尾记录（2027-01-02）
+
+- 最终单测复跑：159 tests OK（`/tmp/v461-unittest-final.log`）。
+- 归档：`ploxOS-v4.61-site.zip` 2,397,779 B SHA256 `beb12720…`；`ploxOS-v4.61-docs.zip` 26,170,879 B SHA256 `148d62da…`；`ploxOS-v4.61-src.zip` 3,626,129 B SHA256 `7b043c5b…`。
+- 双备份：`/home/user/Doubao/ploxOS-backup/v4.61/` 与 `/home/user/workplace_backup/ploxOS-v4.61-20270102/`（文件逐项 SHA256 一致），`ploxOS-v4.61.LATEST.txt`。
+- Git：main `28b8c4a`（源码/文档/官网/update.json）→ 文档收尾提交；tag `v4.61`→`28b8c4a`；gh-pages `8fd1bd8`。
+- GitHub Release：https://github.com/sishangqu/ploxOS/releases/tag/v4.61 （latest；`.zip.001/.002/SHA256.txt` 资产 digest 与本地一致）。
+- 下一版本：v4.62 文件管理器多标签页与批量重命名（详见 ROADMAP-v5.md）。

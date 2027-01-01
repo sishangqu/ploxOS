@@ -97,6 +97,7 @@ v4.61 在 v4.60 单文件操作基础上，把文件管理器升级为完整的�
 ## 发布记录
 
 - **最终单测（回填 zip_bytes 后复跑）**：`python3 -m unittest discover -s tests -p "test_*.py"` → **159 tests OK**，日志 `/tmp/v461-unittest-final.log`。
-- **GitHub Release**：待发布后补记（`v4.61`）。
-- **Git 同步**：待发布后补记。
-- **官网**：待发布后补记。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.61 （标题 `ploxOS v4.61 — Xenia`，发布时间 2027-01-01T21:23:46Z，当前 latest）。资产 3 个：`ploxOS-v4.61-amd64.zip.001`（1,468,006,400 B，digest `sha256:e9b0aec6ec7397e8593c90a95004c304a79064924478c88affebf7c3e18b8c37`）、`ploxOS-v4.61-amd64.zip.002`（1,077,039,665 B，digest `sha256:49aaadb747d883000476c6015786f8782b2c6e02f68dfb5b8e11cdb6956059f8`）、`ploxOS-v4.61-SHA256.txt`（456 B，digest `sha256:da1a5d741b182a6c8aed7b026fafc3a61a7c13ce92325c37710287afca3d3005`，下载逐字节与本地一致）。Release 分卷 digest 与本地 SHA256 完全一致。
+- **Git 同步**：main 提交 `28b8c4a`（v4.61 源码/文档/截图/官网/update.json）→ 后续 docs 收尾提交（本文件所在提交，含发布记录、ROADMAP 与 AUTO-PROGRESS）；annotated tag `v4.61` 指向 `28b8c4a`（tag object `79da4b9`）；`gh-pages` 提交 `8fd1bd8`（site: publish v4.61 Xenia website），`origin/main`、`origin/v4.61`、`origin/gh-pages` 均已推送。
+- **官网**：`ploxOS/site/` 更新到 v4.61 Xenia（hero、9 张 `v461-*.webp` 真实截图、性能区、更新日志、下载区体积/哈希、FAQ、footer、`_redirects` → v4.61 Release、`sitemap.xml` lastmod 2027-01-02），`ploxOS-v4.61-site.zip`（2,397,779 B，SHA256 `beb127201ea96b87ebd614667898ad274062cfcc79bc709f4e2942b91239f40f`）已备份；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据需手动上传该 zip，GitHub Pages 随 `gh-pages` 已同步。
+- **备份归档**：`ploxOS-v4.61-docs.zip` 26,170,879 B SHA256 `148d62da222505212ba1544186251dcabbb9780876a6fa45c7db05af728f4034`；`ploxOS-v4.61-src.zip` 3,626,129 B SHA256 `7b043c5b220a9bf67a79e998a4964219fa02e22a50e1f64b7219899ca42c0475`；`/home/user/Doubao/ploxOS-backup/v4.61/` 与 `/home/user/workplace_backup/ploxOS-v4.61-20270102/` 文件逐项 SHA256 一致，`ploxOS-v4.61.LATEST.txt` 标明最新版。
