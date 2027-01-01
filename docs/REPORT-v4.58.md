@@ -71,8 +71,9 @@ v4.58（Lyra 维护线）为 AI 操作层新增 **AI 任务历史记录与一键
 - **SHA256 清单**：`ploxOS-v4.58-SHA256.txt` / `ploxOS-v4.58-zip-SHA256.txt`（ISO、squashfs、zip、.001、.002 五条）。
 - **本地备份**：`/home/user/Doubao/ploxOS-backup/v4.58/`（ISO、squashfs、zip、分卷、SHA256、docs、screenshots、docs.zip、src.zip、site.zip、LATEST 标记）。
 - **workplace 持久备份**：`/home/user/workplace_backup/ploxOS-v4.58-20270101/`，标记 `/home/user/workplace_backup/ploxOS-v4.58.LATEST.txt`。
-- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.58（发布后复核资产：`.zip.001`、`.zip.002`、`ploxOS-v4.58-SHA256.txt`）。
-- **官网**：`site/index.html`、`site/_redirects`（302 → v4.58 Release）、`site/SITE.md`、`SITE.md` 已更新；`site.zip` 已入备份；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据，需在 Dashboard 手动上传 `ploxOS-v4.58-site.zip`；GitHub Pages `gh-pages` 同步推送。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.58 已正式发布并经 `gh release view` / GitHub API 复核：`tag v4.58` 指向 main 提交 `14ca2a88aa8364253a57b50a980a3b7b7c908966`，`isDraft=false`、`isPrerelease=false`、`make_latest` 生效（`/releases/latest` 返回 v4.58），3 个资产均 `uploaded`：`ploxOS-v4.58-amd64.zip.001`（1,468,006,400 字节）、`ploxOS-v4.58-amd64.zip.002`（1,077,540,780 字节）、`ploxOS-v4.58-SHA256.txt`（456 字节，五条校验）。发布过程记录：`ploxos-github-release 4.58` 调用旧版 gh 2.4 创建 Release 时 `.001` 上传遇到一次 HTTP 503，草稿中 `.002` 与 SHA256 已上传成功；随后用 `gh release upload` 补传 `.001` 成功，并通过 GitHub API `PATCH /repos/sishangqu/ploxOS/releases/506267500`（`draft=false, make_latest=true`）将 Release 正式发布（令牌仅在运行时由 `ploxos-github-token` 解密注入，未回显/落盘）。
+- **Git 同步**：`main` 发布提交 `14ca2a88aa8364253a57b50a980a3b7b7c908966`（远端 `refs/heads/main` 已核对一致）；`gh-pages` 官网提交 `86e9d2cf25620990c87a1bd84cfe1dcf52c73c8b`（`refs/heads/gh-pages` 已核对一致，已含 v4.58 index/新 WebP 资产/_redirects/SITE.md）。
+- **官网**：`ploxOS/site/index.html`、`site/_redirects`（302 → v4.58 Release）、`site/SITE.md`、`SITE.md`、`site/sitemap.xml`（lastmod 2027-01-01）已更新；`site.zip` 已入备份；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据，需在 Dashboard 手动上传 `ploxOS-v4.58-site.zip`；GitHub Pages `gh-pages` 已同步推送。
 - **已知说明**：ISO 与 squashfs 内嵌的 `/usr/lib/novaos/update.json` 为构建时的 v4.58 链接与 `zip_bytes:0`（zip 尚未生成前构建）；构建完成后已把实测 `zip_bytes:2545547180` 回填到 `ploxOS/update.json`、`desktop-v2/update.json` 与 rootfs 磁盘文件，与 v4.57 处理一致，不阻塞在线更新（在线更新读取仓库/站点 update.json 的真实字节数）。
 
 ## 已知限制
