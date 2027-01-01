@@ -78,9 +78,22 @@ v4.59（Vela）完成用户 2027-01-01 新增的两个核心需求，并合入�
 - **zip**：`ploxOS-v4.59-amd64.zip`（2,545,011,540 字节，2.37 GiB，`unzip -tq` 无错误）SHA256 `072b3673098cdfdb09dac4407ef9a29fdf9bd762943320c0c5e14b09f4b6d56b`
 - **分卷**：`.zip.001`（1,468,006,400 字节，1.37 GiB）SHA256 `3c1441ba6c52948b32cc526e3e683a5fe575f6ed77fbf98191915352d8928ed1` + `.zip.002`（1,077,005,140 字节，1.00 GiB）SHA256 `2baff97b6d0ad7fcd5f52b00d16f22298eb9f5c4e9ef6e128c44fd00daab57bb`；`cat .001 .002` 合并后与完整 zip 一致。
 - **SHA256 清单**：`ploxOS-v4.59-SHA256.txt` / `ploxOS-v4.59-zip-SHA256.txt`（ISO、squashfs、zip、.001、.002 五条）。
-- **本地备份**：`/home/user/Doubao/ploxOS-backup/v4.59/`（ISO、squashfs、zip、分卷、SHA256、docs、screenshots、docs.zip、src.zip、site.zip、LATEST 标记）。
-- **workplace 持久备份**：`/home/user/workplace_backup/ploxOS-v4.59-20270101/`，标记 `/home/user/workplace_backup/ploxOS-v4.59.LATEST.txt`。
+- **本地备份**：`/home/user/Doubao/ploxOS-backup/v4.59/`（ISO、squashfs、zip、分卷、SHA256、docs、screenshots、docs.zip、src.zip、site.zip、LATEST 标记；`ploxOS-v4.59.LATEST.txt`）。
+- **workplace 持久备份**：`/home/user/workplace_backup/ploxOS-v4.59-20270101/`（9.5 GB，与本地备份额 8 个归档逐一 SHA256 一致），标记 `/home/user/workplace_backup/ploxOS-v4.59.LATEST.txt`；旧版本备份保留不删。
 - **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.59 （发布与资产见下方「发布记录」）。
 - **Git 同步**：`main` 与 `gh-pages` 推送复核见发布记录。
 - **官网**：`ploxOS/site/index.html`、`site/_redirects`（302 → v4.59 Release）、`site/SITE.md`、`SITE.md`、`site/sitemap.xml`（lastmod 2027-01-01）更新；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据，需在 Dashboard 手动上传 `ploxOS-v4.59-site.zip`；GitHub Pages `gh-pages` 同步推送。
 - **已知说明**：ISO 与 squashfs 内嵌的 `/usr/lib/novaos/update.json` 为构建时的 v4.59 链接与 `zip_bytes:0`（zip 尚未生成前构建）；构建完成后已把实测 `zip_bytes:2545011540` 回填到 `ploxOS/update.json`、`desktop-v2/update.json` 与 rootfs 磁盘文件，与 v4.58 处理一致，不阻塞在线更新。
+
+
+## 发布记录（2027-01-01）
+
+- **最终单测（回填 zip_bytes 后复跑）**：`python3 -m unittest discover -s tests -p "test_*.py"` → **148 tests OK**，日志 `/tmp/v459-unittest-final.log`。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.59 （tag `v4.59`，标题 `ploxOS v4.59 — Vela`，`draft=false`，已设为 latest；release API 确认 latest 指向 v4.59）。
+  - 资产 `ploxOS-v4.59-amd64.zip.001`：1,468,006,400 字节，GitHub 资产 digest `sha256:3c1441ba6c52948b32cc526e3e683a5fe575f6ed77fbf98191915352d8928ed1`（与本地一致）。
+  - 资产 `ploxOS-v4.59-amd64.zip.002`：1,077,005,140 字节，GitHub 资产 digest `sha256:2baff97b6d0ad7fcd5f52b00d16f22298eb9f5c4e9ef6e128c44fd00daab57bb`（与本地一致）。
+  - 资产 `ploxOS-v4.59-SHA256.txt`：456 字节，含 ISO / squashfs / zip / .001 / .002 五条校验，供应用内更新校验使用。
+- **Git 同步**：`main` 功能提交 `6bcf41a`（v4.59 源码/测试断言/文档/截图/官网/update.json），tag `v4.59` → `6bcf41a`；随后 `main` 追加本轮报告/ROADMAP/AUTO-PROGRESS 收尾提交。`gh-pages` 提交 `095fc09`（site/ 全量同步，含 `v459-*.webp` 5 张新资产、index/_redirects/SITE.md）。`git ls-remote` 复核 remote refs 一致。
+- **双备份**：`/home/user/Doubao/ploxOS-backup/v4.59/` 与 `/home/user/workplace_backup/ploxOS-v4.59-20270101/` 均含 ISO、squashfs、zip、.001/.002、SHA256 清单、docs/、screenshots/（9 张 PNG）、docs.zip、src.zip（3.5 MB，源码/测试/README/SITE/update.json）、site.zip（2.0 MB）；8 个归档逐文件 SHA256 两处一致；`ploxOS-v4.59.LATEST.txt` 标记最新版并指向旧备份 `/home/user/workplace_backup/ploxOS-v4.58-20270101/`。
+- **官网**：`site/index.html` 更新到 v4.59 Vela（meta/OG、hero、下载体积/哈希/Release 链接、5 张 v4.59 画廊 WebP、性能区、FAQ、更新日志、footer），`_redirects` 302 → `releases/tag/v4.59`，`SITE.md`/`site/SITE.md` 同步；GitHub Pages `gh-pages` 已推送。`ploxos.pages.dev`（Cloudflare Pages）仍无 API 凭据，需在 Dashboard 手动上传 `ploxOS-v4.59-site.zip`。
+- **已知限制**：udisks 挂载的 ext4 DATA 根目录默认 `root:root 755`，服务端 `os.access(W_OK)` 为 false，桌面存储卡片与文件管理器会显示「只读」徽标，但可正常浏览与读取（回退 sudo mount 路径会 chmod 777）；如需写入可后续在 v4.60 文件操作中处理属主/权限。ISO 内嵌 `update.json` 保持构建时 `zip_bytes:0`，磁盘 rootfs 文件已回填 `2545011540`（同 v4.58 处理，不影响应用内更新校验）。

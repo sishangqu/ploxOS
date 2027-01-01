@@ -1,13 +1,13 @@
 # ploxOS 长期路线（至 v5.00 及以后）
 
-更新时间：2027-01-01 17:05 UTC+8  
+更新时间：2027-01-01 18:30 UTC+8  
 维护方式：每轮自动任务开始时读取本文件，选取当前版本的阻塞项或下一项最高价值功能，完成后更新状态；版本号按 vX.Y 递增，每个 x.x 发布都执行真实测试、QEMU/OVMF 验证、zip 打包、备份、GitHub Release 与官网同步。
 
 ## 总目标
 
 把 ploxOS 作为长期持续演进的桌面系统自主推进：持续迭代 v4.58–v4.99，最终交付经过真机验证的 v5.00 功能里程碑，之后继续维护与演进。每个版本必须有实质性用户可感知改进，不做只改版本号的空更新。
 
-## 当前版本：v4.58（已验收并发布）
+## 上一版本：v4.58（已验收并发布）
 
 状态：2027-01-01 已完成「AI 任务历史记录与一键重跑」实现、140 项单测、最终 ISO QEMU/OVMF 真机验证（两次规则任务、来源 ai_chat/history、清空落盘）、文档/官网/zip 分卷/SHA256/双备份、GitHub Release v4.58 与 main/gh-pages 同步；`ploxos.pages.dev` 仍需在 Dashboard 手动上传 `ploxOS-v4.58-site.zip`。下一版本见下方 v4.59 计划。
 
@@ -17,16 +17,37 @@
 - 最终 ISO `ploxOS-v4.58-amd64.iso`（2,558,470,144 字节，SHA256 `be5b7fa87d1c97935c75fc4f39bc7ee907a169ca202c03a1f7b6952777f3cd89`）BIOS+UEFI 双入口校验通过。
 - 官网、README、SITE、CHANGELOG/REPORT/AUTO-PROGRESS、备份与 Release 资产同步完成。
 
-## 当前版本：v4.59（实现已完成，本地单测通过，待 rootfs/ISO/真机验证与发布）
+## 当前版本：v4.59（Vela · 已验收并发布）
 
-版本号：v4.59（Vela 维护线）  
-目标功能（含用户 2027-01-01 新增要求）：**文件管理器 Windows 风格磁盘视图 + 桌面存储卡片多磁盘轮播 + AI 任务历史管理升级**：
-- 用户新增——文件管理器磁盘视图与逐层浏览：`GET /api/storage/volumes`（别名 `/api/fs/volumes`）基于 `lsblk` 树列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/裸盘，返回容量/已用/剩余/百分比、文件系统、设备、只读与挂载状态；无 lsblk 时合成“系统盘/Live 系统”回退。文件管理器默认打开“此电脑”，左侧快速访问 + 磁盘卷列表，右侧“设备和驱动器”卡片网格（真实容量条、类型/只读/未挂载标记）；点击已挂载卷逐层进入目录，双击文件夹或箭头深入，支持后退/前进/上一级/此电脑/刷新与可点击面包屑；点击未挂载卷调用 `/api/disk/mount` 挂载后自动打开并刷新；保留互传/保密箱按钮；`list_dir` 补充 requested/fallback/name/parent/mount/fstype/total/truncated 元数据。
-- 用户新增——桌面存储卡片不再固定显示一个磁盘：每 6 秒自动轮播全部卷（含未挂载卷），显示卷名、类型（系统盘/数据盘/可移动/Live）、只读标记、已用百分比/容量/剩余与圆点指示；支持点圆点、键盘 ←/→ 切换，Enter/空格/点击打开当前卷或挂载未挂载卷；`refreshStats` 不再覆盖轮播结果，每 30 秒刷新卷数据。
-- AI 任务历史管理升级（原计划）：`GET /api/ai/history` 支持 `q`/`status`/`limit` 筛选并返回全量 `stats`（total/done/failed/cancelled/success_rate/avg_elapsed）；新增 `POST /api/ai/history/delete {"id"}` 单条删除并原子落盘；每条历史带唯一 `history_id`（兼容旧版重复任务 id），AI 工作台支持搜索（防抖）、状态筛选、统计行、详情展开完整步骤、重跑与单条删除；主桌面任务卡显示来源标签（AI 对话/历史重跑/AI 操作）。
-- 验收标准：新增 `tests/test_v459_storage_files.py` 覆盖多卷/mock lsblk、合成根卷回退、list_dir 元数据、历史过滤/统计/删除/唯一 history_id、UI/路由/版本标记；全量单测通过；同步 rootfs 重建 squashfs/ISO；QEMU/OVMF 真机额外挂载数据盘，验证 `/api/storage/volumes` 多卷、文件管理器此电脑→系统盘/数据盘→多级目录逐层深入与返回/上一级/面包屑、未挂载卷挂载打开、桌面存储卡片真实轮播与圆点切换、AI 历史搜索/筛选/详情/删除接口与 UI，并保存真实截图。
-- 验证方法：`ploxOS-hosttest/verify_v459.py`（在 verify_v458.py 基础扩展存储与文件管理器验证）；`xorriso` BIOS+UEFI 校验；真机截图须包含文件管理器此电脑磁盘视图、逐层目录/面包屑、数据盘视图、桌面存储卡片不同卷、AI 历史面板。
-- 风险与回滚：卷列表来自只读 lsblk，挂载仅由用户点击触发（`auto=0` 可禁用自动挂载）；存储卡片定时器页面卸载/重绘需避免重复；历史筛选仅影响返回列表不改写文件，唯一 history_id 兼容旧历史；若真机验证失败保留 v4.58 已发布版本并记录证据，下一轮继续，不得虚报已发布。
+状态：2027-01-01 完成用户新增需求「文件管理器像 Windows 一样磁盘显示、层层深入；桌面存储卡片不要一直卡着一个磁盘」与原计划的 AI 任务历史管理升级；148 项单测、最终 ISO QEMU/OVMF 真机 34/34 检查、zstd-12 squashfs/ISO 构建、zip/分卷/SHA256、双备份、GitHub Release v4.59 与 main/tag/gh-pages 同步均已完成。
+
+目标功能：
+- **文件管理器 Windows 风格磁盘视图与层层深入（用户新增）**：`GET /api/storage/volumes`（别名 `/api/fs/volumes`）基于 lsblk 树列出系统盘/数据盘/可移动盘/Live/未挂载分区与裸盘整盘，返回容量/已用/剩余/百分比/文件系统/设备/只读/挂载状态，过滤 zram/swap 伪磁盘，无 lsblk 合成根卷回退；文件管理器默认「此电脑」：左侧快速访问+磁盘卷、右侧设备和驱动器卡片、后退/前进/上一级/此电脑/刷新与可点击面包屑；双击文件夹逐层进入；未挂载卷点击 `/api/disk/mount` 挂载后自动打开；`/api/fs/list` 补充 name/parent/fallback/mount/fstype/total/truncated。
+- **桌面存储卡片多卷轮播（用户新增）**：6 秒自动轮播全部磁盘卷（圆点/←→ 切换，30 秒刷新），已挂载卷显示容量与使用率、未挂载卷显示容量并可点击挂载，`refreshStats` 不再覆盖轮播结果。
+- **AI 任务历史管理升级**：`GET /api/ai/history` 支持 q/status/limit 与全量 stats；新增 `POST /api/ai/history/delete` 单条原子删除；每条历史唯一 `history_id` 修复重复任务 id 串条；AI 工作台历史面板搜索/状态筛选/统计/详情/重跑/单条删除，主桌面任务卡来源标签。
+
+验收结果：
+- 单测：**148 tests OK**（日志 `/tmp/v459-unittest.log`、回填 zip_bytes 后 `/tmp/v459-unittest-final.log`）；新增 `tests/test_v459_storage_files.py` 8 项（含 zram 过滤与唯一 history_id）。
+- 真机：`ploxOS-hosttest/verify_v459.py` 在最终 ISO 上 **34/34 PASS，VERIFY_EXIT=0**（`/tmp/v459-verify.log`、`/tmp/v459-verify/report.json`）：真实挂载 128 MB ext4 DATA 数据盘；`/api/storage/volumes` 2 卷（系统盘 root + 未挂载 DATA /dev/vda，zram 已过滤）；文件管理器此电脑 2 张驱动器卡片、系统盘逐层 `此电脑›系统盘›home›nova›Desktop`、上一级/面包屑返回、点击 DATA 挂载 `/media/nova/DATA` 并自动进入、深入 `文档›ploxOS资料›发布说明.txt`（101 B）；桌面存储卡片 2 圆点真实轮播（未挂载 DATA ↔ 系统盘）；两次规则任务「在文本编辑器里写一段自我介绍」done（28.0s/27.9s，source ai_chat/history），生成 496 字节 `/home/nova/Desktop/自我介绍.txt`；历史 2 条唯一 history_id、筛选/统计/limit/0600 文件/单条删除；AI 历史 UI 搜索/状态筛选/清空/恢复/空态全部通过。
+- 产物：ISO `ploxOS-v4.59-amd64.iso` 2,558,494,720 字节 SHA256 `b48ae170959ddba80f16b606750255b32930a34a023798cb95bab13defd43c74`（BIOS+UEFI 双入口）；squashfs 2,449,461,248 字节 SHA256 `15fe7ed9a101a4f642ba69216e23bc44ead498b0ca213a8740b4919c0a2e348a`；zip 2,545,011,540 字节 SHA256 `072b3673098cdfdb09dac4407ef9a29fdf9bd762943320c0c5e14b09f4b6d56b`；`.001` 1,468,006,400 SHA256 `3c1441ba…`、`.002` 1,077,005,140 SHA256 `2baff97b…`（GitHub 资产 digest 与本地一致）。
+- 截图：`screenshots/v4.59/` 9 张真实 QEMU 1920×1080 PNG；官网 5 张 `v459-*.webp`。
+- 发布：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.59 （latest，资产 .001/.002/SHA256.txt）；`main` 提交 `6bcf41a` + 文档收尾提交，tag `v4.59`，`gh-pages` 提交 `095fc09`；双备份 `/home/user/Doubao/ploxOS-backup/v4.59/` 与 `/home/user/workplace_backup/ploxOS-v4.59-20270101/`，LATEST 标记已写；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.59-site.zip`。
+- 已知限制：udisks 挂载的 ext4 根目录 `root:root 755` 导致存储卡片/文件管理器显示只读徽标（可读可浏览）；ISO 内嵌 `update.json` zip_bytes 为构建时 0，磁盘 rootfs 已回填 2545011540。
+
+## 下一版本：v4.60（Wisp · 文件管理器文件操作与目录搜索，待实现）
+
+目标：在 v4.59「此电脑 + 多卷逐层浏览」基础上，把文件管理器从「能看能进」升级为「能搜能管」，形成完整的日常文件管理闭环；这是用户文件管理器优化需求的第二阶段。
+
+功能范围：
+1. **目录内即时搜索与排序**：文件管理器工具栏新增搜索框（按当前目录递归或仅当前层切换，300ms 防抖，支持 Esc 清空）；支持按名称/大小/修改时间/类型升序降序排序（保留目录优先或混合可选）；新增「显示隐藏文件」开关；搜索/排序状态随目录导航保留，空结果有明确提示。
+2. **新建与重命名**：工具栏/右键/空白处菜单支持「新建文件夹」「新建文本文件」；行项支持重命名（保留扩展名提示，禁止路径分隔符和空名，重名冲突报错不覆盖）；重命名后保持选中并刷新当前目录与面包屑。
+3. **回收站（删除/恢复/清空）**：删除文件/目录改为移入回收站 `~/.local/share/ploxOS/Trash`（保留原路径/删除时间/大小元数据 manifest），不直接永久删除；文件管理器侧栏新增「回收站」入口（显示条目、原位置、删除时间，可恢复、单条永久删除、清空回收站）；确认弹窗与结果 toast；对只读卷/无权限路径给出明确错误。
+4. **复制路径与属性**：行右键/工具栏支持复制绝对路径（或相对当前卷路径）、查看属性弹窗（名称、类型、大小、修改时间、权限/只读、挂载卷与完整路径）；桌面/布局适配窄屏。
+5. **后端安全 API**：新增 `/api/fs/mkdir`、`/api/fs/touch`、`/api/fs/rename`、`/api/fs/trash`（移动入回收站）、`/api/fs/trash/list`、`/api/fs/trash/restore`、`/api/fs/trash/delete`、`/api/fs/trash/empty`、`/api/fs/properties`（可按需合并为 `/api/fs/trash` 动作参数）；统一路径归一化（`/home/user`→`/home/nova`、拒绝 `..` 越界/空名/系统保护路径如 `/proc /sys /dev`、不覆盖已有目标、回收站恢复不覆盖原位置已有文件）；写操作沿用现有权限/保护策略并在响应中返回明确 `ok/error`。
+6. **测试与验证**：新增 `tests/test_v460_file_ops.py` 覆盖 mkdir/touch/rename/冲突/非法名/路径越界拒绝/回收站移动-列表-恢复-删除-清空/属性/搜索排序隐藏文件辅助函数/版本 UI 标记；更新版本号到 4.60 / Wisp 与既有版本断言、保留 v4.59 文件管理器磁盘视图回归；全量单测通过；同步 rootfs（server.py、shell/*.js|css|html 及 .gz）、重建 zstd-12 squashfs/ISO 并 BIOS+UEFI 校验；`ploxOS-hosttest/verify_v460.py` 在 QEMU/OVMF 真实镜像验证：文件管理器新建文件夹/文本、重命名、搜索过滤、排序、隐藏文件、删除到回收站→侧栏回收站恢复→清空，属性弹窗与复制路径，以及 v4.59 的此电脑/磁盘逐层/存储卡片轮播回归；保存真实截图。
+- 验收标准：上述 API 单测全过 + 真机验证脚本 0 失败；文件管理器所有新操作在真实 ISO 中可见可用且不破坏 v4.59 功能；生成 CHANGELOG/REPORT/AUTO-PROGRESS-v4.60、zip/分卷/SHA256、双备份、GitHub Release v4.60 与官网同步（官网替换 v460-*.webp 资产与下载体积/哈希）。
+- 验证方法：`verify_v460.py` 在 v4.59 脚本基础上扩展文件操作与回收站流程；回归 `verify_v459.py` 关键路径（此电脑卡片、系统盘逐层、DATA 挂载深层、存储卡片轮播、AI 历史）。
+- 风险与回滚：文件写操作需严格限制在用户可写路径且绝不静默覆盖；回收站只处理用户主动删除，保留 manifest 原子写入；若真机验证失败保留已发布 v4.59 并记录证据，不得虚报；跨轮未完成时在 AUTO-PROGRESS-v4.60 记录检查点与下一轮最小动作。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 
@@ -44,4 +65,4 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 
 - 2027-01-01：建立路线文件；v4.57 任务激活态 `open_app` 确认超时根因定位并修复，最终 ISO（zstd squashfs）真机验证通过，v4.57 完成发布。
 - 2027-01-01：v4.58 首轮真机验证发现并修复代理启动覆盖任务来源/ID 问题；最终 ISO 再次真机验证通过（140 tests OK），v4.58 完成发布；规划下一版本 v4.59「AI 任务历史管理升级」。
-- 2027-01-01：用户新增 v4.59 需求「文件管理器像 Windows 一样显示磁盘、层层深入；桌面存储卡片不要一直卡着一个磁盘」，并入 v4.59 实现；本地无头浏览器验证通过，全量单测（含新增 v4.59 用例）通过，待 rootfs/ISO/真机验证与发布。
+- 2027-01-01：用户新增 v4.59 需求「文件管理器像 Windows 一样显示磁盘、层层深入；桌面存储卡片不要一直卡着一个磁盘」，并入 v4.59 实现；最终 ISO QEMU/OVMF 真机 34/34 通过（首轮发现 zram 伪磁盘并修复），148 项单测通过，完成打包/双备份/GitHub Release v4.59/官网同步；规划下一版本 v4.60「文件管理器文件操作与目录搜索」（搜索排序、新建/重命名、回收站、路径/属性）。
