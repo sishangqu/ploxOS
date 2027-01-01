@@ -59,7 +59,7 @@
 - **发布**：2027-01-01 完成 GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.60 （latest；资产 `.zip.001` 1,468,006,400 B digest `3ac4ccaf…`、`.zip.002` 1,077,022,429 B digest `c01a89cd…`、`ploxOS-v4.60-SHA256.txt` 456 B）；`main` 功能提交 `21556bd` + 收尾提交，tag `v4.60` → `21556bd`，`gh-pages` 提交 `672c6ae`；双备份 `/home/user/Doubao/ploxOS-backup/v4.60/` 与 `/home/user/workplace_backup/ploxOS-v4.60-20270101/` 及 LATEST 标记完成；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.60-site.zip`。
 - **已知说明**：ISO 内嵌 `update.json` `zip_bytes` 为构建时 0；磁盘 rootfs 已回填 2545028829。
 
-## 下一版本：v4.61（规划中 · 文件管理器批量操作与拖拽复制/移动）
+## 当前版本：v4.61（Xenia · 文件管理器批量操作与拖拽复制/移动 · 已验收并发布）
 
 目标：延续文件管理器优化主线，把 v4.60 的「单文件操作」升级为 Windows 资源管理器常用的「批量 + 拖拽」工作流，同时继续打磨键盘与跨卷体验。
 
@@ -70,6 +70,26 @@
 4. **测试与验证**：新增 `tests/test_v461_file_batch.py` 覆盖批量回收/永久删除、递归复制/移动冲突、路径与软链校验、粘贴不覆盖已有目标、键盘/UI 标记与版本 4.61；更新版本断言到 4.61 / 新代号；QEMU/OVMF `verify_v461.py` 真机验证多选→批量移入回收站→恢复、复制/粘贴到子目录、剪切/粘贴跨目录移动、F2/Delete/Enter 快捷键与 v4.60 文件操作回归；保存真实截图。
 5. **验收标准**：上述 API/单测全过 + 真机 0 失败；生成 CHANGELOG/REPORT/AUTO-PROGRESS-v4.61、zip/分卷/SHA256、双备份、GitHub Release v4.61 与官网同步（官网替换 `v461-*.webp`）。
 6. **风险与回滚**：跨卷移动先复制校验成功再删除源；粘贴默认不覆盖，冲突需明确确认；批量操作逐项汇报成功/失败不中断整批；若真机失败保留 v4.60 已发布版本并记录证据，不得虚报。
+
+### v4.61 验收结果（2027-01-02）
+
+- **单测**：新增 `tests/test_v461_file_batch.py` 5 项，既有版本断言更新 4.61 / Xenia；全量 **159 tests OK**（`/tmp/v461-unittest-final2.log`，回填 zip_bytes 后 `/tmp/v461-unittest-final.log`）。
+- **真机**：`verify_v461.py` 在最终 ISO 上 **43/43 PASS，VERIFY_EXIT=0**（`/tmp/v461-verify.log`、`/tmp/v461-verify/report.json`）：版本 4.61、caps 28 endpoints、v4.59/v4.60 回归、自动锁屏「永不」持久生效（约 8 分钟未黑屏）、Ctrl 多选、批量移入回收站→回收站多选→批量恢复、复制粘贴到子目录、冲突弹窗四选项与保留两者/跳过/覆盖内容校验、F2 重命名 `乙改名.txt`、Enter/Backspace、Ctrl+X/Ctrl+V 移动 `丙.txt`、Ctrl+C/Ctrl+V 递归复制 `子文件夹`、QMP 真实鼠标拖拽 `拖拽源.txt`→`拖拽目标`、Delete 批量永久删除、AI 规则任务 20.9s done 并生成 496 字节 `自我介绍.txt`、历史 total=1。
+- **修复的真实问题**：(a) 自动锁屏「永不」被桌面外壳 `refreshLockLook()` 过期 `SET_PREFS` 整包写回 + 主壳计时器未重置（`patchStoredPrefs`/`prefs-patch`/`ploxReloadPrefs`/`authStartIdle`）；(b) AI 语义组合键 `ctrl+x/c/v` 因 `modifiers` 默认对象不解析（`ai_bridge.js doKey` 始终拆分 `+`）；(c) WebKitGTK/QEMU 原生 HTML5 拖拽不稳定（自有 pointer 拖拽 `FM_PTR_DRAG`/`fmPointerDropTargetAt`/`fmBindPointerDrag`/`fmEndPointerDrag`，兼容语义 `drag`）；(d) 剪贴板 `cut`→`move` 映射缺失（`fmPasteClipboard` 与右键「粘贴到此处」）。
+- **产物**：ISO `ploxOS-v4.61-amd64.iso` 2,558,527,488 B SHA256 `f127cbea5bf30b19b2561082d4d2fbbb9e5bac681d0049b9ffdc2e97a8f253c4`（BIOS+UEFI 双入口）；squashfs 2,449,494,016 B SHA256 `85fd09728850cf0cfe3a2a4c336e29033b2ea505943335b4c87dec71e27358db`；zip 2,545,046,065 B SHA256 `0960fe7aadfced0cc21219f09d14c2e988210fecdad64fadc5ccecb97bc5e4e8`；`.001` 1,468,006,400 B SHA256 `e9b0aec6ec7397e8593c90a95004c304a79064924478c88affebf7c3e18b8c37`、`.002` 1,077,039,665 B SHA256 `49aaadb747d883000476c6015786f8782b2c6e02f68dfb5b8e11cdb6956059f8`。
+- **截图**：`screenshots/v4.61/` 17 张真实 QEMU 1920×1080 PNG；官网 9 张 `v461-*.webp`。
+- **发布**：GitHub Release、main/tag/gh-pages、双备份与 LATEST 将在本轮收尾后记录。
+
+## 下一版本：v4.62（规划中 · 文件管理器多标签页与批量重命名）
+
+目标：继续把文件管理器打磨为日常可用的 Windows 风格文件工具，在 v4.61 批量/拖拽/快捷键基础上补齐「多标签 + 批量重命名」。
+
+功能范围：
+1. **多标签页**：文件管理器顶部标签栏支持新建标签（Ctrl+T）、关闭标签（Ctrl+W）、切换标签（点击 / Ctrl+Tab）、复制当前路径为新标签；每个标签独立保存路径、后退/前进历史、搜索与排序状态；关闭最后一个标签时保留当前目录并回到单标签空态。
+2. **批量重命名**：多选后右键/工具栏「批量重命名」弹窗，支持「查找替换」「前缀/后缀」「连续编号（起始值/位数/保留扩展名）」三种模式，弹窗内列出旧名→新名实时预览；后端新增 `POST /api/fs/batch-rename` 校验非法名/重名/受保护路径/软链，冲突时不覆盖并返回逐项结果；成功后刷新目录与选中状态。
+3. **体验与测试**：标签持久化到当前窗口会话（不写磁盘或写设置项）；新增 `tests/test_v462_tabs_batchrename.py`（批量重命名各模式/冲突/非法名/路径校验/UI 标记/版本断言）；更新版本到 4.62 / 代号待定；QEMU/OVMF `verify_v462.py` 验证多标签新建/切换/关闭、批量重命名预览与落盘、并回归 v4.61 多选/拖拽/快捷键；保存真实截图。
+4. **验收标准**：单测全过 + 真机 0 失败；生成 CHANGELOG/REPORT/AUTO-PROGRESS-v4.62、zip/分卷/SHA256、双备份、GitHub Release v4.62 与官网同步。
+5. **风险与回滚**：批量重命名先完成全量预校验再执行，任一非法/冲突项不覆盖既有文件；标签状态只影响前端会话，不影响磁盘；真机失败保留 v4.61 并记录证据，不虚报。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 

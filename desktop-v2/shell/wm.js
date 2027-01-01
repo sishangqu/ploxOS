@@ -1,4 +1,4 @@
-/* ploxOS v4.60 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
+/* ploxOS v4.61 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;
@@ -1630,6 +1630,23 @@
       if (typeof state !== 'undefined') state.motion = d.motion;
       document.documentElement.dataset.motion = d.motion;
       try { localStorage.setItem('nova.motion', d.motion); } catch (err) {}
+      return;
+    }
+    if (d.type === 'prefs-patch' && d.patch && typeof d.patch === 'object') {
+      // v4.61：设置 iframe 只提交变更的偏好键；主壳合并写入 localStorage 并重载 SET_PREFS、重置自动锁屏计时器。
+      try {
+        const cur = JSON.parse(localStorage.getItem('nova.prefs') || '{}') || {};
+        Object.assign(cur, d.patch);
+        localStorage.setItem('nova.prefs', JSON.stringify(cur));
+      } catch (err) {}
+      try { if (typeof window.ploxReloadPrefs === 'function') window.ploxReloadPrefs(); } catch (err) {}
+      try {
+        for (const w of wins.values()) {
+          if (w.iframe && w.iframe.contentWindow && w.iframe.contentWindow !== e.source) {
+            w.iframe.contentWindow.postMessage({ ploxCmd: 'appearance-refresh' }, '*');
+          }
+        }
+      } catch (err) {}
       return;
     }
     if (d.type === 'prefs') {

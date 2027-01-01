@@ -2114,7 +2114,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.60</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.61</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
@@ -2388,7 +2388,7 @@ function openDefaultApps() {
   });
 }
 
-/* ---------------- files（v4.60 Wisp：此电脑磁盘视图 + 搜索排序 + 新建重命名 + 回收站 + 属性） ---------------- */
+/* ---------------- files（v4.61 Xenia：此电脑磁盘视图 + 搜索排序 + 批量操作 + 复制/剪切/粘贴/拖拽 + 回收站 + 属性） ---------------- */
 let FM_VOLUMES = [];
 let FM_VOL_STATS = null;
 let FM_VOLUMES_AT = 0;
@@ -2399,7 +2399,14 @@ let FM_VIEW = { q: '', sort: 'name', order: 'asc', hidden: false, recursive: fal
 let FM_TRASH = { items: [], total: 0, total_size_h: '0 B' };
 let FM_TRASH_AT = 0;
 let FM_TRASH_LOADED = false;
-let FM_SELECTED = '';
+let FM_SELECTION = new Set();
+let FM_SEL_ANCHOR = '';
+let FM_TRASH_SELECTION = new Set();
+let FM_TRASH_ANCHOR = '';
+let FM_CLIPBOARD = null;
+let FM_DRAG_PATHS = [];
+let FM_PASTE_BUSY = false;
+let FM_KEY_BOUND = false;
 let FM_SEARCH_TIMER = null;
 const FM_QUICK = [
   { name: '主文件夹', path: '/home/nova', icon: 'home' },
@@ -2530,13 +2537,13 @@ function fmSideHtml(loc, vols) {
   const activeVol = fmActiveVolId(loc, vols);
   const quickHtml = FM_QUICK.map(q => {
     const on = loc === q.path || (loc !== '__volumes__' && loc !== '__trash__' && loc.startsWith(q.path + '/'));
-    return `<button type="button" class="fm-qitem ${on ? 'on' : ''}" data-fm-path="${escapeHtml(q.path)}">
+    return `<button type="button" class="fm-qitem ${on ? 'on' : ''}" data-fm-path="${escapeHtml(q.path)}" data-fm-drop-path="${escapeHtml(q.path)}">
       ${icon(q.icon)}<span>${escapeHtml(q.name)}</span></button>`;
   }).join('');
   const volHtml = (vols || []).map(v => {
     const on = activeVol === v.id;
     const pct = Math.max(0, Math.min(100, Number(v.pct) || 0));
-    return `<button type="button" class="fm-vitem ${on ? 'on' : ''} ${v.mounted ? '' : 'off'}" data-fm-vol-id="${escapeHtml(v.id)}" title="${escapeHtml(v.subtitle || v.device || '')}">
+    return `<button type="button" class="fm-vitem ${on ? 'on' : ''} ${v.mounted ? '' : 'off'}" data-fm-vol-id="${escapeHtml(v.id)}" ${v.mounted && v.path ? `data-fm-drop-path="${escapeHtml(v.path)}"` : ''} title="${escapeHtml(v.subtitle || v.device || '')}">
       <span class="fm-vico">${icon('disk')}</span>
       <span class="fm-vmain"><b>${escapeHtml(v.name || '磁盘')}</b>
         <em>${v.mounted ? escapeHtml(v.used_h || '') + ' / ' + escapeHtml(v.total_h || '') : '未挂载 · ' + escapeHtml(v.size_h || '')}</em>
@@ -2624,7 +2631,7 @@ function fmRowsHtml(data) {
     const relMeta = (data && data.q && e.rel && e.rel !== e.name) ? e.rel + ' · ' : '';
     const ico = isDir ? 'folder' : (fileKind(e.name) === 'image' ? 'image' : (fileKind(e.name) === 'ppt' ? 'doc' : 'file'));
     return `
-      <div class="frow ${isDir ? 'dir' : 'file'}${e.hidden ? ' hiddenfile' : ''} ${FM_SELECTED === e.path ? 'sel' : ''}" data-path="${escapeHtml(e.path)}" data-type="${escapeHtml(e.type)}" data-name="${escapeHtml(e.name)}">
+      <div class="frow ${isDir ? 'dir' : 'file'}${e.hidden ? ' hiddenfile' : ''} ${FM_SELECTION.has(e.path) ? 'sel' : ''}${FM_CLIPBOARD && FM_CLIPBOARD.mode === 'cut' && FM_CLIPBOARD.paths.includes(e.path) ? ' cut' : ''}" data-fm-drag="pointer" aria-selected="${FM_SELECTION.has(e.path) ? 'true' : 'false'}" data-path="${escapeHtml(e.path)}" data-type="${escapeHtml(e.type)}" data-name="${escapeHtml(e.name)}">
         ${icon(ico)}
         <span class="fname" title="${escapeHtml(e.path)}">${escapeHtml(e.name)}</span>
         <span class="fmeta">${escapeHtml(relMeta)}${isDir ? '文件夹' : human(e.size)} · ${fmFmtTime(e.mtime)}</span>
@@ -2633,6 +2640,17 @@ function fmRowsHtml(data) {
       </div>`;
   }).join('');
 }
+function fmBatchBarHtml() {
+  return `<div class="fm-batchbar" id="fmBatchBar">
+    <span class="fm-batch-main">${icon('check')}<b id="fmSelCount">已选择 0 项</b><em id="fmSelNames">Ctrl/Shift 多选 · 拖拽移动（Ctrl 拖拽复制）</em></span>
+    <span class="fm-clip" id="fmClipInfo">剪贴板：空</span>
+    <span class="fm-batch-actions">
+      <button type="button" class="fm-mini" id="fmSelAll" title="全选当前列表（Ctrl+A）">全选</button>
+      <button type="button" class="fm-mini" id="fmSelClear" title="清除选择（Esc）">清除选择</button>
+    </span>
+  </div>`;
+}
+
 function fmDirHtml(data, vols) {
   const path = (data && data.path) || state.cwd || '/home/nova';
   const entries = (data && Array.isArray(data.entries)) ? data.entries : [];
@@ -2641,12 +2659,17 @@ function fmDirHtml(data, vols) {
   return `<div class="fm-main" id="fmMain">
     ${fmToolbarHtml(path, vols)}
     ${fmSearchbarHtml()}
+    ${fmBatchBarHtml()}
     <div class="fm-view-head">
       <div><h4>${escapeHtml(title)}</h4><span id="fmCount">${escapeHtml(fmSummaryText(data || {}))}</span></div>
       <div class="fm-view-actions">
         <button type="button" class="fm-mini" id="fmMkdir">${icon('plus')}<span>新建文件夹</span></button>
         <button type="button" class="fm-mini" id="fmNewFile">${icon('file')}<span>新建文本</span></button>
+        <button type="button" class="fm-mini" id="fmCopySel" title="复制所选（Ctrl+C）" disabled>${icon('copy')}<span>复制</span></button>
+        <button type="button" class="fm-mini" id="fmCutSel" title="剪切所选（Ctrl+X）" disabled>${icon('edit')}<span>剪切</span></button>
+        <button type="button" class="fm-mini" id="fmPasteBtn" title="粘贴（Ctrl+V）">${icon('folder')}<span>粘贴</span></button>
         <button type="button" class="fm-mini" id="fmCopyPath" title="复制所选项目路径" disabled>${icon('copy')}<span>复制路径</span></button>
+        <button type="button" class="fm-mini danger" id="fmTrashBtn" title="移入回收站（Delete）" disabled>${icon('trash')}<span>移入回收站</span></button>
         <button type="button" class="fm-mini" id="fmProps" title="查看所选项目属性" disabled>${icon('info')}<span>属性</span></button>
         <button type="button" class="fm-mini" id="fmDevices">${icon('disk')}<span>磁盘管理</span></button>
         <button type="button" class="fm-mini" id="fmOpenUp">${icon('up')}<span>上一级</span></button>
@@ -2654,14 +2677,14 @@ function fmDirHtml(data, vols) {
     </div>
     ${vol && data && data.mount ? `<div class="fm-mountline">${icon('disk')}<span>${escapeHtml(vol.name)} · ${escapeHtml(data.mount)} · ${escapeHtml(data.fstype || vol.fstype || '')} · 剩余 ${escapeHtml(vol.free_h || '')}</span><button type="button" class="fm-link" data-fm-path="__volumes__">查看所有磁盘</button></div>` : ''}
     <div class="filelist" id="fmFileList" data-path="${escapeHtml(path)}">${fmRowsHtml(data || {})}</div>
-    <div class="fm-note">${icon('info')}<span>双击打开文件夹或文件；右键行项目可重命名、复制路径、查看属性或移入回收站。删除的项目会保留在左侧「回收站」，可恢复或清空。</span></div>
+    <div class="fm-note">${icon('info')}<span>双击打开；Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除；Ctrl+C/X/V 复制/剪切/粘贴；拖拽到文件夹或侧栏移动（按住 Ctrl 拖拽复制）；F2 重命名、Delete 移入回收站、↑↓ 选择、Enter 打开、Backspace 上一级。</span></div>
   </div>`;
 }
 
 function fmTrashHtml() {
   const items = FM_TRASH.items || [];
   const rows = items.map(it => `
-    <div class="frow ${it.kind === 'dir' ? 'dir' : 'file'} trash" data-trash-id="${escapeHtml(it.id)}" data-name="${escapeHtml(it.name)}">
+    <div class="frow ${it.kind === 'dir' ? 'dir' : 'file'} trash" data-trash-id="${escapeHtml(it.id)}" data-type="${it.kind === 'dir' ? 'dir' : 'file'}" data-name="${escapeHtml(it.name)}">
       ${icon(it.kind === 'dir' ? 'folder' : 'file')}
       <span class="fname">${escapeHtml(it.name)}</span>
       <span class="fmeta">原位置：${escapeHtml(it.original)} · ${escapeHtml(it.deleted_at_text || '')} · ${escapeHtml(it.size_h || '')}</span>
@@ -2670,9 +2693,12 @@ function fmTrashHtml() {
     </div>`).join('') || '<div class="fm-empty">回收站是空的</div>';
   return `<div class="fm-main" id="fmMain">
     ${fmToolbarHtml('__trash__', FM_VOLUMES)}
+    ${fmBatchBarHtml()}
     <div class="fm-view-head">
       <div><h4>回收站</h4><span>${FM_TRASH.total || 0} 个项目 · 删除的文件与文件夹保留在此，可恢复或永久删除</span></div>
       <div class="fm-view-actions">
+        <button type="button" class="fm-mini" id="fmTrashRestoreSel" title="恢复所选项目" disabled>${icon('restart')}<span>恢复所选</span></button>
+        <button type="button" class="fm-mini danger" id="fmTrashDeleteSel" title="永久删除所选项目" disabled>${icon('trash')}<span>永久删除所选</span></button>
         <button type="button" class="fm-mini danger" id="fmTrashEmpty" ${items.length ? '' : 'disabled'}>${icon('trash')}<span>清空回收站</span></button>
       </div>
     </div>
@@ -2739,12 +2765,14 @@ function fmDialog(opts) {
     ov.id = 'fmOverlay';
     ov.className = 'fm-overlay';
     const hasInput = !!opts.input;
+    const okLabel = String(opts.okText || '确定');
+    const okAria = okLabel.indexOf('确认') === 0 ? okLabel : ('确认' + okLabel);
     ov.innerHTML = `<div class="fm-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(opts.title || '')}">
       <h4>${escapeHtml(opts.title || '')}</h4>
       ${hasInput ? `<label class="fm-dialog-field"><span>${escapeHtml(opts.body || '名称')}</span><input id="fmDialogInput" type="text" aria-label="${escapeHtml(opts.body || '名称')}" placeholder="${escapeHtml(opts.placeholder || '请输入名称')}" value="${escapeHtml(opts.value || '')}" autocomplete="off" spellcheck="false"></label>` : `<p>${escapeHtml(opts.body || '')}</p>`}
       <div class="fm-dialog-actions">
         <button type="button" class="fm-mini" id="fmDialogCancel" aria-label="取消"><span>取消</span></button>
-        <button type="button" class="fm-mini ${opts.danger ? 'danger' : 'primary'}" id="fmDialogOk" aria-label="确认${escapeHtml(opts.okText || '确定')}"><span>${escapeHtml(opts.okText || '确定')}</span></button>
+        <button type="button" class="fm-mini ${opts.danger ? 'danger' : 'primary'}" id="fmDialogOk" aria-label="${escapeHtml(okAria)}"><span>${escapeHtml(okLabel)}</span></button>
       </div>
     </div>`;
     document.body.appendChild(ov);
@@ -2821,7 +2849,7 @@ async function fmNewFolder(dir) {
   const r = await fmPost('/api/fs/mkdir', { dir, name });
   if (!r.ok) { toast('新建文件夹失败：' + (r.error || '未知错误')); return; }
   toast('已创建文件夹：' + (r.name || name));
-  FM_SELECTED = '';
+  FM_SELECTION.clear(); FM_SEL_ANCHOR = '';
   await openFiles(dir, { noPush: true });
 }
 
@@ -2832,7 +2860,7 @@ async function fmNewText(dir) {
   const r = await fmPost('/api/fs/touch', { dir, name, content: '' });
   if (!r.ok) { toast('新建文本失败：' + (r.error || '未知错误')); return; }
   toast('已创建文本文件：' + (r.name || name));
-  FM_SELECTED = '';
+  FM_SELECTION.clear(); FM_SEL_ANCHOR = '';
   await openFiles(dir, { noPush: true });
 }
 
@@ -2842,7 +2870,7 @@ async function fmRename(path, name) {
   const r = await fmPost('/api/fs/rename', { path, name: nn });
   if (!r.ok) { toast('重命名失败：' + (r.error || '未知错误')); return; }
   toast('已重命名为：' + (r.name || nn));
-  FM_SELECTED = '';
+  FM_SELECTION.clear(); FM_SEL_ANCHOR = '';
   await openFiles(state.cwd || path.split('/').slice(0, -1).join('/') || '/', { noPush: true });
 }
 
@@ -2854,7 +2882,7 @@ async function fmTrashItem(path, name) {
   toast('已移入回收站：' + (name || path.split('/').pop()));
   FM_TRASH_AT = 0;
   FM_TRASH_LOADED = false;
-  FM_SELECTED = '';
+  FM_SELECTION.clear(); FM_SEL_ANCHOR = '';
   await fmFetchTrash(true);
   await openFiles(state.cwd || path.split('/').slice(0, -1).join('/') || '/', { noPush: true });
 }
@@ -2863,6 +2891,7 @@ async function fmTrashRestore(id) {
   const r = await fmPost('/api/fs/trash/restore', { id });
   if (!r.ok) { toast('恢复失败：' + (r.error || '未知错误')); return; }
   toast('已恢复到：' + (r.path || ''));
+  FM_TRASH_SELECTION.delete(id);
   FM_TRASH_AT = 0;
   FM_TRASH_LOADED = false;
   await fmFetchTrash(true);
@@ -2875,6 +2904,7 @@ async function fmTrashDelete(id, name) {
   const r = await fmPost('/api/fs/trash/delete', { id });
   if (!r.ok) { toast('永久删除失败：' + (r.error || '未知错误')); return; }
   toast('已永久删除');
+  FM_TRASH_SELECTION.delete(id);
   FM_TRASH_AT = 0;
   FM_TRASH_LOADED = false;
   await fmFetchTrash(true);
@@ -2888,6 +2918,7 @@ async function fmTrashEmpty() {
   const r = await fmPost('/api/fs/trash/empty', {});
   if (!r.ok) { toast('清空失败：' + (r.error || (r.errors && r.errors[0]) || '未知错误')); return; }
   toast('回收站已清空（' + (r.cleared || 0) + ' 个项目）');
+  FM_TRASH_SELECTION.clear();
   FM_TRASH_AT = 0;
   FM_TRASH_LOADED = false;
   await fmFetchTrash(true);
@@ -2942,6 +2973,362 @@ function fmCloseCtx() {
   if (m) m.remove();
 }
 
+/* ---------- v4.61 Xenia：多选、批量操作、剪贴板、冲突选择与拖拽 ---------- */
+function fmGetSelSet() {
+  return FM_LAST_LOC === '__trash__' ? FM_TRASH_SELECTION : FM_SELECTION;
+}
+function fmSetSelSet(set) {
+  if (FM_LAST_LOC === '__trash__') FM_TRASH_SELECTION = set;
+  else FM_SELECTION = set;
+}
+function fmClearSelection() {
+  FM_SELECTION.clear();
+  FM_TRASH_SELECTION.clear();
+  FM_SEL_ANCHOR = '';
+  FM_TRASH_ANCHOR = '';
+  fmSyncRowSelection();
+}
+function fmSyncRowSelection() {
+  $$('#fmFileList .frow[data-path]').forEach(r => {
+    const p = r.dataset.path;
+    const sel = FM_SELECTION.has(p);
+    r.classList.toggle('sel', sel);
+    r.setAttribute('aria-selected', sel ? 'true' : 'false');
+    r.classList.toggle('cut', !!(FM_CLIPBOARD && FM_CLIPBOARD.mode === 'cut' && FM_CLIPBOARD.paths.includes(p)));
+  });
+  $$('#fmTrashList .frow[data-trash-id]').forEach(r => r.classList.toggle('sel', FM_TRASH_SELECTION.has(r.dataset.trashId)));
+  fmUpdateSelButtons();
+}
+function fmUpdateSelButtons() {
+  const isTrash = FM_LAST_LOC === '__trash__';
+  const count = isTrash ? FM_TRASH_SELECTION.size : FM_SELECTION.size;
+  const setDis = (id, dis) => { const b = document.getElementById(id); if (b) b.disabled = !!dis; };
+  setDis('fmCopySel', count < 1);
+  setDis('fmCutSel', count < 1);
+  setDis('fmCopyPath', count < 1);
+  setDis('fmTrashBtn', count < 1);
+  setDis('fmProps', count !== 1);
+  setDis('fmPasteBtn', !FM_CLIPBOARD || isTrash || FM_PASTE_BUSY || FM_LAST_LOC === '__volumes__');
+  setDis('fmTrashRestoreSel', count < 1 || FM_PASTE_BUSY);
+  setDis('fmTrashDeleteSel', count < 1 || FM_PASTE_BUSY);
+  const rows = isTrash ? $$('#fmTrashList .frow[data-trash-id]') : $$('#fmFileList .frow[data-path]');
+  const total = rows.length;
+  const allBtn = document.getElementById('fmSelAll');
+  if (allBtn) {
+    allBtn.textContent = total && count === total ? '取消全选' : '全选';
+    allBtn.disabled = !total;
+  }
+  const cnt = document.getElementById('fmSelCount');
+  if (cnt) cnt.textContent = '已选择 ' + count + ' 项';
+  const names = document.getElementById('fmSelNames');
+  if (names) {
+    if (count) {
+      let items;
+      if (isTrash) items = $$('#fmTrashList .frow[data-trash-id].sel').map(r => r.dataset.name || '');
+      else items = [...FM_SELECTION].map(p => p.split('/').pop());
+      names.textContent = items.slice(0, 4).join('、') + (items.length > 4 ? ' 等 ' + items.length + ' 项' : '');
+    } else {
+      names.textContent = 'Ctrl/Shift 多选 · 拖拽移动（Ctrl 拖拽复制）';
+    }
+  }
+  const clip = document.getElementById('fmClipInfo');
+  if (clip) clip.textContent = FM_CLIPBOARD ? ('剪贴板：' + (FM_CLIPBOARD.mode === 'cut' ? '剪切' : '复制') + ' ' + FM_CLIPBOARD.paths.length + ' 项') : '剪贴板：空';
+  const paste = document.getElementById('fmPasteBtn');
+  if (paste) paste.title = FM_CLIPBOARD ? ('粘贴 ' + FM_CLIPBOARD.paths.length + ' 项（Ctrl+V）') : '粘贴（Ctrl+V）';
+}
+function fmToggleSelectAll() {
+  const isTrash = FM_LAST_LOC === '__trash__';
+  const rows = isTrash ? $$('#fmTrashList .frow[data-trash-id]') : $$('#fmFileList .frow[data-path]');
+  const keys = rows.map(r => isTrash ? r.dataset.trashId : r.dataset.path);
+  const set = fmGetSelSet();
+  if (keys.length && set.size === keys.length) {
+    fmSetSelSet(new Set());
+  } else {
+    fmSetSelSet(new Set(keys));
+    if (keys.length && !(isTrash ? FM_TRASH_ANCHOR : FM_SEL_ANCHOR)) {
+      if (isTrash) FM_TRASH_ANCHOR = keys[0]; else FM_SEL_ANCHOR = keys[0];
+    }
+  }
+  fmSyncRowSelection();
+}
+function fmHandleRowClick(row, ev, loc) {
+  const isTrash = loc === '__trash__';
+  const attr = isTrash ? 'trashId' : 'path';
+  const key = row.dataset[attr];
+  const rows = isTrash ? $$('#fmTrashList .frow[data-trash-id]') : $$('#fmFileList .frow[data-path]');
+  const keys = rows.map(r => r.dataset[attr]);
+  const idx = keys.indexOf(key);
+  if (idx < 0) return;
+  const anchorKey = isTrash ? FM_TRASH_ANCHOR : FM_SEL_ANCHOR;
+  const setAnchor = k => { if (isTrash) FM_TRASH_ANCHOR = k; else FM_SEL_ANCHOR = k; };
+  let set = new Set(fmGetSelSet());
+  if (ev.shiftKey && anchorKey && keys.includes(anchorKey)) {
+    const a = keys.indexOf(anchorKey);
+    const lo = Math.min(a, idx), hi = Math.max(a, idx);
+    if (!(ev.ctrlKey || ev.metaKey)) set = new Set();
+    keys.slice(lo, hi + 1).forEach(k => set.add(k));
+  } else if (ev.ctrlKey || ev.metaKey) {
+    if (set.has(key)) set.delete(key); else set.add(key);
+    setAnchor(key);
+  } else {
+    set = new Set([key]);
+    setAnchor(key);
+  }
+  fmSetSelSet(set);
+  fmSyncRowSelection();
+}
+function fmBindTrashRowEvents() {
+  $$('#fmTrashList .frow[data-trash-id]', $('#panelBody')).forEach(row => {
+    row.addEventListener('click', ev => {
+      if (ev.target.closest('.fbtn')) return;
+      fmHandleRowClick(row, ev, '__trash__');
+    });
+  });
+}
+function fmMoveCursor(delta, extend) {
+  const isTrash = FM_LAST_LOC === '__trash__';
+  const rows = isTrash ? $$('#fmTrashList .frow[data-trash-id]') : $$('#fmFileList .frow[data-path]');
+  if (!rows.length) return;
+  const attr = isTrash ? 'trashId' : 'path';
+  const keys = rows.map(r => r.dataset[attr]);
+  const set = fmGetSelSet();
+  const anchor = isTrash ? FM_TRASH_ANCHOR : FM_SEL_ANCHOR;
+  let cur = anchor && keys.includes(anchor) ? keys.indexOf(anchor) : keys.findIndex(k => set.has(k));
+  if (cur < 0) cur = delta > 0 ? -1 : keys.length;
+  const next = Math.max(0, Math.min(keys.length - 1, cur + delta));
+  if (extend && anchor && keys.includes(anchor)) {
+    const a = keys.indexOf(anchor);
+    const lo = Math.min(a, next), hi = Math.max(a, next);
+    fmSetSelSet(new Set(keys.slice(lo, hi + 1)));
+  } else {
+    fmSetSelSet(new Set([keys[next]]));
+    if (isTrash) FM_TRASH_ANCHOR = keys[next]; else FM_SEL_ANCHOR = keys[next];
+  }
+  fmSyncRowSelection();
+  try { rows[next].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+}
+function fmOpenSelected() {
+  if (FM_LAST_LOC === '__trash__') return;
+  const sel = [...FM_SELECTION];
+  if (sel.length !== 1) return;
+  const row = $$('#fmFileList .frow[data-path]').find(r => r.dataset.path === sel[0]);
+  if (!row) return;
+  if (row.dataset.type === 'dir') openFiles(sel[0]);
+  else openPath(sel[0]).catch(() => toast('打开失败'));
+}
+function fmSetClipboard(mode) {
+  if (FM_LAST_LOC === '__trash__' || FM_LAST_LOC === '__volumes__') return;
+  const paths = [...FM_SELECTION];
+  if (!paths.length) { toast('请先选择要' + (mode === 'cut' ? '剪切' : '复制') + '的项目'); return; }
+  FM_CLIPBOARD = { mode, paths };
+  toast(mode === 'copy' ? ('已复制 ' + paths.length + ' 项，按 Ctrl+V 粘贴') : ('已剪切 ' + paths.length + ' 项，按 Ctrl+V 粘贴'));
+  fmSyncRowSelection();
+}
+async function fmCopySelectionPaths() {
+  const paths = [...FM_SELECTION];
+  if (!paths.length) return;
+  const ok = await fmCopyText(paths.join('\n'));
+  if (paths.length === 1) toast(ok ? '已复制路径：' + paths[0] : '复制路径失败');
+  else toast(ok ? ('已复制 ' + paths.length + ' 项路径') : '复制路径失败');
+}
+function fmChoiceDialog(opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    const old = document.getElementById('fmOverlay');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'fmOverlay';
+    ov.className = 'fm-overlay';
+    const choices = opts.choices || [];
+    ov.innerHTML = `<div class="fm-dialog fm-choice-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(opts.title || '请选择')}">
+      <h4>${escapeHtml(opts.title || '')}</h4>
+      <p>${escapeHtml(opts.body || '')}</p>
+      <div class="fm-choice-list">${choices.map(c => `<button type="button" class="fm-choice ${c.danger ? 'danger' : ''} ${c.primary ? 'primary' : ''}" data-choice="${escapeHtml(c.value)}" aria-label="${escapeHtml(c.label)}"><b>${escapeHtml(c.label)}</b>${c.desc ? `<span>${escapeHtml(c.desc)}</span>` : ''}</button>`).join('')}</div>
+      <div class="fm-dialog-actions"><button type="button" class="fm-mini" id="fmChoiceCancel" aria-label="取消">取消</button></div>
+    </div>`;
+    document.body.appendChild(ov);
+    let done = false;
+    const finish = v => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey);
+      ov.remove();
+      resolve(v);
+    };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(null); } };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('mousedown', e => { if (e.target === ov) finish(null); });
+    document.getElementById('fmChoiceCancel').addEventListener('click', () => finish(null));
+    $$('[data-choice]', ov).forEach(b => b.addEventListener('click', () => finish(b.dataset.choice)));
+  });
+}
+async function fmChooseConflict(r) {
+  const list = r.conflicts || [];
+  const names = list.slice(0, 5).map(c => c.name).join('、');
+  const extra = list.length > 5 ? (' 等 ' + list.length + ' 项') : '';
+  return await fmChoiceDialog({
+    title: '目标位置存在同名项目',
+    body: '冲突项目：' + names + extra + '。请选择处理方式：',
+    choices: [
+      { value: 'rename', label: '保留两者（自动重命名）', desc: '例如重命名为“名称 (2)”，不覆盖原项目', primary: true },
+      { value: 'skip', label: '跳过已存在项目', desc: '只处理不冲突的项目' },
+      { value: 'overwrite', label: '覆盖目标项目', desc: '删除目标位置原有同名项目，不可恢复', danger: true },
+    ],
+  });
+}
+async function fmRefreshAfterChange() {
+  FM_SELECTION.clear();
+  FM_TRASH_SELECTION.clear();
+  FM_SEL_ANCHOR = '';
+  FM_TRASH_ANCHOR = '';
+  FM_TRASH_AT = 0;
+  FM_TRASH_LOADED = false;
+  await fmFetchTrash(true);
+  const loc = FM_LAST_LOC;
+  await openFiles(loc === '__volumes__' ? '' : loc, { noPush: true });
+}
+async function fmPastePaths(paths, dest, mode, conflict) {
+  paths = Array.isArray(paths) ? paths.slice() : [];
+  if (!paths.length) return { ok: false };
+  if (!dest || dest === '__trash__' || dest === '__volumes__') return { ok: false };
+  if (FM_PASTE_BUSY) { toast('正在处理上一个粘贴任务，请稍候'); return { ok: false, busy: true }; }
+  FM_PASTE_BUSY = true;
+  fmUpdateSelButtons();
+  try {
+    let r = await fmPost('/api/fs/batch', { action: mode, paths, dest, conflict: conflict || 'ask' });
+    if (r && r.conflict) {
+      const choice = await fmChooseConflict(r);
+      if (!choice) { toast('已取消'); return { ok: false, cancelled: true }; }
+      r = await fmPost('/api/fs/batch', { action: mode, paths, dest, conflict: choice });
+    }
+    if (r && r.ok) {
+      const s = r.succeeded || 0, sk = r.skipped || 0;
+      toast((mode === 'move' ? '移动' : '粘贴') + '完成：成功 ' + s + ' 项' + (sk ? '，跳过 ' + sk + ' 项' : ''));
+      if (mode === 'move' && FM_CLIPBOARD && FM_CLIPBOARD.mode === 'cut'
+          && FM_CLIPBOARD.paths.length === paths.length && sk === 0) {
+        FM_CLIPBOARD = null;
+      }
+    } else {
+      const msg = (r && (r.error || (r.errors && r.errors[0]))) || '未知错误';
+      toast((mode === 'move' ? '移动' : '粘贴') + '未完成：' + msg);
+    }
+    await fmRefreshAfterChange();
+    return r || { ok: false };
+  } finally {
+    FM_PASTE_BUSY = false;
+    fmUpdateSelButtons();
+  }
+}
+async function fmPasteClipboard(dest) {
+  if (!FM_CLIPBOARD || !FM_CLIPBOARD.paths.length) {
+    toast('剪贴板为空：先选择项目并按 Ctrl+C 或 Ctrl+X');
+    return;
+  }
+  if (!dest || dest === '__trash__' || dest === '__volumes__') return;
+  // v4.61：剪贴板保存 cut/copy（用于展示与拖拽样式），/api/fs/batch 需要 move/copy。
+  const action = FM_CLIPBOARD.mode === 'cut' ? 'move' : 'copy';
+  await fmPastePaths(FM_CLIPBOARD.paths, dest, action, 'ask');
+}
+async function fmTrashSelection() {
+  const paths = [...FM_SELECTION];
+  if (!paths.length) return;
+  const single = paths.length === 1;
+  const name = paths[0].split('/').pop();
+  const ok = await fmDialog({
+    title: single ? '移入回收站' : '批量移入回收站',
+    body: single ? `确定将「${name}」移入回收站吗？删除后可在左侧「回收站」恢复。`
+                 : `确定将选中的 ${paths.length} 个项目移入回收站吗？删除后可在左侧「回收站」恢复。`,
+    okText: single ? '移入回收站' : '确认批量移入',
+    danger: true,
+  });
+  if (!ok) return;
+  const r = single ? await fmPost('/api/fs/trash', { path: paths[0] })
+                   : await fmPost('/api/fs/batch', { action: 'trash', paths });
+  if (r && r.ok) {
+    if (single) toast('已移入回收站：' + name);
+    else toast('已移入回收站 ' + (r.succeeded || 0) + ' 项' + (r.failed ? ('，失败 ' + r.failed + ' 项') : ''));
+  } else {
+    toast('移入回收站失败：' + ((r && (r.error || (r.errors && r.errors[0]))) || '未知错误'));
+  }
+  FM_TRASH_AT = 0;
+  FM_TRASH_LOADED = false;
+  await fmRefreshAfterChange();
+}
+async function fmTrashRestoreSelection() {
+  const ids = [...FM_TRASH_SELECTION];
+  if (!ids.length) return;
+  const r = await fmPost('/api/fs/trash/batch', { action: 'restore', ids });
+  if (r && r.ok) toast('已恢复 ' + (r.succeeded || 0) + ' 项');
+  else toast('批量恢复未完成：' + ((r && (r.error || (r.errors && r.errors[0]))) || '未知错误'));
+  FM_TRASH_SELECTION.clear();
+  FM_TRASH_AT = 0;
+  FM_TRASH_LOADED = false;
+  await fmRefreshAfterChange();
+}
+async function fmTrashDeleteSelection() {
+  const ids = [...FM_TRASH_SELECTION];
+  if (!ids.length) return;
+  const ok = await fmDialog({
+    title: '永久删除所选项目',
+    body: `彻底删除选中的 ${ids.length} 个回收站项目？此操作不可恢复。`,
+    okText: '永久删除所选',
+    danger: true,
+  });
+  if (!ok) return;
+  const r = await fmPost('/api/fs/trash/batch', { action: 'delete', ids });
+  if (r && r.ok) toast('已永久删除 ' + (r.succeeded || 0) + ' 项');
+  else toast('批量删除未完成：' + ((r && (r.error || (r.errors && r.errors[0]))) || '未知错误'));
+  FM_TRASH_SELECTION.clear();
+  FM_TRASH_AT = 0;
+  FM_TRASH_LOADED = false;
+  await fmRefreshAfterChange();
+}
+function fmKeydown(e) {
+  if (!document.getElementById('fmFileList') && !document.getElementById('fmTrashList')) return;
+  if (document.getElementById('fmOverlay')) return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  const loc = FM_LAST_LOC;
+  const key = e.key || '';
+  const mod = e.ctrlKey || e.metaKey;
+  if (key === 'Escape') {
+    if (document.getElementById('fmCtx')) fmCloseCtx();
+    else fmClearSelection();
+    e.preventDefault();
+    return;
+  }
+  if (document.getElementById('fmCtx')) return;
+  if (mod && !e.altKey && (key === 'a' || key === 'A')) { e.preventDefault(); fmToggleSelectAll(); return; }
+  if (mod && !e.altKey && (key === 'c' || key === 'C')) { e.preventDefault(); fmSetClipboard('copy'); return; }
+  if (mod && !e.altKey && (key === 'x' || key === 'X')) { e.preventDefault(); fmSetClipboard('cut'); return; }
+  if (mod && !e.altKey && (key === 'v' || key === 'V')) {
+    e.preventDefault();
+    if (loc && loc !== '__trash__' && loc !== '__volumes__') fmPasteClipboard(loc);
+    return;
+  }
+  if (e.altKey) return;
+  if (key === 'ArrowDown' || key === 'ArrowUp') { e.preventDefault(); fmMoveCursor(key === 'ArrowDown' ? 1 : -1, e.shiftKey); return; }
+  if (key === 'Enter') { e.preventDefault(); fmOpenSelected(); return; }
+  if (key === 'F2') {
+    e.preventDefault();
+    if (loc !== '__trash__' && loc !== '__volumes__') {
+      const sel = [...FM_SELECTION];
+      if (sel.length === 1) fmRename(sel[0], sel[0].split('/').pop());
+      else if (sel.length > 1) toast('重命名一次只能选择一个项目');
+    }
+    return;
+  }
+  if (key === 'Delete') {
+    e.preventDefault();
+    if (loc === '__trash__') fmTrashDeleteSelection();
+    else if (loc && loc !== '__volumes__') fmTrashSelection();
+    return;
+  }
+  if (key === 'Backspace') { e.preventDefault(); fmGoUp(); return; }
+}
+if (!FM_KEY_BOUND) {
+  FM_KEY_BOUND = true;
+  document.addEventListener('keydown', fmKeydown);
+}
 function fmShowCtx(ev, row, anchor) {
   ev.preventDefault();
   ev.stopPropagation();
@@ -2949,19 +3336,28 @@ function fmShowCtx(ev, row, anchor) {
   const path = row.dataset.path;
   const type = row.dataset.type;
   const name = row.dataset.name || path.split('/').pop();
+  const selected = [...FM_SELECTION];
+  const multi = selected.length > 1;
+  const count = multi ? selected.length : 1;
+  const hasClip = !!(FM_CLIPBOARD && FM_CLIPBOARD.paths.length);
+  const trashLabel = multi ? ('移入回收站 ' + count + ' 项') : ('移入回收站 ' + name);
   const m = document.createElement('div');
   m.id = 'fmCtx';
   m.className = 'fm-ctx';
   m.innerHTML = `<button type="button" data-ctx="open" aria-label="打开 ${escapeHtml(name)}">打开</button>
-    <button type="button" data-ctx="rename" data-rename-path="${escapeHtml(path)}" aria-label="重命名 ${escapeHtml(name)}">重命名</button>
-    <button type="button" data-ctx="copy" aria-label="复制路径 ${escapeHtml(name)}">复制路径</button>
-    <button type="button" data-ctx="props" data-props-path="${escapeHtml(path)}" aria-label="属性 ${escapeHtml(name)}">属性</button>
-    ${type === 'dir' ? '' : `<button type="button" data-ctx="send" aria-label="文件互传 ${escapeHtml(name)}">文件互传</button>`}
-    <button type="button" data-ctx="vault" aria-label="移入保密箱 ${escapeHtml(name)}">移入保密箱</button>
-    <button type="button" data-ctx="trash" data-trash-path="${escapeHtml(path)}" aria-label="移入回收站 ${escapeHtml(name)}" class="danger">移入回收站</button>`;
+    <button type="button" data-ctx="clipcopy" aria-label="复制 ${escapeHtml(multi ? count + ' 项' : name)}">复制${multi ? ' ' + count + ' 项' : ''}</button>
+    <button type="button" data-ctx="clipcut" aria-label="剪切 ${escapeHtml(multi ? count + ' 项' : name)}">剪切${multi ? ' ' + count + ' 项' : ''}</button>
+    ${type === 'dir' && hasClip ? `<button type="button" data-ctx="pastehere" aria-label="粘贴到此处 ${escapeHtml(name)}">粘贴到此处</button>` : ''}
+    ${!multi ? `<button type="button" data-ctx="rename" data-rename-path="${escapeHtml(path)}" aria-label="重命名 ${escapeHtml(name)}">重命名</button>` : ''}
+    <button type="button" data-ctx="copy" aria-label="复制路径 ${escapeHtml(name)}">复制路径${multi ? ' ' + count + ' 项' : ''}</button>
+    ${!multi ? `<button type="button" data-ctx="props" data-props-path="${escapeHtml(path)}" aria-label="属性 ${escapeHtml(name)}">属性</button>` : ''}
+    ${!multi && type !== 'dir' ? `<button type="button" data-ctx="send" aria-label="文件互传 ${escapeHtml(name)}">文件互传</button>` : ''}
+    ${!multi ? `<button type="button" data-ctx="vault" aria-label="移入保密箱 ${escapeHtml(name)}">移入保密箱</button>` : ''}
+    <button type="button" data-ctx="trash" data-trash-path="${escapeHtml(path)}" aria-label="${escapeHtml(trashLabel)}" class="danger">${escapeHtml(trashLabel)}</button>`;
   document.body.appendChild(m);
   const sc = 1;
-  const w = 170, h = type === 'dir' ? 205 : 240;
+  const w = 176;
+  const h = m.children.length * 34 + 14;
   let left, top;
   if (anchor && anchor.getBoundingClientRect) {
     const ar = anchor.getBoundingClientRect();
@@ -2983,41 +3379,184 @@ function fmShowCtx(ev, row, anchor) {
     fmCloseCtx();
     const act = b.dataset.ctx;
     if (act === 'open') { if (type === 'dir') openFiles(path); else openPath(path).catch(() => toast('打开失败')); }
+    else if (act === 'clipcopy') fmSetClipboard('copy');
+    else if (act === 'clipcut') fmSetClipboard('cut');
+    else if (act === 'pastehere') { if (FM_CLIPBOARD) fmPastePaths(FM_CLIPBOARD.paths, path, FM_CLIPBOARD.mode === 'cut' ? 'move' : 'copy', 'ask'); }
     else if (act === 'rename') fmRename(path, name);
-    else if (act === 'copy') { const ok = await fmCopyText(path); toast(ok ? '已复制路径：' + path : '复制路径失败'); }
+    else if (act === 'copy') {
+      const text = multi ? [...FM_SELECTION].join('\n') : path;
+      const ok = await fmCopyText(text);
+      toast(ok ? (multi ? ('已复制 ' + count + ' 项路径') : ('已复制路径：' + path)) : '复制路径失败');
+    }
     else if (act === 'props') fmShowProps(path);
-    else if (act === 'trash') fmTrashItem(path, name);
+    else if (act === 'trash') { if (FM_SELECTION.size > 1) fmTrashSelection(); else fmTrashItem(path, name); }
     else if (act === 'vault') vaultMovePaths([path], () => openFiles(state.cwd || path.split('/').slice(0, -1).join('/') || '/', { noPush: true }));
     else if (act === 'send') openTransfer(path);
   });
 }
-function fmUpdateSelButtons() {
-  const cp = document.getElementById('fmCopyPath');
-  const pr = document.getElementById('fmProps');
-  if (cp) cp.disabled = !FM_SELECTED;
-  if (pr) pr.disabled = !FM_SELECTED;
+function fmBindDropTargets(loc, vols) {
+  $$('[data-fm-drop-path]', $('#panelBody')).forEach(el => {
+    const dest = el.dataset.fmDropPath;
+    if (!dest) return;
+    el.addEventListener('dragover', ev => {
+      if (!FM_DRAG_PATHS.length) return;
+      ev.preventDefault();
+      try { ev.dataTransfer.dropEffect = (ev.ctrlKey || ev.metaKey) ? 'copy' : 'move'; } catch (e) {}
+      el.classList.add('fm-drop');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('fm-drop'));
+    el.addEventListener('drop', async ev => {
+      if (!FM_DRAG_PATHS.length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.classList.remove('fm-drop');
+      const paths = FM_DRAG_PATHS.slice();
+      const mode = (ev.ctrlKey || ev.metaKey) ? 'copy' : 'move';
+      FM_DRAG_PATHS = [];
+      if (paths.length) await fmPastePaths(paths, dest, mode, 'ask');
+    });
+  });
+  if (!loc || loc === '__volumes__' || loc === '__trash__') return;
+  $$('#fmFileList .frow.dir[data-path]', $('#panelBody')).forEach(row => {
+    const dest = row.dataset.path;
+    row.addEventListener('dragover', ev => {
+      if (!FM_DRAG_PATHS.length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      try { ev.dataTransfer.dropEffect = (ev.ctrlKey || ev.metaKey) ? 'copy' : 'move'; } catch (e) {}
+      row.classList.add('fm-drop');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('fm-drop'));
+    row.addEventListener('drop', async ev => {
+      if (!FM_DRAG_PATHS.length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      row.classList.remove('fm-drop');
+      const paths = FM_DRAG_PATHS.slice();
+      const mode = (ev.ctrlKey || ev.metaKey) ? 'copy' : 'move';
+      FM_DRAG_PATHS = [];
+      if (paths.length) await fmPastePaths(paths, dest, mode, 'ask');
+    });
+  });
+  const list = document.getElementById('fmFileList');
+  if (list) {
+    list.addEventListener('dragover', ev => {
+      if (!FM_DRAG_PATHS.length || ev.target.closest('.frow')) return;
+      ev.preventDefault();
+      list.classList.add('fm-drop');
+    });
+    list.addEventListener('dragleave', ev => {
+      if (!list.contains(ev.relatedTarget)) list.classList.remove('fm-drop');
+    });
+    list.addEventListener('drop', async ev => {
+      if (!FM_DRAG_PATHS.length || ev.target.closest('.frow')) return;
+      ev.preventDefault();
+      list.classList.remove('fm-drop');
+      const paths = FM_DRAG_PATHS.slice();
+      const mode = (ev.ctrlKey || ev.metaKey) ? 'copy' : 'move';
+      FM_DRAG_PATHS = [];
+      if (paths.length) await fmPastePaths(paths, loc, mode, 'ask');
+    });
+  }
 }
-
+/* v4.61 指针拖拽：WebKitGTK 原生 HTML5 DnD 在 QEMU 指针/触控板下不稳定，
+   改为用 pointerdown/move/up 实现跨目录/跨卷拖拽，同时让 AI 语义 drag 动作可直接驱动。 */
+let FM_PTR_DRAG = null;
+let FM_PTR_BOUND = false;
+let FM_SUPPRESS_CLICK_UNTIL = 0;
+function fmPointerDropTargetAt(x, y) {
+  let el = null;
+  try { el = document.elementFromPoint(x, y); } catch (e) {}
+  if (!el || !el.closest) return null;
+  const dz = el.closest('[data-fm-drop-path]');
+  if (dz && dz.dataset.fmDropPath) return { el: dz, dest: dz.dataset.fmDropPath };
+  const list = el.closest('#fmFileList');
+  if (!list) return null;
+  const fr = el.closest('.frow[data-path]');
+  if (fr) {
+    if (fr.classList.contains('dir')) return { el: fr, dest: fr.dataset.path };
+    return null;
+  }
+  if (FM_LAST_LOC && FM_LAST_LOC !== '__trash__' && FM_LAST_LOC !== '__volumes__') return { el: list, dest: FM_LAST_LOC };
+  return null;
+}
+function fmEndPointerDrag(ev, cancelled) {
+  const st = FM_PTR_DRAG;
+  FM_PTR_DRAG = null;
+  if (!st) return;
+  try { if (st.row) st.row.classList.remove('dragging'); } catch (e) {}
+  $$('.fm-drop', document).forEach(x => x.classList.remove('fm-drop'));
+  const body = document.body;
+  if (body) body.classList.remove('fm-dragging');
+  if (!st.active) return;
+  FM_SUPPRESS_CLICK_UNTIL = Date.now() + 450;
+  if (cancelled || !st.dest || !st.paths || !st.paths.length) return;
+  const mode = (ev && (ev.ctrlKey || ev.metaKey)) || st.copy ? 'copy' : 'move';
+  fmPastePaths(st.paths.slice(), st.dest, mode, 'ask');
+}
+function fmBindPointerDrag() {
+  if (FM_PTR_BOUND) return;
+  FM_PTR_BOUND = true;
+  document.addEventListener('pointermove', ev => {
+    const st = FM_PTR_DRAG;
+    if (!st) return;
+    const dx = Number(ev.clientX || 0) - st.x, dy = Number(ev.clientY || 0) - st.y;
+    if (!st.active) {
+      if (dx * dx + dy * dy < 64) return;
+      st.active = true;
+      const p = st.path;
+      if (!FM_SELECTION.has(p)) {
+        FM_SELECTION = new Set([p]);
+        FM_SEL_ANCHOR = p;
+        fmSyncRowSelection();
+      }
+      st.paths = [...FM_SELECTION];
+      st.copy = !!(ev.ctrlKey || ev.metaKey);
+      if (st.row) st.row.classList.add('dragging');
+      if (document.body) document.body.classList.add('fm-dragging');
+    }
+    if (ev.cancelable) { try { ev.preventDefault(); } catch (e) {} }
+    st.copy = !!(ev.ctrlKey || ev.metaKey);
+    const hit = fmPointerDropTargetAt(Number(ev.clientX || 0), Number(ev.clientY || 0));
+    const nextEl = hit ? hit.el : null;
+    st.dest = hit ? hit.dest : '';
+    if (st.hoverEl !== nextEl) {
+      if (st.hoverEl) st.hoverEl.classList.remove('fm-drop');
+      if (nextEl) nextEl.classList.add('fm-drop');
+      st.hoverEl = nextEl;
+    }
+  }, true);
+  document.addEventListener('pointerup', ev => fmEndPointerDrag(ev, false), true);
+  document.addEventListener('pointercancel', ev => fmEndPointerDrag(ev, true), true);
+  window.addEventListener('blur', () => { if (FM_PTR_DRAG) fmEndPointerDrag(null, true); });
+}
 function fmBindRowEvents(loc) {
+  fmBindPointerDrag();
   $$('.frow[data-path]', $('#panelBody')).forEach(row => {
+    row.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || (ev.target && ev.target.closest('.fbtn,input,textarea,select,button,a'))) return;
+      if (FM_PTR_DRAG) fmEndPointerDrag(null, true);
+      FM_PTR_DRAG = { row, path: row.dataset.path, x: ev.clientX, y: ev.clientY, active: false };
+    });
     row.addEventListener('click', ev => {
+      if (Date.now() < FM_SUPPRESS_CLICK_UNTIL) { ev.preventDefault(); ev.stopPropagation(); return; }
       if (ev.target.closest('.fbtn')) return;
-      const was = row.classList.contains('sel');
-      $$('.frow.sel', $('#panelBody')).forEach(x => x.classList.remove('sel'));
-      if (was) { FM_SELECTED = ''; }
-      else { row.classList.add('sel'); FM_SELECTED = row.dataset.path; }
-      fmUpdateSelButtons();
+      fmHandleRowClick(row, ev, loc);
     });
     row.addEventListener('dblclick', ev => {
+      if (Date.now() < FM_SUPPRESS_CLICK_UNTIL) { ev.preventDefault(); ev.stopPropagation(); return; }
       if (ev.target.closest('.fbtn')) return;
       if (row.dataset.type === 'dir') openFiles(row.dataset.path);
       else openPath(row.dataset.path).catch(() => toast('打开失败'));
     });
     row.addEventListener('contextmenu', ev => {
-      $$('.frow.sel', $('#panelBody')).forEach(x => x.classList.remove('sel'));
-      row.classList.add('sel');
-      FM_SELECTED = row.dataset.path;
-      fmUpdateSelButtons();
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!FM_SELECTION.has(row.dataset.path)) {
+        FM_SELECTION = new Set([row.dataset.path]);
+        FM_SEL_ANCHOR = row.dataset.path;
+        fmSyncRowSelection();
+      }
       fmShowCtx(ev, row);
     });
   });
@@ -3028,7 +3567,15 @@ function fmBindRowEvents(loc) {
   $$('.fbtn[data-more-path]', $('#panelBody')).forEach(b => {
     const row = b.closest('.frow[data-path]');
     if (!row) return;
-    b.addEventListener('click', ev => { ev.stopPropagation(); fmShowCtx(ev, row, b); });
+    b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (!FM_SELECTION.has(row.dataset.path)) {
+        FM_SELECTION = new Set([row.dataset.path]);
+        FM_SEL_ANCHOR = row.dataset.path;
+        fmSyncRowSelection();
+      }
+      fmShowCtx(ev, row, b);
+    });
     b.addEventListener('dblclick', ev => ev.stopPropagation());
   });
 }
@@ -3059,9 +3606,11 @@ async function fmRefreshDirList(loc) {
       }
     } else if (!FM_VIEW.q && clr) clr.remove();
   }
-  FM_SELECTED = '';
-  fmUpdateSelButtons();
+  FM_SELECTION.clear();
+  FM_SEL_ANCHOR = '';
+  fmSyncRowSelection();
   fmBindRowEvents(loc);
+  fmBindDropTargets(loc, FM_VOLUMES);
 }
 
 async function fmSetSearch(val) {
@@ -3106,7 +3655,13 @@ async function openFiles(path, opts) {
     if (FM_HIST.length > 50) FM_HIST.shift();
     FM_FUT = [];
   }
-  if (FM_LAST_LOC !== rawTarget) FM_SELECTED = '';
+  if (FM_LAST_LOC !== rawTarget) {
+    FM_SELECTION.clear();
+    FM_SEL_ANCHOR = '';
+    FM_TRASH_SELECTION.clear();
+    FM_TRASH_ANCHOR = '';
+    FM_DRAG_PATHS = [];
+  }
   openPanel('文件', `<button class="pbtn" id="btnMkdir" title="新建文件夹">${icon('plus')}</button>
                      <button class="pbtn" id="btnTransfer" title="文件互传">${icon('transfer')}</button>
                      <button class="pbtn" id="btnVault" title="保密箱">${icon('lock')}</button>
@@ -3174,25 +3729,34 @@ async function openFiles(path, opts) {
   const openUp = $('#fmOpenUp'); if (openUp) openUp.addEventListener('click', fmGoUp);
   const fmMkdir = $('#fmMkdir'); if (fmMkdir) fmMkdir.addEventListener('click', () => fmNewFolder(loc));
   const fmNewFile = $('#fmNewFile'); if (fmNewFile) fmNewFile.addEventListener('click', () => fmNewText(loc));
-  const cp = $('#fmCopyPath'); if (cp) cp.addEventListener('click', async () => {
-    if (!FM_SELECTED) return;
-    const ok = await fmCopyText(FM_SELECTED);
-    toast(ok ? '已复制路径：' + FM_SELECTED : '复制路径失败');
+  const copySel = $('#fmCopySel'); if (copySel) copySel.addEventListener('click', () => fmSetClipboard('copy'));
+  const cutSel = $('#fmCutSel'); if (cutSel) cutSel.addEventListener('click', () => fmSetClipboard('cut'));
+  const pasteBtn = $('#fmPasteBtn'); if (pasteBtn) pasteBtn.addEventListener('click', () => fmPasteClipboard(loc));
+  const copyPathBtn = $('#fmCopyPath'); if (copyPathBtn) copyPathBtn.addEventListener('click', fmCopySelectionPaths);
+  const trashBtn = $('#fmTrashBtn'); if (trashBtn) trashBtn.addEventListener('click', fmTrashSelection);
+  const selAll = $('#fmSelAll'); if (selAll) selAll.addEventListener('click', fmToggleSelectAll);
+  const selClear = $('#fmSelClear'); if (selClear) selClear.addEventListener('click', fmClearSelection);
+  const pr = $('#fmProps'); if (pr) pr.addEventListener('click', () => {
+    const sel = [...FM_SELECTION];
+    if (sel.length === 1) fmShowProps(sel[0]);
   });
-  const pr = $('#fmProps'); if (pr) pr.addEventListener('click', () => { if (FM_SELECTED) fmShowProps(FM_SELECTED); });
-  fmUpdateSelButtons();
 
   if (!isVol && !isTrash) {
     fmBindSearch(loc);
     fmBindRowEvents(loc);
+    fmBindDropTargets(loc, vols);
   } else if (isTrash) {
     const empty = $('#fmTrashEmpty'); if (empty) empty.addEventListener('click', fmTrashEmpty);
+    const rsel = $('#fmTrashRestoreSel'); if (rsel) rsel.addEventListener('click', fmTrashRestoreSelection);
+    const dsel = $('#fmTrashDeleteSel'); if (dsel) dsel.addEventListener('click', fmTrashDeleteSelection);
+    fmBindTrashRowEvents();
     $$('[data-trash-restore]', $('#panelBody')).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); fmTrashRestore(b.dataset.trashRestore); }));
     $$('[data-trash-delete]', $('#panelBody')).forEach(b => {
       const row = b.closest('.frow');
       b.addEventListener('click', ev => { ev.stopPropagation(); fmTrashDelete(b.dataset.trashDelete, row ? row.dataset.name : ''); });
     });
   }
+  fmSyncRowSelection();
 }
 
 async function openWithSystem(path) {
@@ -3619,6 +4183,16 @@ function applyUiPrefs() {
 let SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
 try { SET_PREFS = Object.assign(SET_PREFS, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
 function saveSetPrefs() { try { localStorage.setItem(SET_PREF_KEY, JSON.stringify(SET_PREFS)); } catch (e) {} }
+// v4.61：仅合并写入单个偏好项，避免长期运行的桌面外壳用过期的内存 SET_PREFS 覆盖设置 iframe 刚保存的值。
+function patchStoredPrefs(patch) {
+  try {
+    let cur = {};
+    try { cur = JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}') || {}; } catch (e) {}
+    Object.assign(cur, patch || {});
+    localStorage.setItem(SET_PREF_KEY, JSON.stringify(cur));
+    Object.assign(SET_PREFS, patch || {});
+  } catch (e) {}
+}
 
 let SET_STACK = [];
 let SET_CLOCK_TIMER = null;
@@ -4496,7 +5070,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.60 · Wisp</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.61 · Xenia</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -4509,7 +5083,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.60'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.61'}</span>`, noArrow: true });
   },
 };
 
@@ -5858,7 +6432,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.60 · Wisp</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.61 · Xenia</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -6336,12 +6910,20 @@ window.ploxRefreshAppearance = function(d) {
   if (d && d.scheme) SET_PREFS.scheme = d.scheme;
   if (d && typeof d.wallDim === 'number') SET_PREFS.wallDim = d.wallDim;
   applyUiPrefs();
+  try { if (typeof authStartIdle === 'function') authStartIdle(); } catch (e) {}
   if (d && d.wall && typeof d.wall === 'object') {
     WALLPAPER = { has: !!d.wall.has, url: d.wall.url || '', name: d.wall.name || '', ts: d.wall.ts || 0 };
     applyWallpaper();
   } else {
     loadWallpaper();
   }
+};
+// v4.61：设置 iframe 通过 prefs-patch 通知后，主壳只重载偏好并重新安排空闲锁定计时器。
+window.ploxReloadPrefs = function() {
+  if (IS_EMBED) return;
+  try { SET_PREFS = Object.assign({}, SET_PREF_DEFAULT, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
+  applyUiPrefs();
+  try { if (typeof authStartIdle === 'function') authStartIdle(); } catch (e) {}
 };
 if (!IS_EMBED) {
 applyUiPrefs();
@@ -7227,6 +7809,8 @@ function authStartIdle() {
   AUTH.idleTimer = null;
   if (!AUTH.loggedIn || AUTH.locked) return;
   let mins = Number(SET_PREFS.screenTimeout ?? '5');
+  // Explicit “永不” in Security > 自动锁屏 must win over the power policy's screen-off minutes.
+  if (Number.isFinite(mins) && mins === 0) return;
   try {
     const pm = activeScreenOffMin();
     if (pm !== null && pm > 0) mins = pm;
@@ -7503,7 +8087,10 @@ SET_PAGES.security = {
       b.classList.toggle('on', b.dataset.lockMin === mins);
       b.onclick = () => {
         SET_PREFS.screenTimeout = b.dataset.lockMin;
-        saveSetPrefs(); authStartIdle(); settingsShow('security', false);
+        saveSetPrefs();
+        embedPost({ type: 'prefs-patch', patch: { screenTimeout: SET_PREFS.screenTimeout } });
+        if (!IS_EMBED) authStartIdle();
+        settingsShow('security', false);
         toast(Number(b.dataset.lockMin) ? `自动锁屏：${b.textContent}` : '已关闭自动锁屏');
       };
     });
@@ -8561,7 +9148,13 @@ async function lightweightReclaim() {
 async function refreshLockLook() {
   try {
     const lw = await api('/api/extras/lock-wallpaper').catch(() => null);
-    if (lw && lw.ok) { LOCK_LOOK = { wallpaper: lw.wallpaper || '', type: lw.type || 'default' }; SET_PREFS.lockWallpaper = lw.wallpaper || ''; saveSetPrefs(); applyLockLook(); }
+    if (lw && lw.ok) {
+      const nw = lw.wallpaper || '', nt = lw.type || 'default';
+      LOCK_LOOK = { wallpaper: nw, type: nt };
+      // v4.61：只更新 lockWallpaper，不把桌面外壳启动时的旧 screenTimeout 等偏好整包写回 localStorage。
+      if (String(SET_PREFS.lockWallpaper || '') !== String(nw)) patchStoredPrefs({ lockWallpaper: nw });
+      applyLockLook();
+    }
   } catch (e) {}
 }
 
@@ -8943,7 +9536,9 @@ extendSetPage('battery', () => {
       POWER_POLICY = { policy: r.policy, active: r.active || 'plugged', governor: r.governor, battery: r.battery };
       const act = POWER_POLICY.active || 'plugged';
       SET_PREFS.screenTimeout = String(payload[act].screenOff);
-      saveSetPrefs(); authStartIdle();
+      saveSetPrefs();
+      embedPost({ type: 'prefs-patch', patch: { screenTimeout: SET_PREFS.screenTimeout } });
+      if (!IS_EMBED) authStartIdle();
       toast('电源策略已保存' + (r.governor_applied ? '，CPU 调频已应用' : '，CPU 调频需 root 权限（已尽量应用）'));
       settingsShow('battery', false);
     } else toast((r && r.error) || '保存失败');
@@ -9110,7 +9705,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.60')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.61')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

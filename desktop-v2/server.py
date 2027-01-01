@@ -7,6 +7,7 @@ over a loopback-only HTTP API.
 
 import base64
 import email
+import errno
 from datetime import datetime, timezone
 import glob
 import grp
@@ -563,7 +564,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.60 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.61 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -789,7 +790,8 @@ def ai_capabilities():
                       "/api/storage/volumes", "/api/fs/volumes",
                       "/api/fs/mkdir", "/api/fs/touch", "/api/fs/rename", "/api/fs/properties",
                       "/api/fs/trash", "/api/fs/trash/list", "/api/fs/trash/restore",
-                      "/api/fs/trash/delete", "/api/fs/trash/empty"],
+                      "/api/fs/trash/delete", "/api/fs/trash/empty",
+                      "/api/fs/batch", "/api/fs/trash/batch"],
     }
 
 
@@ -882,7 +884,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.60"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.61"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1236,7 +1238,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.60")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.61")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2202,7 +2204,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.60",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.61",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4023,7 +4025,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.60", "pretty": "ploxOS v4.60 (Wisp)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.61", "pretty": "ploxOS v4.61 (Xenia)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6172,7 +6174,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.60"),
+        "version": current_version().get("version", "4.61"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7421,7 +7423,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.60")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.61")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7526,7 +7528,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.60")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.61")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -8118,6 +8120,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(fs_trash_empty())
         if path == "/api/fs/trash/list":
             return self._json(fs_trash_list())
+        if path == "/api/fs/trash/batch":
+            r = fs_trash_batch(data.get("ids"), data.get("action", "delete"))
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/fs/batch":
+            act = str(data.get("action") or "").strip().lower()
+            if act == "trash":
+                r = fs_batch_trash(data.get("paths"))
+            elif act in ("copy", "move"):
+                r = fs_batch_paste(data.get("paths"), data.get("dest", ""), act, data.get("conflict", "ask"))
+            else:
+                r = {"ok": False, "error": "未知批量操作（支持 trash/copy/move）"}
+            return self._json(r, 200 if r.get("ok") else 400)
         if path == "/api/fs/rename_sequence":
             return self._json(fs_rename_sequence(data))
         if path == "/api/fs/find_large":
@@ -9059,6 +9073,278 @@ def fs_trash_empty():
         return {"ok": False, "cleared": cleared, "total": len(still), "errors": errors}
     _trash_save([])
     return {"ok": True, "cleared": cleared, "total": 0, "errors": []}
+
+
+# ---------------- v4.61 (Xenia)：批量操作、复制/剪切/粘贴与冲突处理 ----------------
+_FS_BATCH_MAX = 200
+
+
+def _fs_guard_dir_dest(raw):
+    """校验粘贴/拖拽的目标目录：允许主目录及其子目录、/media、/mnt、/tmp 下的子目录。"""
+    p, err = _fs_norm_path(raw)
+    if err:
+        return None, err
+    if not os.path.isdir(p):
+        return None, "目标不是文件夹"
+    real = os.path.realpath(p)
+    home_real = os.path.realpath(HOME)
+    allowed = (real == home_real or real.startswith(home_real + os.sep)
+               or real.startswith("/media/") or real.startswith("/mnt/") or real.startswith("/tmp/"))
+    if not allowed:
+        return None, "只能粘贴到主目录、/media、/mnt 或 /tmp 下的文件夹"
+    tops = {"/", "/home", "/tmp", "/media", "/mnt", "/home/user"}
+    try:
+        real_tops = {os.path.realpath(x) for x in tops}
+    except Exception:
+        real_tops = set()
+    if p in tops or real in real_tops:
+        return None, "不能粘贴到这个受保护路径"
+    if not os.access(real, os.W_OK):
+        return None, "没有权限：目标位置是只读卷或当前用户不可写"
+    return p, ""
+
+
+def _fs_unique_target(dest_dir, name, is_dir, reserved=None):
+    reserved = reserved or set()
+    def taken(cand):
+        return cand in reserved or os.path.lexists(os.path.join(dest_dir, cand))
+    if not taken(name):
+        return name
+    if is_dir or not os.path.splitext(name)[1]:
+        stem, ext = name, ""
+    else:
+        stem, ext = os.path.splitext(name)
+    for i in range(2, 10000):
+        cand = "%s (%d)%s" % (stem, i, ext)
+        if not taken(cand):
+            return cand
+    raise OSError("无法生成不冲突的名称")
+
+
+def _fs_remove_any(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.unlink(path)
+
+
+def fs_batch_paste(paths, dest, mode="copy", conflict="ask"):
+    """批量复制/移动：逐项汇报结果；ask/error 冲突预检不落盘，rename 自动保留两者，skip 跳过，overwrite 覆盖。"""
+    mode = str(mode or "").strip().lower()
+    if mode not in ("copy", "move"):
+        return {"ok": False, "error": "未知粘贴方式（copy/move）"}
+    conflict = str(conflict or "ask").strip().lower()
+    if conflict not in ("ask", "error", "rename", "skip", "overwrite"):
+        conflict = "ask"
+    if not isinstance(paths, list):
+        return {"ok": False, "error": "paths 必须是数组"}
+    if not paths:
+        return {"ok": False, "error": "没有选择任何项目"}
+    if len(paths) > _FS_BATCH_MAX:
+        return {"ok": False, "error": "单次最多处理 %d 个项目" % _FS_BATCH_MAX}
+    dest_dir, derr = _fs_guard_dir_dest(dest)
+    if derr:
+        return {"ok": False, "error": derr}
+    pre_errors = []
+    sources = []
+    seen = set()
+    for raw in paths:
+        if not isinstance(raw, str):
+            pre_errors.append({"path": "", "ok": False, "error": "路径参数不合法"})
+            continue
+        p, err = _fs_guard_write(raw, reject_common=True)
+        if not err and not os.path.lexists(p):
+            err = "文件或文件夹不存在"
+        if not err and os.path.islink(p):
+            err = "不允许复制或移动符号链接"
+        if err:
+            pre_errors.append({"path": raw, "name": os.path.basename(str(raw).rstrip("/")), "ok": False, "error": err})
+            continue
+        if p in seen:
+            continue
+        seen.add(p)
+        sources.append(p)
+    # 若同时选择了父目录与其中的子项，只保留父目录，避免重复复制
+    pruned = []
+    for p in sources:
+        nested = False
+        for q in sources:
+            if p != q and p.startswith(q.rstrip("/") + "/") and os.path.isdir(q) and not os.path.islink(q):
+                nested = True
+                break
+        if not nested:
+            pruned.append(p)
+    sources = pruned
+    # 冲突预检（ask/error 不修改任何文件）
+    conflicts = []
+    seen_names = set()
+    if conflict in ("ask", "error"):
+        for src in sources:
+            name = os.path.basename(src.rstrip("/"))
+            target = os.path.join(dest_dir, name)
+            self_move = (mode == "move" and os.path.normpath(target) == os.path.normpath(src))
+            if not self_move and (os.path.lexists(target) or name in seen_names):
+                conflicts.append({"source": src, "name": name, "target": target,
+                                  "kind": "dir" if os.path.isdir(src) else "file"})
+            seen_names.add(name)
+        if conflicts:
+            return {"ok": False, "conflict": True, "mode": mode, "dest": dest_dir,
+                    "conflict_policy": conflict, "conflicts": conflicts,
+                    "error": "目标位置已存在同名项目（%d 项）" % len(conflicts),
+                    "items": list(pre_errors), "total": len(sources) + len(pre_errors),
+                    "succeeded": 0, "skipped": 0, "failed": len(pre_errors)}
+    items = list(pre_errors)
+    succeeded = skipped = 0
+    failed = len(pre_errors)
+    reserved = set()
+    for src in sources:
+        name = os.path.basename(src.rstrip("/"))
+        is_dir = os.path.isdir(src) and not os.path.islink(src)
+        target = os.path.join(dest_dir, name)
+        if os.path.normpath(target) == os.path.normpath(src):
+            if mode == "move":
+                items.append({"source": src, "name": name, "ok": True, "skipped": True,
+                              "reason": "already_in_dest", "target": target, "kind": "dir" if is_dir else "file"})
+                skipped += 1
+                continue
+            if conflict == "skip":
+                items.append({"source": src, "name": name, "ok": True, "skipped": True,
+                              "reason": "exists", "target": target, "kind": "dir" if is_dir else "file"})
+                skipped += 1
+                continue
+            if conflict == "rename":
+                pass  # 后续统一按重命名处理
+            else:
+                items.append({"source": src, "name": name, "ok": False,
+                              "error": "不能覆盖源文件或文件夹自身", "target": target})
+                failed += 1
+                continue
+        exists = os.path.lexists(target) or name in reserved
+        if exists and conflict == "skip":
+            items.append({"source": src, "name": name, "ok": True, "skipped": True,
+                          "reason": "exists", "target": target, "kind": "dir" if is_dir else "file"})
+            skipped += 1
+            continue
+        if exists and (conflict == "rename" or (conflict == "overwrite" and name in reserved)):
+            try:
+                newname = _fs_unique_target(dest_dir, name, is_dir, reserved)
+            except Exception as e:
+                items.append({"source": src, "name": name, "ok": False, "error": _fs_err(e), "target": target})
+                failed += 1
+                continue
+            target = os.path.join(dest_dir, newname)
+            name = newname
+        # 防止把目录复制/移动进它自身或子目录
+        real_src = os.path.realpath(src)
+        real_dest_dir = os.path.realpath(dest_dir)
+        if real_dest_dir == real_src or real_dest_dir.startswith(real_src + os.sep):
+            items.append({"source": src, "name": name, "ok": False,
+                          "error": "不能复制或移动到自身或子目录", "target": target})
+            failed += 1
+            continue
+        reserved.add(name)
+        stage = None
+        try:
+            exists_target = os.path.lexists(target)
+            if mode == "move" and not exists_target:
+                try:
+                    os.rename(src, target)
+                    items.append({"source": src, "name": name, "ok": True,
+                                  "action": "moved", "target": target, "kind": "dir" if is_dir else "file"})
+                    succeeded += 1
+                    continue
+                except OSError as e:
+                    if getattr(e, "errno", None) != errno.EXDEV:
+                        raise
+            token = secrets.token_hex(6)
+            stage = os.path.join(dest_dir, ".ploxos-stage-%s" % token)
+            if is_dir:
+                shutil.copytree(src, stage, symlinks=True)
+            else:
+                shutil.copy2(src, stage)
+            if exists_target:
+                _fs_remove_any(target)
+            os.rename(stage, target)
+            stage = None
+            if mode == "move":
+                try:
+                    _fs_remove_any(src)
+                except Exception as e:
+                    items.append({"source": src, "name": name, "ok": False, "partial": True, "target": target,
+                                  "error": "已复制到目标位置，但删除源失败：" + _fs_err(e)})
+                    failed += 1
+                    continue
+            items.append({"source": src, "name": name, "ok": True,
+                          "action": ("copied" if mode == "copy" else "moved"),
+                          "target": target, "kind": "dir" if is_dir else "file"})
+            succeeded += 1
+        except Exception as e:
+            if stage and os.path.lexists(stage):
+                try:
+                    _fs_remove_any(stage)
+                except Exception:
+                    pass
+            items.append({"source": src, "name": name, "ok": False, "error": _fs_err(e), "target": target})
+            failed += 1
+    return {"ok": failed == 0, "mode": mode, "dest": dest_dir, "conflict_policy": conflict,
+            "items": items, "total": len(items), "succeeded": succeeded,
+            "skipped": skipped, "failed": failed, "errors": [x.get("error") for x in items if not x.get("ok")]}
+
+
+def fs_batch_trash(paths):
+    """批量移入回收站：逐项汇报成功/失败，不因单个失败中断整批。"""
+    if not isinstance(paths, list):
+        return {"ok": False, "error": "paths 必须是数组"}
+    if not paths:
+        return {"ok": False, "error": "没有选择任何项目"}
+    if len(paths) > _FS_BATCH_MAX:
+        return {"ok": False, "error": "单次最多处理 %d 个项目" % _FS_BATCH_MAX}
+    items = []
+    succeeded = failed = 0
+    for raw in paths:
+        r = fs_trash(raw)
+        if r.get("ok"):
+            succeeded += 1
+            it = r.get("item") or {}
+            items.append({"path": it.get("original", raw), "name": it.get("name", ""),
+                          "ok": True, "id": it.get("id", ""), "item": it})
+        else:
+            failed += 1
+            items.append({"path": raw if isinstance(raw, str) else "", "ok": False,
+                          "error": r.get("error", "移入回收站失败")})
+    return {"ok": failed == 0, "items": items, "total": len(items),
+            "succeeded": succeeded, "failed": failed,
+            "errors": [x.get("error") for x in items if not x.get("ok")]}
+
+
+def fs_trash_batch(ids, action="delete"):
+    """回收站批量恢复或永久删除：逐项汇报，不因单个失败中断整批。"""
+    action = str(action or "delete").strip().lower()
+    if action not in ("delete", "restore"):
+        return {"ok": False, "error": "未知回收站批量操作（delete/restore）"}
+    if not isinstance(ids, list):
+        return {"ok": False, "error": "ids 必须是数组"}
+    if not ids:
+        return {"ok": False, "error": "没有选择任何项目"}
+    if len(ids) > _FS_BATCH_MAX:
+        return {"ok": False, "error": "单次最多处理 %d 个项目" % _FS_BATCH_MAX}
+    items = []
+    succeeded = failed = 0
+    for raw_id in ids:
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            failed += 1
+            items.append({"id": "", "ok": False, "error": "缺少回收站条目编号"})
+            continue
+        r = fs_trash_delete(raw_id) if action == "delete" else fs_trash_restore(raw_id)
+        if r.get("ok"):
+            succeeded += 1
+            items.append({"id": raw_id, "ok": True, "path": r.get("path", ""), "item": r.get("item")})
+        else:
+            failed += 1
+            items.append({"id": raw_id, "ok": False, "error": r.get("error", "操作失败")})
+    return {"ok": failed == 0, "action": action, "items": items, "total": len(ids),
+            "succeeded": succeeded, "failed": failed,
+            "errors": [x.get("error") for x in items if not x.get("ok")]}
 
 
 def read_file(path):

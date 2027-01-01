@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.60 · Wisp**
+- 桌面版本：**v4.61 · Xenia**
+- v4.61 更新：文件管理器升级为「批量操作 + 剪贴板 + 拖拽 + 快捷键」——支持 Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除，工具栏/右键/批量栏可批量复制、剪切、复制路径、移入回收站，侧栏回收站支持多选、批量恢复与批量永久删除；新增剪贴板 Ctrl+C/Ctrl+X/Ctrl+V 跨目录/跨卷复制与移动（同卷 rename，跨卷先复制到 `.ploxos-stage-<hex>` 校验成功再删除源），拖拽行到文件夹、侧栏快速访问或已挂载磁盘完成移动，按住 Ctrl 拖拽复制；目标同名时弹出冲突选择（保留两者自动重命名 / 跳过 / 覆盖确认 / 取消），批量接口逐项汇报成功失败；快捷键 ↑↓/Shift+↑↓、Enter、F2、Delete、Ctrl+C/X/V、Ctrl+A、Esc、Backspace；新增 `POST /api/fs/batch`（trash/copy/move，`conflict` 策略）与 `POST /api/fs/trash/batch`（restore/delete），严格拒绝软链源、受保护路径、自身子目录与覆盖源；修复自动锁屏「永不」被桌面外壳过期偏好写回、AI 语义组合键 `ctrl+x/c/v` 不解析与 WebKitGTK 原生拖拽不稳定问题；159 项单测与最终 ISO QEMU/OVMF 真机 43/43 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.60 更新：文件管理器升级为「文件操作与目录搜索」——在「此电脑」多磁盘视图与逐层深入目录的基础上，新增目录内即时搜索（300ms 防抖、Esc 清空、可切换含子文件夹递归搜索）、按名称/大小/修改时间/类型升降序排序与显示隐藏文件开关；工具栏/右键菜单支持新建文件夹、新建文本文件、重命名（拒绝非法名、同名冲突不覆盖）、复制路径与属性弹窗（名称/类型/大小/修改时间/权限/所有者/挂载卷/完整路径）；删除改为移入回收站 `~/.local/share/ploxOS/Trash`（`items/<id>/<原文件名>` + 0600 原子 `index.json` 记录原路径/时间/大小），侧栏「回收站」支持列表、恢复（不覆盖原位置）、单条永久删除与清空；后端新增 `GET /api/fs/properties`、`GET /api/fs/trash/list`、`POST /api/fs/trash`、`/api/fs/trash/restore`、`/api/fs/trash/delete`、`/api/fs/trash/empty`、`POST /api/fs/properties`，扩展 `/api/fs/list` 支持 `hidden/q/sort/order/recursive/limit`，`/api/fs/mkdir`/`touch`/`rename` 加入严格路径校验（`/home/user`→`/home/nova` 归一化、拒绝 `..`/NUL/非法名/受保护目录、realpath 防软链逃逸、不覆盖已有目标）；旧 `/api/fs/delete` 保持 AI 适配器永久删除语义；`ai_bridge.js` 增加 DOM 变更观察加速语义目标刷新；154 项单测与最终 ISO QEMU/OVMF 真机 37/37 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷；修复 `/etc/os-release` 等系统版本标识统一到 4.60 / Wisp。
 - v4.59 更新：文件管理器升级为 **Windows 风格「此电脑」磁盘视图**——新增 `GET /api/storage/volumes`（别名 `/api/fs/volumes`）列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/整盘，提供真实容量/已用/剩余/百分比、文件系统、设备、只读与挂载状态（过滤 zram/swap 伪磁盘）；文件管理器默认打开「此电脑」，左侧快速访问 + 磁盘卷导航，右侧设备与驱动器卡片，支持后退/前进/上一级/此电脑/刷新与可点击面包屑，双击文件夹逐层深入（`此电脑 › 系统盘 › home › nova › Desktop`、`此电脑 › DATA › 文档 › ploxOS资料`），未挂载卷点击调用 `/api/disk/mount` 挂载后自动打开；桌面「存储」卡片改为 6 秒轮播全部磁盘卷（圆点/←→ 切换，不再固定根盘），点击打开当前卷或挂载未挂载卷；`GET /api/ai/history` 支持 `q/status/limit` 筛选与全量统计，新增 `POST /api/ai/history/delete` 单条删除，历史记录新增唯一 `history_id` 修复重复任务 id 串条，AI 工作台历史面板支持搜索/状态筛选/统计/详情展开/重跑/删除；148 项单测与最终 ISO QEMU/OVMF 真机 34/34 检查通过，重建 zstd squashfs、ISO、zip 与分卷。
 - v4.58 更新：新增 **AI 任务历史记录与一键重跑**——任务结束（done/error/cancelled）自动把目标、状态、进度、起止时间、摘要、错误与步骤快照持久化到 `~/.config/ploxos/ai-history.json`（0600，原子写入，最多保留最近 30 条并自动淘汰最早记录；文件损坏自动重置，写入失败不影响主任务）；新增 `GET /api/ai/history` 与 `POST /api/ai/history/clear` 接口；AI 工作台左侧任务面板新增可展开/收起的「任务历史」列表（状态/时间/目标/摘要 + 重跑/清空）；主桌面任务卡在空闲或任务完成后显示最近一次结果摘要与「再运行一次」按钮，重跑经 `/api/ai/operate {goal, source:"history"}` 重新进入统一五阶段流程，并保留发起来源 `ai_chat`/`history` 与任务 ID；140 项单测与最终 ISO QEMU/OVMF 真机验证（两次规则任务完成、历史来源 ai_chat/history、清空落盘）通过，重建 squashfs、ISO、zip 与分卷。
@@ -101,13 +102,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.60-amd64.iso -boot d
+  -cdrom ploxOS-v4.61-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.60-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.61-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -143,6 +144,26 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## 文件管理器批量操作与拖拽（v4.61）
+
+### 多选、批量操作与回收站批量
+- 文件管理器列表支持 Ctrl 点击多选、Shift 范围选择、Ctrl+A 全选、Esc 清除；`FM_SELECTION` 与批量栏 `fmBatchBar` 实时显示已选数量与名称；工具栏与右键菜单支持批量复制、剪切、复制路径、移入回收站。
+- 回收站视图支持行多选（`FM_TRASH_SELECTION`），工具栏「恢复所选」「永久删除所选」调用 `POST /api/fs/trash/batch` 批量恢复（不覆盖原位置已有文件）或永久删除所选并刷新列表与侧栏角标。
+
+### 剪贴板、冲突选择与批量 API
+- 应用内剪贴板 `FM_CLIPBOARD` 保存路径与 `copy`/`cut` 模式；Ctrl+C / Ctrl+X 设置，Ctrl+V 或「粘贴」按钮把内容粘贴到当前目录；`cut` 正确映射为后端 `move`。
+- `POST /api/fs/batch` 支持 `action:"trash"|"copy"|"move"`、`paths`（上限 200）、`dest`、`conflict:"ask"|"error"|"rename"|"skip"|"overwrite"`；同名冲突弹窗 `.fm-choice` 提供「保留两者（自动重命名）」「跳过目标项目」「覆盖目标项目」「取消」，覆盖/跳过/重命名后逐项汇报结果。
+- 同卷移动直接 `rename`；跨卷移动先复制到目标卷 `.ploxos-stage-<hex>` 临时目录校验成功再删除源；目录递归复制；父项/子项同时选中时剪除子项；拒绝软链源、受保护目标、自身子目录、同名源覆盖与越界路径。
+
+### 指针拖拽与快捷键
+- 行支持自有 pointer 事件拖拽（`data-fm-drag="pointer"`、`FM_PTR_DRAG`、`fmPointerDropTargetAt`、`fmBindPointerDrag`、`fmEndPointerDrag`），可拖到文件夹行、侧栏快速访问/磁盘卷或当前目录空白处；按住 Ctrl 拖拽为复制；`.dragging`/`.fm-drop` 高亮，拖拽结束后短暂抑制误触单击/双击。
+- 快捷键：↑/↓ 移动选择、Shift+↑/↓ 扩展选择、Enter 打开、F2 重命名、Delete 移入回收站（回收站内为永久删除所选）、Ctrl+C/X/V、Ctrl+A、Esc、Backspace 上一级；搜索框/输入框聚焦时不抢占。
+- `ai_bridge.js` 修复组合键解析（`key` 含 `+` 始终拆分 ctrl/shift/alt/meta，即使 `plox_ai` 附带默认 `modifiers` 对象）。
+
+### 自动锁屏持久化与真机
+- `shell/app.js` 新增 `patchStoredPrefs(patch)`，`refreshLockLook()` 只合并写变化的 `lockWallpaper`，不再整包覆盖 `screenTimeout`；设置页修改自动锁屏/电源策略后通过 `prefs-patch` 通知桌面主壳，`wm.js` 合并 localStorage 并调用 `ploxReloadPrefs()` 重载偏好、`authStartIdle()` 重置空闲计时器。
+- 全量 **159 tests OK**（新增 `tests/test_v461_file_batch.py` 5 项）；QEMU/OVMF 真机 `verify_v461.py` **43/43 通过**：版本 4.61、28 个端点、此电脑/存储卡片轮播回归、自动锁屏「永不」约 8 分钟不黑屏、多选/批量回收与恢复、复制粘贴与冲突四选项、F2、Enter/Backspace、Ctrl+X/V 移动、Ctrl+C/V 复制目录、QMP 真实拖拽移动、Delete 批量永久删除、AI 规则任务 20.9s done 并生成 496 字节 `自我介绍.txt`。详见 `docs/REPORT-v4.61.md`。
 
 ## 文件管理器文件操作与目录搜索（v4.60）
 
@@ -268,5 +289,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.61.md](docs/CHANGELOG-v4.61.md) · [docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)
