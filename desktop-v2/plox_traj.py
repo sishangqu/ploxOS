@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ploxOS 真实轨迹数据闭环与拒绝采样工具（v4.57）
+"""ploxOS 真实轨迹数据闭环与拒绝采样工具（v4.58）
 
 - TrajectoryStore：把真实宿主/ploxOS 中成功任务的逐步状态→动作写入 JSONL；
 - TrajectoryStore.export_sft()：过滤成功轨迹并导出与训练脚本一致的 SFT JSONL；

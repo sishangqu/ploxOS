@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ploxOS RAG 系统工具库（v4.57）
+"""ploxOS RAG 系统工具库（v4.58）
 
 一个零第三方依赖的本地检索库，把 ploxOS AI 操作层的系统工具/内置应用语义接口
 做成可检索的 RAG 知识库，供小模型（如 Qwen3.5-2B）在长任务中按需取用，避免
@@ -303,7 +303,7 @@ class PloxRAG:
                 "title": title, "text": title + "：" + body, "desc": body,
             })
         trajs = _load_seed_trajectories()
-        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.57"}, trajectories=trajs)
+        return cls(docs=docs, apps=apps, meta={"source": "server.py:AI_DESK_APPS", "version": "4.58"}, trajectories=trajs)
 
     @classmethod
     def from_json(cls, path=None):

@@ -1747,6 +1747,123 @@
   }
 
   let AI_DESK_STEPS_SIG = '';
+  let AI_HISTORY = [];
+  let AI_HISTORY_SIG = '';
+  let AI_HISTORY_OPEN = true;
+  let AI_HISTORY_FETCH_AT = 0;
+
+  function aiHistoryStateLabel(status) {
+    return status === 'done' ? '已完成' : (status === 'cancelled' ? '已取消' : '未完成');
+  }
+  function aiHistoryTimeText(item) {
+    const ts = Number(item && (item.finished_at || item.recorded_at || item.started_at)) || 0;
+    if (!ts) return '';
+    try {
+      const d = new Date(ts * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      const now = new Date();
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      return (sameDay ? '' : pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    } catch (e) { return ''; }
+  }
+  function renderAIHistory() {
+    const box = document.getElementById('aiDeskHistory');
+    if (!box) return;
+    const items = Array.isArray(AI_HISTORY) ? AI_HISTORY : [];
+    const show = AI_HISTORY_OPEN;
+    const sig = items.map(it => [it && it.id || '', it && it.status || '', it && it.goal || '',
+      it && (it.summary || it.error) || '', it && (it.finished_at || it.recorded_at) || '',
+      it && it.progress || ''].join('\u0001')).join('\u0002') +
+      '|' + items.length + '|' + (AI_TASK_ACTIVE ? '1' : '0') + '|' + (show ? '1' : '0');
+    if (sig === AI_HISTORY_SIG) return;
+    AI_HISTORY_SIG = sig;
+    const toggle = document.getElementById('aiDeskHistToggle');
+    if (toggle) {
+      toggle.textContent = show ? '收起' : '展开';
+      toggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+    }
+    box.hidden = !show;
+    box.textContent = '';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ai-hist-empty';
+      empty.textContent = '暂无任务历史';
+      box.appendChild(empty);
+      return;
+    }
+    items.slice(0, 30).forEach((it, idx) => {
+      if (!it || !it.goal) return;
+      const status = ['done', 'cancelled', 'error'].indexOf(it.status) >= 0 ? it.status : 'done';
+      const row = document.createElement('div');
+      row.className = 'ai-hist-item ' + status;
+      const main = document.createElement('div');
+      main.className = 'ai-hist-main';
+      const top = document.createElement('div');
+      top.className = 'ai-hist-top';
+      const badge = document.createElement('span');
+      badge.className = 'ai-hist-status ' + status;
+      badge.textContent = aiHistoryStateLabel(status);
+      const time = document.createElement('span');
+      time.className = 'ai-hist-time';
+      time.textContent = aiHistoryTimeText(it);
+      top.appendChild(badge);
+      if (time.textContent) top.appendChild(time);
+      const goal = document.createElement('div');
+      goal.className = 'ai-hist-goal';
+      goal.textContent = it.goal;
+      goal.title = it.goal;
+      const sum = document.createElement('div');
+      sum.className = 'ai-hist-sum';
+      sum.textContent = String(it.summary || it.error || '').trim();
+      if (!sum.textContent) sum.style.display = 'none';
+      main.appendChild(top);
+      main.appendChild(goal);
+      main.appendChild(sum);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-hist-rerun';
+      btn.dataset.histIdx = String(idx);
+      btn.textContent = '重跑';
+      btn.disabled = !!AI_TASK_ACTIVE || !it.goal;
+      btn.title = AI_TASK_ACTIVE ? '当前有任务运行中，结束后可重跑' : '使用相同目标重新运行';
+      row.appendChild(main);
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+  async function fetchAIHistory(force) {
+    if (!force && Date.now() - AI_HISTORY_FETCH_AT < 2500) return;
+    AI_HISTORY_FETCH_AT = Date.now();
+    try {
+      const r = await fetch('/api/ai/history').then(x => x.json());
+      if (r && r.ok && Array.isArray(r.items)) {
+        AI_HISTORY = r.items;
+        renderAIHistory();
+      }
+    } catch (e) {}
+  }
+  async function rerunAIHistory(goal) {
+    const g = String(goal || '').trim();
+    if (!g || AI_TASK_ACTIVE) return false;
+    try {
+      const r = await fetch('/api/ai/operate', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ goal: g, source: 'history' })
+      }).then(x => x.json());
+      if (r && r.ok) {
+        if (r.task) applyAITaskSnapshot(r.task);
+        fetchAITaskState();
+        setTimeout(() => fetchAIHistory(true), 1500);
+        if (typeof toast === 'function') toast('已重跑历史任务：' + g);
+        return true;
+      }
+      if (typeof toast === 'function') toast('重跑失败：' + ((r && r.error) || '未知错误'));
+    } catch (e) {
+      if (typeof toast === 'function') toast('无法连接 AI 操作层服务');
+    }
+    return false;
+  }
+
   function syncAIDesk() {
     document.body.classList.toggle('ai-desk-view', CURRENT_WS === AI_WS_INDEX && AI_WS_INDEX >= 0);
     document.body.classList.toggle('ai-task-active', !!AI_TASK_ACTIVE);
@@ -1760,6 +1877,8 @@
     const stepsEl = document.getElementById('aiDeskSteps');
     const endBtn = document.getElementById('aiDeskEnd');
     const backBtn = document.getElementById('aiDeskBack');
+    renderAIHistory();
+    if (CURRENT_WS === AI_WS_INDEX && Date.now() - AI_HISTORY_FETCH_AT > 4000) fetchAIHistory();
     const state = t.status || 'idle';
     let subText = '空闲 · 不占用资源';
     if (state === 'active') subText = '任务运行中 · 仅使用 AI 工作台';
@@ -1851,9 +1970,11 @@
 
   async function fetchAITaskState() {
     try {
+      const prev = AI_TASK && AI_TASK.status ? AI_TASK.status : 'idle';
       const t = await fetch('/api/ai/task').then(r => r.json());
       if (!t || t.ok === false) return;
       applyAITaskSnapshot(t);
+      if (prev === 'active' && t.status !== 'active') setTimeout(() => fetchAIHistory(true), 250);
     } catch (err) {}
   }
 
@@ -1930,7 +2051,43 @@
     });
     const aiEndBtn = document.getElementById('aiDeskEnd');
     if (aiEndBtn) aiEndBtn.addEventListener('click', endAITaskFromHost);
+    const aiHistBox = document.getElementById('aiDeskHistory');
+    if (aiHistBox) aiHistBox.addEventListener('click', async e => {
+      const b = e.target.closest('.ai-hist-rerun');
+      if (!b || b.disabled || AI_TASK_ACTIVE) return;
+      const idx = Number(b.dataset.histIdx);
+      const item = AI_HISTORY[idx];
+      if (!item || !item.goal) return;
+      b.disabled = true;
+      await rerunAIHistory(item.goal);
+    });
+    const aiHistToggle = document.getElementById('aiDeskHistToggle');
+    if (aiHistToggle) aiHistToggle.addEventListener('click', () => {
+      AI_HISTORY_OPEN = !AI_HISTORY_OPEN;
+      AI_HISTORY_SIG = '';
+      renderAIHistory();
+    });
+    const aiHistClear = document.getElementById('aiDeskHistClear');
+    if (aiHistClear) aiHistClear.addEventListener('click', async () => {
+      if (!AI_HISTORY.length) { if (typeof toast === 'function') toast('暂无任务历史'); return; }
+      aiHistClear.disabled = true;
+      try {
+        const r = await fetch('/api/ai/history/clear', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
+        }).then(x => x.json());
+        if (r && r.ok) {
+          AI_HISTORY = [];
+          AI_HISTORY_SIG = '';
+          renderAIHistory();
+          if (typeof toast === 'function') toast('任务历史已清空');
+        } else if (typeof toast === 'function') toast('清空失败：' + ((r && r.error) || '未知错误'));
+      } catch (e) {
+        if (typeof toast === 'function') toast('清空任务历史失败');
+      }
+      aiHistClear.disabled = false;
+    });
     fetchAITaskState().then(syncAIDesk);
+    fetchAIHistory(true);
     setInterval(() => { fetchAITaskState(); }, 800);
     window.addEventListener('message', handleMessage);
     window.addEventListener('resize', () => { closeLayoutPop(); layoutSoon(); });

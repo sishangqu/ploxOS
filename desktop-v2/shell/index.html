@@ -152,6 +152,14 @@
     <p id="aiDeskStatus" class="ai-desk-status">在右侧「AI 提问」窗口可直接对话，或切到操作模式让 AI 在隔离工作台完成桌面任务；任务窗口按需创建，切换到其他桌面时提问窗口自动销毁以释放资源。</p>
     <div class="ai-steps-head"><span>任务进程</span><button id="aiDeskEnd" class="ai-desk-end" data-aidesk-act="end" hidden disabled>结束 AI 任务</button></div>
     <div id="aiDeskSteps" class="ai-steps"><div class="ai-step-empty">等待任务开始…</div></div>
+    <div class="ai-hist-head">
+      <span>任务历史</span>
+      <span class="ai-hist-actions">
+        <button type="button" id="aiDeskHistClear" class="ai-hist-btn">清空</button>
+        <button type="button" id="aiDeskHistToggle" class="ai-hist-btn" aria-expanded="true">收起</button>
+      </span>
+    </div>
+    <div id="aiDeskHistory" class="ai-history" aria-live="polite"><div class="ai-hist-empty">暂无任务历史</div></div>
   </div>
   <div class="ai-desk-foot">AI 的窗口只属于这个精简桌面；切到其他工作桌面不会影响你的操作。任务结束后所有 AI 窗口和 iframe 都会被销毁。</div>
 </aside>
@@ -247,7 +255,7 @@
       <div class="auth-loading"><i class="auth-spin"></i><b>正在启动</b><em>检查本地账户…</em></div>
     </div>
   </div>
-  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.57</span></div>
+  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.58</span></div>
 </div>
 
 <div id="screenOff" class="screen-off" hidden></div>

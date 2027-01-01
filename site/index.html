@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ploxOS — 轻巧、顺滑的 Linux 桌面操作系统</title>
-<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.57 Lyra 已发布：修复家目录权限与编辑器保存，默认「桌面 1 + AI 工作台」双工作区，主桌面常驻 AI 提问窗口与实时任务卡，灵动岛显示 AI 任务阶段/百分比与当前步骤。">
+<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.58 Lyra 已发布：AI 任务历史记录与一键重跑，任务结束后持久化最近 30 条记录并在 AI 工作台与主桌面任务卡一键重跑；保留默认「桌面 1 + AI 工作台」双工作区、实时任务卡进度与灵动岛。">
 <meta name="theme-color" content="#eef4ff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ploxOS — 轻巧、顺滑的 Linux 桌面操作系统">
-<meta property="og:description" content="自研 Web 桌面壳 · 多窗口分屏与自动铺屏 · 独立本地 AI 助手 · 灵动岛。v4.57 Lyra 已发布：修复家目录权限与编辑器保存，默认双工作区「桌面 1 + AI 工作台」，主桌面常驻 AI 提问窗口与实时任务卡，灵动岛显示 AI 任务阶段/百分比与当前步骤。">
+<meta property="og:description" content="自研 Web 桌面壳 · 多窗口分屏与自动铺屏 · 独立本地 AI 助手 · 灵动岛。v4.58 Lyra 已发布：AI 任务历史记录与一键重跑，任务结束后持久化最近 30 条记录并在 AI 工作台与主桌面任务卡一键重跑；保留默认「桌面 1 + AI 工作台」双工作区、实时任务卡进度与灵动岛。">
 <meta property="og:image" content="https://ploxos.pages.dev/assets/og-cover.jpg">
 <meta property="og:url" content="https://ploxos.pages.dev/">
 <link rel="canonical" href="https://ploxos.pages.dev/">
@@ -355,12 +355,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="island" id="heroIsland" aria-live="off">
         <i class="island-dot"></i><span id="islandText">ploxOS 桌面已就绪</span>
       </div>
-      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.57 · Lyra 正式发布</span></div>
+      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.58 · Lyra 正式发布</span></div>
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
-      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.57 修复家目录权限与 AI 任务保存链路，默认收敛为「桌面 1 + AI 工作台」双工作区；主桌面默认打开 AI 提问窗口与实时任务卡，灵动岛精简显示 AI 任务阶段、百分比与当前步骤；统一五阶段流程 + PloxIR v2、内置 PloxAI-0.8B-v13F5 本地模型与 25 个应用语义接口持续可用。</p>
+      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.58 新增 AI 任务历史记录与一键重跑：任务完成后在 AI 工作台保留最近 30 条记录，主桌面任务卡显示最近结果并可直接「再运行一次」；延续「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛进度，统一五阶段流程 + PloxIR v2、内置 PloxAI-0.8B-v13F5 本地模型与 25 个应用语义接口持续可用。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.57" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.57 镜像 · 分卷 2.37 GiB</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.58" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.58 镜像 · 分卷 2.37 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
@@ -374,8 +374,8 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     <div class="wrap showcase-zone">
       <div class="showcase-glow" aria-hidden="true"></div>
       <div class="showcase">
-        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.57 · 1920 × 1080</span></div>
-        <img src="assets/v457-desktop.webp" width="1920" height="1080" alt="ploxOS v4.57 主桌面：默认打开 AI 提问窗口，灵动岛显示 AI 提问正在使用" fetchpriority="high">
+        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.58 · 1920 × 1080</span></div>
+        <img src="assets/v458-desktop.webp" width="1920" height="1080" alt="ploxOS v4.58 主桌面：AI 提问窗口显示最近任务完成摘要与「再运行一次」按钮" fetchpriority="high">
       </div>
       <div class="float-chip chip-a" aria-hidden="true">
         <span class="ico g-purple"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
@@ -392,7 +392,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
 
     <div class="wrap">
-      <div class="stats reveal" aria-label="v4.57 核心数据">
+      <div class="stats reveal" aria-label="v4.58 核心数据">
         <div class="stat"><strong><span>≈30</span><em>%</em></strong><span class="lbl">冷启动提速</span><span class="sub">同环境 QEMU TCG 实测</span></div>
         <div class="stat"><strong><span>154.6</span><em>s</em></strong><span class="lbl">桌面首帧</span><span class="sub">v4.23 为 214–224s</span></div>
         <div class="stat"><strong><span>0–6</span><em>%</em></strong><span class="lbl">空闲 WebKit CPU</span><span class="sub">优化前 36%–55%</span></div>
@@ -420,7 +420,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <div class="mock-dots"><i class="g-blue"></i><i class="g-amber"></i><i class="g-mint"></i><i class="g-slate"></i></div>
             </div>
           </div>
-          <div class="tags"><span class="tag">v4.57 五阶段 AI 流程</span><span class="tag">多工作桌面</span><span class="tag">灵动岛</span><span class="tag">主题同步</span></div>
+          <div class="tags"><span class="tag">v4.58 AI 任务历史</span><span class="tag">一键重跑</span><span class="tag">多工作桌面</span><span class="tag">灵动岛</span></div>
         </article>
 
 
@@ -441,7 +441,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <article class="fcard span5 reveal">
           <div class="fico g-purple"><svg><use href="#i-spark"/></svg></div>
           <h3><span>AI 精简工作台</span></h3>
-          <p><span>默认工作区收敛为「桌面 1」+「AI 工作台」，旧版未改动的 4 桌面默认配置自动迁移。没有任务时 AI 工作台零窗口、零 iframe、零应用进程；AI 任务在后台隔离执行，不切走当前桌面。主桌面常驻 AI 提问窗口与实时任务卡，任务进度与当前步骤同步显示在灵动岛；规则命中的任务走确定性快路径，不再等待本地模型加载。宿主可切到 AI 工作台查看任务目标、五个阶段步骤与窗口，并随时结束任务；任务结束后窗口全部释放。</span></p>
+          <p><span>默认工作区收敛为「桌面 1」+「AI 工作台」，旧版未改动的 4 桌面默认配置自动迁移。没有任务时 AI 工作台零窗口、零 iframe、零应用进程；AI 任务在后台隔离执行，不切走当前桌面。主桌面常驻 AI 提问窗口与实时任务卡，任务进度与当前步骤同步显示在灵动岛；规则命中的任务走确定性快路径，不再等待本地模型加载。v4.58 在 AI 工作台新增「任务历史」列表（最近 30 条，含状态、时间、摘要与重跑/清空），主桌面任务卡在空闲时显示最近结果与「再运行一次」，点击即可重新进入统一五阶段流程。</span></p>
           <div class="tags"><span class="tag">隔离运行</span><span class="tag">空闲零占用</span><span class="tag">25 应用 · 226 动作</span><span class="tag">五阶段 · PloxIR v2</span><span class="tag">宿主可查看</span></div>
         </article>
 
@@ -519,21 +519,21 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <p>以下画面均来自真实 QEMU 虚拟机运行截图，点击任意画面可放大查看。</p>
       </div>
       <div class="gallery reveal">
-        <figure class="shot wide" data-cap="v4.57 主桌面任务实时进度：任务卡与灵动岛同步显示 AI 任务阶段、百分比与当前步骤（真实 QEMU 截图）">
-          <img src="assets/v457-task-progress.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.57 主桌面 AI 提问窗口任务卡与灵动岛同步显示 AI 任务进度和当前步骤">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.57 任务实时进度 · 主桌面任务卡与灵动岛</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.58 主桌面任务完成 · 主桌面任务卡显示摘要与「再运行一次」，灵动岛同步状态（真实 QEMU 截图）">
+          <img src="assets/v458-task-rerun.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.58 主桌面任务完成后任务卡显示摘要与再运行一次按钮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.58 任务完成 · 一键重跑已就绪</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot wide" data-cap="v4.57 桌面 · 主桌面默认打开 AI 提问窗口，离开 AI 工作台后仍保持打开">
-          <img src="assets/v457-desktop.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.57 主桌面：默认打开 AI 提问窗口，顶部灵动岛与底部任务栏">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.57 桌面 · 默认 AI 提问窗口</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.58 AI 工作台任务历史 · 两条已完成任务（分别来自 ai_chat 与 history 重跑），支持重跑、清空与收起（真实 QEMU 截图）">
+          <img src="assets/v458-ai-history.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.58 AI 工作台左侧面板显示任务历史两条记录与重跑、清空、收起按钮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.58 任务历史 · 两条记录与重跑</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.57 任务视图 · 默认只保留「桌面 1」+「AI 工作台」两个工作区">
-          <img src="assets/v457-taskview.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.57 任务视图：只显示桌面 1、AI 工作台与新建桌面卡片">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>任务视图 · 桌面 1 + AI 工作台</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.58 任务实时进度 · 主桌面任务卡与灵动岛同步显示阶段、百分比与当前步骤">
+          <img src="assets/v458-task-progress.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.58 主桌面任务卡与灵动岛同步显示 AI 任务进度和当前步骤">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.58 任务实时进度 · 任务卡与灵动岛</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.57 任务完成 · 「在文本编辑器里写一段自我介绍」生成 /home/user/Desktop/自我介绍.txt（真实 QEMU 截图）">
-          <img src="assets/v457-task-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.57 任务完成：主桌面任务卡与灵动岛显示任务完成，编辑器文件已保存">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.57 任务完成 · 自我介绍已保存</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.58 主桌面 · AI 提问窗口显示最近任务完成摘要与「再运行一次」按钮，清空历史后仍保留当前任务卡片">
+          <img src="assets/v458-desktop.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.58 主桌面：AI 提问窗口、任务完成摘要与再运行一次按钮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.58 主桌面 · 任务卡与再运行一次</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="AI 工作台运行态 · 左侧任务步骤，右侧 AI 独占应用，用户当前桌面未被切走">
           <img src="assets/v450-ai-workspace.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.50 AI 工作台运行中：侧栏显示任务 qemu ai workspace 与步骤，右侧打开设置窗口">
@@ -588,18 +588,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="perf reveal">
         <div class="perf-grid">
           <div>
-            <span class="sec-tag">v4.57 Lyra · 真实镜像修复 · 双工作区 · 主桌面任务卡 · 灵动岛进度</span>
-            <h2>真实镜像修复闭环，<br>让 AI 任务在桌面上稳定完成。</h2>
-            <p class="lead">v4.57 围绕真实镜像里的 AI 任务失败做修复：家目录属主改为 nova、建立 /home/user → /home/nova 软链并在服务端归一化路径；编辑器保存改为直接写入并校验结果。交互上默认收敛为「桌面 1 + AI 工作台」双工作区，主桌面常驻 AI 提问窗口和实时任务卡，灵动岛显示 AI 任务阶段/百分比与当前步骤；规则命中任务免模型加载直接执行，首个应用窗口创建慢导致的确认超时也已修复。</p>
+            <span class="sec-tag">v4.58 Lyra · AI 任务历史 · 一键重跑 · 最近任务卡</span>
+            <h2>任务记录可追溯，<br>完成之后一键重跑。</h2>
+            <p class="lead">v4.58 给 AI 操作层加上完整的任务历史与重跑闭环：任务结束（完成 / 失败 / 取消）自动将目标、状态、进度、起止时间、摘要与步骤快照持久化到 ~/.config/ploxos/ai-history.json，最多保留最近 30 条并淘汰最早记录。AI 工作台左侧新增可展开 / 收起的「任务历史」列表，主桌面任务卡在空闲或完成后展示最近结果并可直接「再运行一次」；重跑沿用既有 /api/ai/operate 重新进入统一五阶段流程，并记录来源 ai_chat / history。</p>
             <ul class="perf-list">
-              <li><svg><use href="#i-check"/></svg><span><b>家目录权限与路径归一化</b>：guest 实际用户为 nova（uid 1000），rootfs 修正 /home/nova 属主并创建 /home/user → /home/nova 软链；<code>server.py</code> 的 <code>canon_user_path()</code> 统一 <code>list_dir / read_file / write_file / delete_path</code>，写入返回实际路径与字节数，解决 <code>Permission denied: '/home/user'</code>。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>编辑器保存与真实文件闭环</b>：<code>editor.save()</code> 直接 <code>POST /api/fs/write</code> 并校验 <code>r.ok</code>；<code>openFileInEditor</code> 对不存在文件返回空内容。QEMU/OVMF 真机执行「在文本编辑器里写一段自我介绍」，真实生成 496 字节的 <code>/home/user/Desktop/自我介绍.txt</code>。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>默认双工作区与主桌面 AI 窗口</b>：默认只保留「桌面 1」+「AI 工作台」，旧版未修改的 4 桌面默认配置自动迁移；主桌面启动后自动打开 AI 提问窗口，离开 AI 工作台不再销毁。主桌面任务卡实时显示目标、状态/百分比、当前步骤与最近步骤。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>灵动岛精简任务进度</b>：任务快照新增 <code>progress / phase / step_current / step_total / current_step</code>，五阶段流程按阶段与步骤上报；灵动岛显示 <code>AI 任务 · 阶段/5 · 百分比</code> 与当前步骤，主桌面和任务进度一眼可见。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>规则快路径与可靠确认</b>：为「自我介绍」与「打开浏览器 B 站」补充确定性 PloxIR 规则；规则命中时跳过 0.8B 模型加载直接进入五阶段流程。<code>ai_bridge.js</code> 先回传 <code>open_app</code> 确认再异步创建 AI 窗口，确认等待上限放宽至 12 秒、应用就绪等待 12 秒，修复 TCG 环境首个窗口创建慢导致的「等待前端确认超时」。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>129 项单元测试 + 真机验证通过</b>：全量 <code>unittest</code> 129 项通过；QEMU/OVMF 真机验证默认双工作区、主桌面 AI 窗口、任务卡/灵动岛进度、自我介绍文件落盘与 <code>/api/fs/write</code> 权限写入，并产出真实 1920×1080 截图。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>任务历史持久化</b>：<code>plox_ai.py</code> 在任务结束时把目标、状态、进度、起止时间、摘要、错误、来源与步骤快照落盘到 <code>~/.config/ploxos/ai-history.json</code>（0600，原子写入），最多保留 30 条并自动淘汰最早记录；写入失败不影响任务主流程，文件损坏自动重置为空历史。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>历史接口与清空</b>：新增 <code>GET /api/ai/history</code> 与 <code>POST /api/ai/history/clear</code>；<code>/api/ai/operate</code> 支持来源标记 <code>ai_chat</code> / <code>history</code>，代理进程启动时复用已有 active 快照，保留发起来源与任务 ID。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>AI 工作台任务历史面板</b>：左侧任务面板列出最近任务的完成状态、时间、目标与摘要，每条带「重跑」按钮，支持「清空」与展开 / 收起；任务运行中禁用重跑，结束后自动刷新历史列表。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>主桌面任务卡「再运行一次」</b>：任务空闲时任务卡自动拉取最近历史并展示结果摘要；任务完成 / 取消 / 失败后保留结果与步骤，并提供「再运行一次」按钮直接调用 <code>/api/ai/operate {source:"history"}</code> 重新执行。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>真机验证闭环</b>：QEMU/OVMF 真机启动 v4.58 ISO，规则任务「在文本编辑器里写一段自我介绍」完成并生成 496 字节文件（来源 <code>ai_chat</code>，23.2 秒）；随后以 <code>source=history</code> 历史重跑再次完成（21.8 秒），历史累计 2 条且来源依次为 <code>history</code>、<code>ai_chat</code>；清空接口返回 <code>cleared:2</code> 并持久化空列表。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>140 项单元测试 + 真机验证通过</b>：全量 <code>unittest</code> 140 项通过；新增 11 项历史/重跑测试（持久化、30 条上限、清空、损坏恢复、写入失败降级、来源保留、UI 标记与 gzip 配对）；产出 6 张真实 1920×1080 截图。</span></li>
             </ul>
-            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.57.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.58.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="chart" id="perfChart" aria-label="冷启动到完整桌面时间对比">
             <div class="chart-title"><b><span>完整桌面就绪时间</span></b><span>QEMU q35 · 2 核 TCG · VNC</span></div>
@@ -621,6 +621,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       </div>
 
       <div class="logs">
+        <div class="log reveal"><span class="ver">v4.58 · LYRA</span><b><span>AI 任务历史记录与一键重跑：最近 30 条持久化、工作台历史列表、主桌面「再运行一次」</span></b><p><span>任务结束自动把目标、状态、进度、起止时间、摘要、错误与步骤快照写入 ~/.config/ploxos/ai-history.json（0600 原子写入，最多 30 条）；新增 GET /api/ai/history 与 POST /api/ai/history/clear；AI 工作台新增可展开/收起的任务历史列表与重跑/清空按钮；主桌面任务卡展示最近结果与「再运行一次」，重跑经 /api/ai/operate {source:"history"} 重新进入五阶段流程；修复代理启动覆盖任务来源/ID；140 项单测与 QEMU/OVMF 真机验证通过（两次规则任务完成、历史来源 ai_chat/history、清空落盘），详见 docs/REPORT-v4.58.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.57 · LYRA</span><b><span>真实镜像 AI 任务修复、默认双工作区、主桌面任务卡与灵动岛精简进度</span></b><p><span>修复 nova 家目录属主与 /home/user → /home/nova 路径归一化，editor.save 直接写 /api/fs/write；默认只保留「桌面 1 + AI 工作台」并自动迁移旧 4 桌面配置；主桌面默认打开 AI 提问窗口并新增实时任务卡，灵动岛显示 AI 任务 · 阶段/5 · 百分比与当前步骤；规则命中免模型快路径，open_app 先回传确认再异步建窗，确认等待上限 12 秒；QEMU/OVMF 真机验证「在文本编辑器里写一段自我介绍」生成 496 字节 /home/user/Desktop/自我介绍.txt，129 项单测通过。</span></p></div>
         <div class="log reveal"><span class="ver">v4.56 · LYRA</span><b><span>0.8B 内置模型、联网搜索三态、按需深度思考与 226 个语义动作</span></b><p><span>内置模型升级为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文），移除旧 0.5B；AI 提问窗口新增联网·自动/开启/关闭、思考·自动/开启/关闭、来源卡片与引用角标；新增 /api/ai/search、/api/ai/web_fetch、/api/ai/capabilities 与搜索词清洗/正文摘录/SSRF 防护；覆盖 25 个内置应用 / 226 个语义动作、294 条 RAG 文档 + 4 条种子轨迹；118 项单测通过，QEMU/OVMF 真机验证桌面、任务视图、AI 工作台与操作模式。</span></p></div>
         <div class="log reveal"><span class="ver">v4.56 · ORION</span><b><span>统一五阶段 AI 操作流程、PloxIR v2 工程语言与 AI 层缺陷修复</span></b><p><span>所有自然语言电脑操作固定走 1 自然语言→工程语言、2 判定步骤、3 选取命令分步执行、4 分步检查/自动修复/收尾、5 总结；PloxIR 升级 v2 并覆盖 B 站摘要、状态记录、PNG 重命名、音乐音量、系统报告、卡片 HTML、大文件清单、截图、批量设置、按主题写文章；14/14 宿主端到端任务与 18 项单测通过；同步更新 squashfs、ISO、zip、分卷与 QEMU/OVMF 真机截图。</span></p></div>
@@ -647,20 +648,20 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="dl-card reveal">
         <div class="dl-grid">
           <div class="dl-left">
-            <div class="dl-badge"><i></i><span>v4.57 Lyra · 稳定版 · 2027-01-01</span></div>
+            <div class="dl-badge"><i></i><span>v4.58 Lyra · 稳定版 · 2027-01-01</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.57 的 zip 为 <b>2.37 GiB</b>（2,545,537,617 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.57-amd64.iso</code>（2,558,461,952 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.58 的 zip 为 <b>2.37 GiB</b>（2,545,547,180 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.58-amd64.iso</code>（2,558,470,144 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.001" target="_blank" rel="noopener">
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.58/ploxOS-v4.58-amd64.zip.001" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.002" target="_blank" rel="noopener">
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.58/ploxOS-v4.58-amd64.zip.002" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 2/2 · 1.00 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.57-amd64.zip · 2,545,537,617 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,531,217 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.57" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.58-amd64.zip · 2,545,547,180 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,540,780 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.58" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.57.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.58.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -668,13 +669,13 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">adfad683cb0861c28ba72c436f99abbfd54be8f47f9082c206b57b7840fbd0b2</code>
+              <code id="shaText">c5fa21bace3ba4622a35c28f6106555622cb166f912b79ae91d73163d3ec761f</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载分卷 <code>ploxOS-v4.57-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,531,217 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.57-amd64.zip.001 ploxOS-v4.57-amd64.zip.002 &gt; ploxOS-v4.57-amd64.zip</code> 后解压得到 <code>ploxOS-v4.57-amd64.iso</code>（2,558,461,952 字节，2.38 GiB）。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.57-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.57-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载分卷 <code>ploxOS-v4.58-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,540,780 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.58-amd64.zip.001 ploxOS-v4.58-amd64.zip.002 &gt; ploxOS-v4.58-amd64.zip</code> 后解压得到 <code>ploxOS-v4.58-amd64.iso</code>（2,558,470,144 字节，2.38 GiB）。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.58-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.58-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
@@ -696,11 +697,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.57 的完整 zip 为 2,545,537,617 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.57-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,531,217 字节，1.00 GiB），合并后解压得到 2,558,461,952 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
+          <p><span>v4.58 的完整 zip 为 2,545,547,180 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.58-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,540,780 字节，1.00 GiB），合并后解压得到 2,558,470,144 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>AI 工作台是什么？本地 AI 助手需要联网吗？</span></summary>
-          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.57 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。</span></p>
+          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.58 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。v4.58 起任务结束会自动保存最近 30 条历史，AI 工作台可查看并重跑，主桌面任务卡可一键「再运行一次」。</span></p>
         </details>
         <details>
           <summary><span>推荐什么硬件配置？</span></summary>
@@ -729,7 +730,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
     <div class="foot-copy">
       <span>© 2026 ploxOS · 基于 Debian GNU/Linux 12 · 页面托管于 Cloudflare</span>
-      <span>v4.57 Lyra · 2027-01-01</span>
+      <span>v4.58 Lyra · 2027-01-01</span>
     </div>
   </div>
 </footer>

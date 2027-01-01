@@ -1066,6 +1066,9 @@ let aiModelsState = { loaded: false, models: [], recommended: [], jobs: [], acti
 let aiSheetTab = 'models';
 let aiOperateWatch = null;
 let aiTaskCardTimer = null;
+let aiTaskHistory = [];
+let aiTaskHistoryAt = 0;
+let aiRerunBusy = false;
 try {
   const saved = JSON.parse(localStorage.getItem(AI_KEY) || '[]');
   if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20);
@@ -1812,6 +1815,14 @@ function bindAIAssistant() {
       } catch (err) {}
       b.disabled = false;
       aiTaskCardTick();
+    } else if (act === 'rerun') {
+      const goal = b.dataset.goal || ((aiTaskHostSnapshot() && aiTaskHostSnapshot().goal) || '') ||
+        ((aiTaskHistory[0] && aiTaskHistory[0].goal) || '');
+      if (!goal || aiRerunBusy) return;
+      b.disabled = true;
+      await aiRerunTask(goal);
+      b.disabled = false;
+      aiTaskCardTick(true);
     }
   });
   const clear = document.getElementById('aiClear');
@@ -1856,56 +1867,130 @@ function aiTaskHostSnapshot() {
   } catch (e) {}
   return null;
 }
-function aiRenderTaskCard(t) {
+async function aiFetchTaskHistory() {
+  try {
+    const r = await api('/api/ai/history');
+    if (r && r.ok && Array.isArray(r.items)) {
+      aiTaskHistory = r.items;
+      aiTaskHistoryAt = Date.now();
+    }
+  } catch (e) {}
+  return aiTaskHistory;
+}
+function aiRenderTaskCard(t, latest) {
   const card = document.getElementById('aiTaskCard');
   if (!card) return;
-  const state = t && t.status ? t.status : 'idle';
-  if (!t || !t.id || state === 'idle') { card.hidden = true; card.innerHTML = ''; return; }
-  const active = state === 'active';
-  const pct = Math.max(0, Math.min(100, Number(t.progress) || 0));
-  const phase = Number(t.phase) || 0;
-  const phaseTotal = Number(t.phase_total) || 5;
-  const steps = Array.isArray(t.steps) ? t.steps.slice(-8) : [];
-  let stepText = String(t.current_step || '').trim();
-  if (!stepText && steps.length) {
-    const last = steps[steps.length - 1];
+  const live = !!(t && t.id && t.status && t.status !== 'idle');
+  const hist = latest || (aiTaskHistory && aiTaskHistory[0]) || null;
+  const src = live ? t : hist;
+  if (!src || !src.id || !src.goal || (src.status || 'done') === 'idle') { card.hidden = true; card.innerHTML = ''; return; }
+  const fromHistory = !live;
+  const state = src.status || 'done';
+  const active = state === 'active' && !fromHistory;
+  const pct = Math.max(0, Math.min(100, Number(src.progress) || 0));
+  const phase = Number(src.phase) || 0;
+  const phaseTotal = Number(src.phase_total) || 5;
+  const allSteps = Array.isArray(src.steps) ? src.steps : [];
+  const steps = allSteps.slice(fromHistory ? -3 : -8);
+  let stepText = String(src.current_step || '').trim();
+  if (!stepText && allSteps.length) {
+    const last = allSteps[allSteps.length - 1];
     stepText = String((last && (last.text || last.detail)) || '').trim();
   }
+  const baseState = state === 'done' ? '已完成' : (state === 'cancelled' ? '已取消' : '未完成');
   const stateText = active ? ((phase ? phase + '/' + phaseTotal + ' · ' : '') + Math.round(pct) + '%')
-    : (state === 'done' ? '已完成' : (state === 'cancelled' ? '已取消' : '未完成'));
-  const statusLine = active ? stepText : (t.summary || t.error || stepText || '');
+    : (fromHistory ? '最近 · ' + baseState : baseState);
+  const statusLine = active ? stepText : (src.summary || src.error || stepText || '');
+  const ts = Number(src.finished_at || src.recorded_at || 0);
+  let timeText = '';
+  if (!active && ts > 0) {
+    try {
+      const d = new Date(ts * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      timeText = pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    } catch (e) { timeText = ''; }
+  }
+  const rerunGoal = String(src.goal || '').trim();
   card.hidden = false;
-  card.className = 'ai-task-card ' + state;
+  card.className = 'ai-task-card ' + state + (fromHistory ? ' from-history' : '');
   card.innerHTML =
     '<div class="aitc-head"><span class="aitc-dot"></span><b>AI 任务</b><em>' + escapeHtml(stateText) + '</em>' +
-      '<span class="aitc-goal">' + escapeHtml(t.goal || '') + '</span></div>' +
+      (timeText ? '<span class="aitc-meta">' + escapeHtml(timeText) + '</span>' : '') +
+      '<span class="aitc-goal">' + escapeHtml(src.goal || '') + '</span></div>' +
     '<div class="aitc-bar"><i style="width:' + (active ? Math.max(3, pct) : (state === 'done' ? 100 : pct)) + '%"></i></div>' +
     (statusLine ? '<div class="aitc-step">' + escapeHtml(statusLine) + '</div>' : '') +
     (steps.length ? '<div class="aitc-steps">' + steps.map(st =>
       '<div class="aitc-row ' + (st.ok === false ? 'fail' : (st.kind === 'result' ? 'result' : '')) + '">' +
       '<i></i><span>' + escapeHtml(st.text || st.action || '') + '</span></div>').join('') + '</div>' : '') +
     '<div class="aitc-foot"><button type="button" data-task-act="desk">查看 AI 工作台</button>' +
-      (active ? '<button type="button" class="end" data-task-act="end">结束任务</button>' : '') + '</div>';
+      (active ? '<button type="button" class="end" data-task-act="end">结束任务</button>' :
+        (rerunGoal ? '<button type="button" class="primary" data-task-act="rerun" data-goal="' + escapeHtml(rerunGoal) + '">再运行一次</button>' : '')) +
+    '</div>';
 }
 let aiTaskCardSig = '';
-async function aiTaskCardTick() {
+async function aiTaskCardTick(force) {
   let t = aiTaskHostSnapshot();
   if (!t && window.parent === window) {
     try { t = await api('/api/ai/task'); } catch (e) { t = null; }
   }
   if (!t) t = null;
-  const steps = Array.isArray(t && t.steps) ? t.steps.slice(-8) : [];
-  const sig = t && t.id ? JSON.stringify([t.id, t.status || '', Math.round(Number(t.progress) || 0),
-    t.phase || 0, t.current_step || '', t.goal || '', t.summary || '', t.error || '',
+  const hasLive = !!(t && t.id && t.status && t.status !== 'idle');
+  if (!hasLive && window.parent === window) {
+    const now = Date.now();
+    if (force || !aiTaskHistoryAt || now - aiTaskHistoryAt > 2500) {
+      await aiFetchTaskHistory();
+    }
+  }
+  const latest = aiTaskHistory && aiTaskHistory.length ? aiTaskHistory[0] : null;
+  const src = hasLive ? t : latest;
+  const steps = Array.isArray(src && src.steps) ? src.steps.slice(-8) : [];
+  const sig = src && src.id ? JSON.stringify([hasLive ? 'live' : 'history', src.id, src.status || '',
+    Math.round(Number(src.progress) || 0), src.phase || 0, src.current_step || '', src.goal || '',
+    src.summary || '', src.error || '', src.finished_at || src.recorded_at || '',
     steps.map(st => [st.kind || '', st.ok === false ? 0 : 1, st.text || st.action || ''])]) : 'idle';
-  if (sig === aiTaskCardSig) return;
+  if (sig === aiTaskCardSig && !force) return;
   aiTaskCardSig = sig;
-  aiRenderTaskCard(t);
+  aiRenderTaskCard(hasLive ? t : null, latest);
+}
+async function aiRerunTask(goal) {
+  const g = String(goal || '').trim();
+  if (!g || aiRerunBusy) return false;
+  aiRerunBusy = true;
+  aiSetState('创建任务', 'busy');
+  try {
+    const r = await api('/api/ai/operate', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ goal: g, source: 'history' })
+    });
+    if (r && r.ok) {
+      aiHistory.push({ role: 'assistant', content: '已重跑历史任务：' + g + '\n' + (r.reply || 'AI 会在隔离的 AI 工作台里执行；可在本窗口和灵动岛查看进度与当前步骤。'), action: 'goto-ai' });
+      aiHistory = aiHistory.slice(-20);
+      aiSave();
+      aiRender();
+      aiSetState('任务已启动', 'busy');
+      const jobId = r.job && r.job.id;
+      if (jobId) aiWatchOperate(jobId); else aiSetState('执行中', 'busy');
+      if (window.parent && window.parent !== window && typeof window.parent.ploxAISyncTask === 'function') {
+        try { window.parent.ploxAISyncTask(); } catch (e) {}
+      }
+      if (typeof toast === 'function') toast('已重跑任务：' + g);
+      return true;
+    }
+    if (typeof toast === 'function') toast('重跑失败：' + ((r && r.error) || '未知错误'));
+    aiSetState('启动失败', 'off');
+    return false;
+  } catch (e) {
+    if (typeof toast === 'function') toast('无法连接 AI 操作层服务');
+    aiSetState('连接失败', 'off');
+    return false;
+  } finally {
+    aiRerunBusy = false;
+  }
 }
 function aiStartTaskCardWatch() {
   if (aiTaskCardTimer) clearInterval(aiTaskCardTimer);
-  aiTaskCardTick();
-  aiTaskCardTimer = setInterval(aiTaskCardTick, 500);
+  aiTaskCardTick(true);
+  aiTaskCardTimer = setInterval(() => { aiTaskCardTick(); }, 500);
 }
 
 async function openAssistant() {
@@ -1914,7 +1999,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.57</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.58</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
@@ -3545,7 +3630,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.57 · Lyra</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.58 · Lyra</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -3558,7 +3643,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.57'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.58'}</span>`, noArrow: true });
   },
 };
 
@@ -4907,7 +4992,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.57 · Lyra</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.58 · Lyra</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -8157,7 +8242,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.57')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.58')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

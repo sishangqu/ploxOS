@@ -1,14 +1,14 @@
 {
-  "version": "4.57",
+  "version": "4.58",
   "name": "Lyra",
   "date": "2027-01-01",
-  "notes": "v4.57（Lyra）：修复真实镜像中 AI 任务保存失败——/home/nova 属主 nova(1000)、/home/user -> /home/nova 兼容软链接、服务端 canon_user_path() 路径归一化、编辑器直接写 /api/fs/write 并校验；默认只保留「桌面 1 + AI 工作台」双工作区并自动迁移旧 4 桌面默认配置；主桌面默认打开 AI 提问窗口，任务卡实时显示目标/进度/当前步骤，灵动岛显示 AI 任务 阶段/5·百分比与当前步骤；五阶段流程按阶段/步骤上报进度；规则命中任务免等待 0.8B 模型加载；open_app 先回传确认再异步创建 AI 窗口、waitAppReady 12s、agent 动作超时 11s/HTTP 16s、wait_result 上限 12s，解决 TCG 环境任务激活态编辑窗口确认超时。129 项单测通过，最终 ISO 经 QEMU/OVMF 真机验证。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.57",
+  "notes": "v4.58（Lyra）：AI 任务历史记录与一键重跑——任务结束（done/error/cancelled）自动将目标、状态、进度、起止时间、摘要、错误与步骤快照持久化到 ~/.config/ploxos/ai-history.json，最多保留最近 30 条并自动淘汰最早记录；新增 GET /api/ai/history 与 POST /api/ai/history/clear 接口，历史文件损坏自动重置、写入失败不影响任务主流程；AI 工作台任务面板新增可展开/收起的「任务历史」列表（状态/时间/目标/摘要 + 重跑/清空）；主桌面任务卡在空闲或完成后显示最近一次任务结果摘要与「再运行一次」按钮，一键通过 /api/ai/operate 重新进入统一五阶段流程；保留 v4.57 主桌面任务卡、灵动岛进度、/home/user 路径归一化与规则快路径。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.58",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.57"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.58/ploxOS-v4.58-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.58/ploxOS-v4.58-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.58/ploxOS-v4.58-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.58"
   },
-  "zip_bytes": 2545537617
+  "zip_bytes": 2545547180
 }

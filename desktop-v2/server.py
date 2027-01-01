@@ -562,7 +562,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.57 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.58 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -777,10 +777,11 @@ def ai_capabilities():
         "agent": {"tools": ["click", "type", "key", "scroll", "drag", "hover", "wheel", "focus",
                              "select", "check", "wait_for", "scroll_to", "screenshot", "open_app",
                              "app_action", "update_plan", "finish"],
-                  "isolated_workspace": True, "rag": True},
+                  "isolated_workspace": True, "rag": True, "task_history": True},
         "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
-                      "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions"],
+                      "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions",
+                      "/api/ai/history", "/api/ai/history/clear"],
     }
 
 
@@ -873,7 +874,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.57"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.58"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1016,7 +1017,7 @@ def _ai_operate_worker(jid, goal):
         model = cfg["api_model"]
         api_key = str(cfg.get("api_key") or "")
     else:
-        # v4.57：规则编译器命中时确定性五阶段流程不需要本地大模型，直接启动代理，
+        # v4.58：规则编译器命中时确定性五阶段流程不需要本地大模型，直接启动代理，
         # 避免低内存/无硬件加速环境里先等模型权重加载超时，也避免白占用模型资源。
         rule_fast = False
         try:
@@ -1166,7 +1167,9 @@ def ai_operate_start(data):
         return {"ok": False, "error": "AI 工作台未配置"}
     if plox_ai.task_active():
         return {"ok": False, "error": "当前已有 AI 操作任务进行中，请先在 AI 工作台结束后再试"}
-    task = plox_ai.task_start(goal, source="ai_chat", workspace=ai_idx)
+    # v4.58：支持来源标记（如 history 表示从任务历史一键重跑）
+    source = str(data.get("source") or "ai_chat").strip().lower()[:20] or "ai_chat"
+    task = plox_ai.task_start(goal, source=source, workspace=ai_idx)
     _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
     jid = "op" + secrets.token_hex(5)
     now = time.time()
@@ -1223,9 +1226,9 @@ def browser_ai_progress(job_id=""):
     return p
 
 
-# ---- v4.57：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
+# ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.57")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.58")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -1953,7 +1956,7 @@ def ai_chat(data):
         res = ai_operate_start({"goal": clean[-1]["content"]})
         res["mode"] = "operate"
         return res
-    # v4.57：联网搜索（auto 自动判定 / on 总是搜索 / off 关闭）与按需思考（auto / on / off）
+    # v4.58：联网搜索（auto 自动判定 / on 总是搜索 / off 关闭）与按需思考（auto / on / off）
     web_mode = data.get("web_search") if "web_search" in data else cfg.get("web_search", "auto")
     if isinstance(web_mode, bool):
         web_mode = "on" if web_mode else "off"
@@ -2191,7 +2194,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.57",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.58",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -3827,7 +3830,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.57", "pretty": "ploxOS v4.57 (Lyra)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.58", "pretty": "ploxOS v4.58 (Lyra)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -5976,7 +5979,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.57"),
+        "version": current_version().get("version", "4.58"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -6068,6 +6071,13 @@ def ai_task_start(data):
     ai_idx = ws.get("ai_index", -1)
     if ai_idx < 0:
         return {"ok": False, "error": "AI 工作台未配置"}
+    # v4.58：由 /api/ai/operate 发起的任务已提前建好快照并标记来源（ai_chat/history 等）；
+    # 代理进程随后调用 /api/ai/task/start 时不得重置快照，否则来源会丢失且任务 id 重排。
+    task_now = plox_ai.task_snapshot()
+    if (source == "plox_agent" and task_now.get("status") == "active"
+            and task_now.get("goal") == goal):
+        return {"ok": True, "task": task_now, "workspace": ws, "switched": False,
+                "hint": "沿用 /api/ai/operate 已创建的任务快照（保留来源与任务 id），AI 工作台在后台按需启动。"}
     task = plox_ai.task_start(goal, source=source, workspace=ai_idx)
     _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
     return {"ok": True, "task": task, "workspace": ws, "switched": False,
@@ -6584,7 +6594,7 @@ def _ws_load_locked():
         names = list(WS_DEFAULT_NAMES)
         kinds = ["normal"] * len(names)
         cur = 0
-    # v4.57：新默认只有一个普通桌面 + 一个 AI 工作台；旧版未改动过的 4 桌面默认配置自动收敛。
+    # v4.58：新默认只有一个普通桌面 + 一个 AI 工作台；旧版未改动过的 4 桌面默认配置自动收敛。
     _old_default = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
     _plain = [k for k in kinds if k != "ai"]
     if names in (_old_default, _old_default + [WS_AI_NAME]) and all(k == "normal" for k in _plain):
@@ -7218,7 +7228,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.57")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.58")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7323,7 +7333,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.57")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.58")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -7554,6 +7564,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ai_app_actions((q.get("app") or [""])[0]))
         if path == "/api/ai/task":
             return self._json(ai_task_state())
+        if path == "/api/ai/history":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.ai_history())
         if path == "/api/ai/cmd":
             q = parse_qs(parsed.query)
             if plox_ai is None:
@@ -7735,6 +7749,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ai_task_step(data))
         if path == "/api/ai/task/end":
             return self._json(ai_task_end(data))
+        if path == "/api/ai/history/clear":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.ai_history_clear())
 
         # ---------- v4.24：Web 桌面首帧就绪通知（任务栏按顺序滑入） ----------
         if path == "/api/shell/ready":

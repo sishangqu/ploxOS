@@ -10,17 +10,22 @@ v4.50 增加：
 - 内置应用级命令 app_cmd（settings/files/editor/terminal/calc 等适配器）。
 """
 import json
+import os
 import re
+import sys
+import tempfile
 import threading
 import time
 
 MAX_TARGETS = 240
 MAX_CMDS = 300
 MAX_STEPS = 80
+MAX_HISTORY = 30
 AI_CMDS = {"open_app", "click", "hover", "pointer", "drag", "wheel", "scroll_to",
            "key", "focus", "set_checked", "type", "set_value", "app_cmd"}
 
 _LOCK = threading.Lock()
+_HIST_LOCK = threading.Lock()
 _UI = {"targets": [], "apps": [], "screen": {}, "active_window": "", "ts": 0.0}
 _CMD_QUEUE = []
 _CMD_SEQ = 0
@@ -46,6 +51,16 @@ def _s(value, limit):
 def _i(value, default=0):
     try:
         return int(round(float(value)))
+    except Exception:
+        return default
+
+
+def _f(value, default=0.0):
+    try:
+        v = float(value)
+        if v != v:
+            return default
+        return v
     except Exception:
         return default
 
@@ -180,7 +195,187 @@ def task_end(status="done", summary="", error=""):
                        "detail": _s(error, 240), "ok": status == "done", "ts": now})
         if len(_STEPS) > MAX_STEPS:
             del _STEPS[:len(_STEPS) - MAX_STEPS]
-        return _task_snap_locked()
+        snap = _task_snap_locked()
+    # v4.58：任务结束后持久化历史快照；历史写入失败绝不影响任务主流程。
+    try:
+        _history_add(snap)
+    except Exception as e:
+        print("[plox_ai] ai history record failed:", str(e)[:160], file=sys.stderr)
+    return snap
+
+
+# ---------------- v4.58：AI 任务历史（最近 30 条，持久化到 ~/.config/ploxos/ai-history.json） ----------------
+def history_path():
+    """返回任务历史文件路径；支持 PLOXOS_AI_HISTORY_FILE 覆盖（测试/隔离环境）。"""
+    override = (os.environ.get("PLOXOS_AI_HISTORY_FILE") or os.environ.get("PLOXOS_AI_HISTORY_PATH") or "").strip()
+    if override:
+        return os.path.expanduser(override)
+    home = (os.environ.get("PLOXOS_HOME") or os.environ.get("HOME") or "").strip()
+    if not home or home == "~":
+        home = os.path.expanduser("~")
+    if not home or home == "~":
+        home = "/home/nova"
+    return os.path.join(home, ".config", "ploxos", "ai-history.json")
+
+
+def _history_entry(snap, recorded_at=None):
+    """把任务快照规整为可持久化/可回传的历史条目（完整字段 + 步骤列表）。"""
+    now = time.time() if recorded_at is None else _f(recorded_at, time.time())
+    raw_steps = snap.get("steps") if isinstance(snap.get("steps"), list) else []
+    steps = []
+    for i, st in enumerate(raw_steps):
+        if not isinstance(st, dict):
+            continue
+        steps.append({
+            "n": _i(st.get("n"), i + 1),
+            "kind": _s(st.get("kind"), 20) or "info",
+            "text": _s(st.get("text"), 300),
+            "action": _s(st.get("action"), 24),
+            "detail": _s(st.get("detail"), 240),
+            "ok": bool(st.get("ok", True)),
+            "ts": round(_f(st.get("ts"), 0.0), 3),
+        })
+    started = _f(snap.get("started_at"), 0.0)
+    finished = _f(snap.get("finished_at"), now) or now
+    elapsed = max(0.0, round(finished - started, 1)) if started else 0.0
+    status = str(snap.get("status") or "done").strip().lower()
+    if status not in ("done", "cancelled", "error"):
+        status = "done"
+    ws = snap.get("workspace")
+    ws = int(ws) if isinstance(ws, (int, float)) and not isinstance(ws, bool) else None
+    progress = _f(snap.get("progress"), 0.0)
+    return {
+        "id": _s(snap.get("id"), 64),
+        "goal": _s(snap.get("goal"), 240),
+        "status": status,
+        "source": _s(snap.get("source"), 24) or "api",
+        "workspace": ws,
+        "started_at": round(started, 3),
+        "updated_at": round(_f(snap.get("updated_at"), finished), 3),
+        "finished_at": round(finished, 3),
+        "recorded_at": round(now, 3),
+        "elapsed": elapsed,
+        "progress": round(max(0.0, min(100.0, progress)), 1),
+        "phase": max(0, _i(snap.get("phase"), 0)),
+        "phase_total": max(1, _i(snap.get("phase_total"), 5)),
+        "step_current": max(0, _i(snap.get("step_current"), 0)),
+        "step_total": max(0, _i(snap.get("step_total"), 0)),
+        "current_step": _s(snap.get("current_step"), 120),
+        "summary": _s(snap.get("summary"), 240),
+        "error": _s(snap.get("error"), 240),
+        "step_count": len(steps),
+        "ok_steps": sum(1 for st in steps if st.get("ok") is not False),
+        "failed_steps": sum(1 for st in steps if st.get("ok") is False),
+        "steps": steps,
+    }
+
+
+def _history_norm(raw):
+    if not isinstance(raw, dict):
+        return None
+    goal = _s(raw.get("goal"), 240)
+    if not goal:
+        return None
+    rec = _history_entry(raw, recorded_at=_f(raw.get("recorded_at"), _f(raw.get("finished_at"), time.time())))
+    # 保留原本记录时间，避免读取时被当前时钟覆盖
+    rec["recorded_at"] = round(_f(raw.get("recorded_at"), rec["finished_at"]), 3)
+    rec["goal"] = goal
+    return rec
+
+
+def _history_write(items):
+    """原子写入历史文件；失败返回 False 且不抛出异常影响调用方。"""
+    path = history_path()
+    try:
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".ai-history.", suffix=".tmp", dir=folder or ".")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "limit": MAX_HISTORY,
+                           "updated_at": round(time.time(), 3),
+                           "items": list(items or [])[:MAX_HISTORY]},
+                          f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            try:
+                os.chmod(path, 0o600)
+            except Exception:
+                pass
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+            raise
+        return True
+    except Exception as e:
+        print("[plox_ai] ai history write failed:", str(e)[:160], file=sys.stderr)
+        return False
+
+
+def _history_load():
+    """读取历史（新→旧）。文件缺失返回空列表；损坏时自动重置为空历史。"""
+    path = history_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return []
+    except Exception as e:
+        print("[plox_ai] ai history corrupted, reset empty:", str(e)[:160], file=sys.stderr)
+        try:
+            _history_write([])
+        except Exception:
+            pass
+        return []
+    raw_items = raw.get("items") if isinstance(raw, dict) else raw
+    if not isinstance(raw_items, list):
+        try:
+            _history_write([])
+        except Exception:
+            pass
+        return []
+    items = []
+    for it in raw_items:
+        rec = _history_norm(it)
+        if rec:
+            items.append(rec)
+        if len(items) >= MAX_HISTORY:
+            break
+    return items
+
+
+def _history_add(snap):
+    entry = _history_entry(snap)
+    if not entry.get("goal"):
+        return None
+    with _HIST_LOCK:
+        items = _history_load()
+        items.insert(0, entry)
+        items = items[:MAX_HISTORY]
+        _history_write(items)
+    return entry
+
+
+def ai_history():
+    """返回最近任务历史（新→旧），最多 MAX_HISTORY 条。"""
+    with _HIST_LOCK:
+        items = _history_load()
+    return {"ok": True, "limit": MAX_HISTORY, "total": len(items), "items": items}
+
+
+def ai_history_clear():
+    """清空任务历史并持久化空记录。"""
+    with _HIST_LOCK:
+        items = _history_load()
+        written = _history_write([])
+    if not written:
+        return {"ok": False, "error": "清空任务历史失败（无法写入历史文件）",
+                "cleared": 0, "limit": MAX_HISTORY, "total": 0, "items": []}
+    return {"ok": True, "cleared": len(items), "limit": MAX_HISTORY, "total": 0, "items": []}
 
 
 # ---------------- UI 语义地图 ----------------

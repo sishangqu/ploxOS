@@ -2518,6 +2518,34 @@ html[data-theme="dark"] .ai-step{background:rgba(255,255,255,.05);color:#cfd9f2}
 .ai-desk-foot{font-size:10.5px;line-height:1.6;color:var(--ink3)}
 body.ai-task-active .ai-orb{box-shadow:0 0 0 4px rgba(108,140,255,.18),0 6px 16px rgba(89,99,255,.34)}
 
+/* ===== v4.58：AI 任务历史列表与一键重跑 ===== */
+.ai-hist-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;font-size:11.5px;font-weight:600;color:var(--ink2)}
+.ai-hist-actions{display:flex;gap:5px}
+.ai-hist-btn{border:1px solid var(--stroke);background:rgba(255,255,255,.55);color:var(--ink2);border-radius:8px;padding:2px 7px;font:inherit;font-size:10.5px;cursor:pointer}
+.ai-hist-btn:hover{color:var(--ink);border-color:rgba(108,76,255,.38)}
+html[data-theme="dark"] .ai-hist-btn{background:rgba(255,255,255,.08);color:#cfd9f2}
+.ai-history{flex:0 0 auto;max-height:152px;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:6px;border-radius:12px;border:1px solid rgba(190,205,230,.55);background:rgba(255,255,255,.45)}
+.ai-history[hidden]{display:none}
+html[data-theme="dark"] .ai-history{background:rgba(10,16,30,.35);border-color:rgba(110,140,210,.22)}
+.ai-history::-webkit-scrollbar{width:5px}
+.ai-history::-webkit-scrollbar-thumb{background:rgba(120,140,175,.28);border-radius:5px}
+.ai-hist-item{display:flex;align-items:flex-start;gap:6px;padding:6px;border-radius:9px;background:rgba(255,255,255,.68);border:1px solid rgba(190,205,230,.38)}
+html[data-theme="dark"] .ai-hist-item{background:rgba(255,255,255,.05);border-color:rgba(110,140,210,.20)}
+.ai-hist-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ai-hist-top{display:flex;align-items:center;gap:6px;min-width:0}
+.ai-hist-status{font-size:9.5px;font-weight:700;border-radius:999px;padding:1px 6px;white-space:nowrap;color:#0b8f6a;background:rgba(18,184,134,.13)}
+.ai-hist-status.error,.ai-hist-status.cancelled{color:#b3261e;background:rgba(226,92,92,.13)}
+.ai-hist-time{font-size:9.5px;color:var(--ink3);white-space:nowrap}
+.ai-hist-goal{font-size:11px;font-weight:600;line-height:1.4;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-hist-sum{font-size:10px;line-height:1.4;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-hist-rerun{border:0;border-radius:8px;padding:4px 7px;background:#5b6cff;color:#fff;font:inherit;font-size:10px;font-weight:600;cursor:pointer;flex:none}
+.ai-hist-rerun:hover{background:#4658e8}
+.ai-hist-rerun:disabled{opacity:.45;cursor:default}
+.ai-hist-empty{padding:8px 4px;text-align:center;font-size:11px;color:var(--ink3)}
+.aitc-meta{font-size:10px;color:var(--ink3);white-space:nowrap}
+.aitc-foot button.primary{color:#fff;border-color:transparent;background:linear-gradient(135deg,#6c5cff,#4f9bff);font-weight:600}
+.aitc-foot button.primary:hover{color:#fff}
+
 body.ai-desk-view .wm:empty::after{
   content:"AI 工作台 · 当前没有运行中的 AI 窗口\A切换回其他工作桌面即可继续自己的操作";
   white-space:pre-wrap;position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
