@@ -14,4 +14,4 @@
 - 本地备份：`/home/user/Doubao/ploxOS-backup/v4.61/ploxOS-v4.61-site.zip`
 - 状态备注：2027-01-02 随 v4.61 更新官网：首页 hero、截图库与性能区改为「文件管理器批量操作 + 剪贴板 + 拖拽 + 冲突选择 + 快捷键」，替换/新增 9 张真实 QEMU 截图资产（`v461-multiselect.webp`、`v461-conflict.webp`、`v461-keep-both.webp`、`v461-f2-rename.webp`、`v461-move-cut.webp`、`v461-copy-dir.webp`、`v461-drag.webp`、`v461-trash-multiselect.webp`、`v461-desktop-done.webp`），日志区新增 v4.61 XENIA；下载区、FAQ、sitemap 与 `_redirects` 更新为最终体积/哈希并指向 v4.61 Release。
 - Cloudflare 同步：本环境没有 Cloudflare API 令牌 / wrangler 登录态，`ploxos.pages.dev` 需要由 Dashboard 手动上传 `ploxOS-v4.61-site.zip`；GitHub Pages 镜像随 `gh-pages` 同步更新。
-- 远程校验：GitHub Release 资产与 `gh-pages` 在发布脚本执行后由 `gh release view` / `git ls-remote` 复核。
+- 远程校验（2027-01-02 已完成）：Release `v4.61` 为 latest，资产 `.zip.001` digest `sha256:e9b0aec6…`、`.zip.002` digest `sha256:49aaadb7…`、`SHA256.txt` digest `sha256:da1a5d74…` 均与本地一致；`origin/main` `28b8c4a`+docs 收尾提交、tag `v4.61`、`origin/gh-pages` 已复核同步（含说明文件更新）。
