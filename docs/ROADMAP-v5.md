@@ -34,7 +34,7 @@
 - 发布：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.59 （latest，资产 .001/.002/SHA256.txt）；`main` 提交 `6bcf41a` + 文档收尾提交，tag `v4.59`，`gh-pages` 提交 `095fc09`；双备份 `/home/user/Doubao/ploxOS-backup/v4.59/` 与 `/home/user/workplace_backup/ploxOS-v4.59-20270101/`，LATEST 标记已写；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.59-site.zip`。
 - 已知限制：udisks 挂载的 ext4 根目录 `root:root 755` 导致存储卡片/文件管理器显示只读徽标（可读可浏览）；ISO 内嵌 `update.json` zip_bytes 为构建时 0，磁盘 rootfs 已回填 2545011540。
 
-## 当前版本：v4.60（Wisp · 文件管理器文件操作与目录搜索 · 已验收，发布收尾中）
+## 当前版本：v4.60（Wisp · 文件管理器文件操作与目录搜索 · 已验收并发布）
 
 目标：在 v4.59「此电脑 + 多卷逐层浏览」基础上，把文件管理器从「能看能进」升级为「能搜能管」，形成完整的日常文件管理闭环；这是用户文件管理器优化需求的第二阶段。
 
@@ -56,7 +56,7 @@
 - **首轮真机修复**：rootfs `/etc/os-release` 曾停留在 4.56（修复为 4.60/Wisp 并重建 ISO）；`ai_bridge` 语义目标在异步 UI 刷新后刷新滞后（增加 MutationObserver 140ms 防抖）；`fmCopyText` textarea 回退缺少 focus 导致合成点击显示复制失败（增强聚焦/选区回退后真机显示已复制）；验证脚本补充截图前绘制等待与「回收站 1」目标等待。
 - **产物**：ISO `ploxOS-v4.60-amd64.iso` 2,558,507,008 B SHA256 `724f9716d795eeea58a12748b8f6d8aa841341aeff87b8422667aea349acae65`（BIOS+UEFI 双入口）；squashfs 2,449,473,536 B SHA256 `57da66ca321df5010d45448cb9c4f136ababa2e690f2f55d38562c6d22b07cca`；zip 2,545,028,829 B SHA256 `0e0572c02adc66ed67e17d2049158ba882f8d4b5bc9ad5b402fede994c22cfda`；`.001` 1,468,006,400 B SHA256 `3ac4ccaffb438892ec9adfd907dc30d66035e09c53478bce5073c3c85e29c064`、`.002` 1,077,022,429 B SHA256 `c01a89cd587068a121c82791fa81ea8625baaf06c51ba8bc4aad4083792c0a8e`。
 - **截图**：`screenshots/v4.60/` 11 张真实 QEMU 1920×1080 PNG；官网 6 张 `v460-*.webp`。
-- **发布**：GitHub Release v4.60、main/tag、gh-pages、双备份与交付记录见 `docs/REPORT-v4.60.md`「发布记录」；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.60-site.zip`。
+- **发布**：2027-01-01 完成 GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.60 （latest；资产 `.zip.001` 1,468,006,400 B digest `3ac4ccaf…`、`.zip.002` 1,077,022,429 B digest `c01a89cd…`、`ploxOS-v4.60-SHA256.txt` 456 B）；`main` 功能提交 `21556bd` + 收尾提交，tag `v4.60` → `21556bd`，`gh-pages` 提交 `672c6ae`；双备份 `/home/user/Doubao/ploxOS-backup/v4.60/` 与 `/home/user/workplace_backup/ploxOS-v4.60-20270101/` 及 LATEST 标记完成；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.60-site.zip`。
 - **已知说明**：ISO 内嵌 `update.json` `zip_bytes` 为构建时 0；磁盘 rootfs 已回填 2545028829。
 
 ## 下一版本：v4.61（规划中 · 文件管理器批量操作与拖拽复制/移动）

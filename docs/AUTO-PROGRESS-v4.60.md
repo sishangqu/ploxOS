@@ -23,7 +23,7 @@
 - [x] 版本号/rootfs 同步（含修复 `/etc/os-release` 4.56→4.60 / Wisp，caps 返回 4.60）
 - [x] squashfs/ISO 构建与 BIOS+UEFI 校验（2,558,507,008 B，SHA256 `724f9716…`）
 - [x] QEMU/OVMF 真机验证与截图（37/37 PASS，11 张 1920×1080 真实截图；首轮 32/37 修复 os-release、ai_bridge 刷新、复制路径回退与验证等待）
-- [~] 文档/官网/打包/备份/Release/交付（进行中：ISO/squashfs/zip/分卷/SHA256 已生成，CHANGELOG/REPORT/README/SITE/index 已更新；待 commit/push、gh-pages、双备份、Release、交付）
+- [x] 文档/官网/打包/备份/Release/交付（GitHub Release v4.60 latest、main `21556bd` + tag、gh-pages `672c6ae`、双备份与 LATEST 完成；present_files 交付 ISO/REPORT/site.zip）
 
 
 ## 本轮完成摘要（2027-01-01）
@@ -32,3 +32,8 @@
 - 全量单测 **154 tests OK**（`/tmp/v460-unittest-final.log`）；真实 QEMU/OVMF **37/37 PASS**（`/tmp/v460-verify.log`、`/tmp/v460-verify/report.json`），截图 11 张在 `screenshots/v4.60/`。
 - 最终产物：ISO 2,558,507,008 B SHA256 `724f9716d795eeea58a12748b8f6d8aa841341aeff87b8422667aea349acae65`；squashfs 2,449,473,536 B SHA256 `57da66ca321df5010d45448cb9c4f136ababa2e690f2f55d38562c6d22b07cca`；zip 2,545,028,829 B SHA256 `0e0572c02adc66ed67e17d2049158ba882f8d4b5bc9ad5b402fede994c22cfda`；`.001` 1,468,006,400 B、`.002` 1,077,022,429 B。
 - 发布收尾记录见 `docs/REPORT-v4.60.md` 与 `docs/ROADMAP-v5.md`；下一版本 v4.61 已规划「文件管理器批量操作与拖拽复制/移动」。
+
+## 发布完成（2027-01-01）
+
+- GitHub Release v4.60 已发布并设为 latest：https://github.com/sishangqu/ploxOS/releases/tag/v4.60 ；资产 `.zip.001`（1,468,006,400 B，digest `sha256:3ac4ccaf…`）、`.zip.002`（1,077,022,429 B，digest `sha256:c01a89cd…`）、`ploxOS-v4.60-SHA256.txt`（456 B）；下载校验文件与本地逐字节一致。
+- `main` 功能提交 `21556bd`，tag `v4.60` → `21556bd`，`gh-pages` 提交 `672c6ae`；双备份 `/home/user/Doubao/ploxOS-backup/v4.60/` 与 `/home/user/workplace_backup/ploxOS-v4.60-20270101/`，`ploxOS-v4.60.LATEST.txt` 标明最新版；`ploxos.pages.dev` 需 Dashboard 手动上传 `ploxOS-v4.60-site.zip`。

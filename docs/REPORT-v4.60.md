@@ -82,4 +82,12 @@ v4.60 在 v4.59 已发布的 Windows 风格「此电脑」磁盘视图、多卷�
 
 ## 发布记录
 
-（发布完成后回填 GitHub Release 资产校验、Git 提交/tag/gh-pages 与双备份校验结果。）
+- **最终单测（回填 zip_bytes 后复跑）**：`python3 -m unittest discover -s tests -p "test_*.py"` → **154 tests OK**，日志 `/tmp/v460-unittest-final.log`。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.60 （tag `v4.60`，标题 `ploxOS v4.60 — Wisp`，`draft=false`、`prerelease=false`，`releases/latest` 已指向 v4.60；发布脚本退出码 0，日志 `/tmp/v460-release.log`）。
+  - 资产 `ploxOS-v4.60-amd64.zip.001`：1,468,006,400 字节，GitHub 资产 digest `sha256:3ac4ccaffb438892ec9adfd907dc30d66035e09c53478bce5073c3c85e29c064`（与本地一致）。
+  - 资产 `ploxOS-v4.60-amd64.zip.002`：1,077,022,429 字节，GitHub 资产 digest `sha256:c01a89cd587068a121c82791fa81ea8625baaf06c51ba8bc4aad4083792c0a8e`（与本地一致）。
+  - 资产 `ploxOS-v4.60-SHA256.txt`：456 字节，GitHub 资产 digest `sha256:1877668c031a1f6437d77f9a3dbca47a294a78f4cdf6b03db1c6720b54aaa11d`；`gh release download` 下载后与本地 `ploxOS-v4.60-SHA256.txt` 逐字节一致，含 ISO / squashfs / zip / .001 / .002 五条校验。
+- **Git 同步**：`main` 功能提交 `21556bd`（v4.60 源码/测试断言/文档/截图/官网/update.json），tag `v4.60` → `21556bd`；随后 `main` 追加本轮报告/ROADMAP/AUTO-PROGRESS 收尾提交。`gh-pages` 提交 `672c6ae`（site/ 全量同步，含 `v460-*.webp` 6 张新资产、index/_redirects/SITE.md）。`git ls-remote` 复核 `main`、`tag v4.60` 与 `gh-pages` 均指向预期提交。
+- **双备份**：`/home/user/Doubao/ploxOS-backup/v4.60/` 与 `/home/user/workplace_backup/ploxOS-v4.60-20270101/` 均含 ISO、squashfs、zip、.001/.002、SHA256 清单、docs/（含 `REPORT-v4.60.md` 等与 11 张 v4.60 截图）、screenshots/（11 张 PNG）、docs.zip、src.zip（3.5 MB，源码/测试/README/SITE/update.json）、site.zip（2.1 MB）；ISO/squashfs/zip/.001/.002/site.zip/docs.zip/src.zip 8 个归档逐文件 SHA256 两处一致；`ploxOS-v4.60.LATEST.txt` 标记最新版并记录上一版备份 `/home/user/workplace_backup/ploxOS-v4.59-20270101/`。
+- **官网**：`site/index.html` 更新到 v4.60 Wisp（meta/OG、hero、属性弹窗/搜索/回收站/此电脑/存储卡片/主桌面 6 张 v4.60 画廊 WebP、性能与更新日志、下载体积/哈希/Release 链接、FAQ、footer），`_redirects` 302 → `releases/tag/v4.60`，`SITE.md`/`site/SITE.md` 同步；GitHub Pages `gh-pages` 已推送。`ploxos.pages.dev`（Cloudflare Pages）仍无 API 凭据，需在 Dashboard 手动上传 `ploxOS-v4.60-site.zip`。
+- **已知说明**：ISO 内嵌 `update.json` 保持构建时 `zip_bytes:0`，磁盘 rootfs `/usr/lib/novaos/update.json` 与 `/etc/ploxos/update.json` 已回填 `2545028829`（同 v4.59 处理，不影响应用内更新校验）；Cloudflare Pages 仍为手动上传流程。
