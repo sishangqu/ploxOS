@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.59 · Vela**
+- 桌面版本：**v4.60 · Wisp**
+- v4.60 更新：文件管理器升级为「文件操作与目录搜索」——在「此电脑」多磁盘视图与逐层深入目录的基础上，新增目录内即时搜索（300ms 防抖、Esc 清空、可切换含子文件夹递归搜索）、按名称/大小/修改时间/类型升降序排序与显示隐藏文件开关；工具栏/右键菜单支持新建文件夹、新建文本文件、重命名（拒绝非法名、同名冲突不覆盖）、复制路径与属性弹窗（名称/类型/大小/修改时间/权限/所有者/挂载卷/完整路径）；删除改为移入回收站 `~/.local/share/ploxOS/Trash`（`items/<id>/<原文件名>` + 0600 原子 `index.json` 记录原路径/时间/大小），侧栏「回收站」支持列表、恢复（不覆盖原位置）、单条永久删除与清空；后端新增 `GET /api/fs/properties`、`GET /api/fs/trash/list`、`POST /api/fs/trash`、`/api/fs/trash/restore`、`/api/fs/trash/delete`、`/api/fs/trash/empty`、`POST /api/fs/properties`，扩展 `/api/fs/list` 支持 `hidden/q/sort/order/recursive/limit`，`/api/fs/mkdir`/`touch`/`rename` 加入严格路径校验（`/home/user`→`/home/nova` 归一化、拒绝 `..`/NUL/非法名/受保护目录、realpath 防软链逃逸、不覆盖已有目标）；旧 `/api/fs/delete` 保持 AI 适配器永久删除语义；`ai_bridge.js` 增加 DOM 变更观察加速语义目标刷新；154 项单测与最终 ISO QEMU/OVMF 真机 37/37 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷；修复 `/etc/os-release` 等系统版本标识统一到 4.60 / Wisp。
 - v4.59 更新：文件管理器升级为 **Windows 风格「此电脑」磁盘视图**——新增 `GET /api/storage/volumes`（别名 `/api/fs/volumes`）列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/整盘，提供真实容量/已用/剩余/百分比、文件系统、设备、只读与挂载状态（过滤 zram/swap 伪磁盘）；文件管理器默认打开「此电脑」，左侧快速访问 + 磁盘卷导航，右侧设备与驱动器卡片，支持后退/前进/上一级/此电脑/刷新与可点击面包屑，双击文件夹逐层深入（`此电脑 › 系统盘 › home › nova › Desktop`、`此电脑 › DATA › 文档 › ploxOS资料`），未挂载卷点击调用 `/api/disk/mount` 挂载后自动打开；桌面「存储」卡片改为 6 秒轮播全部磁盘卷（圆点/←→ 切换，不再固定根盘），点击打开当前卷或挂载未挂载卷；`GET /api/ai/history` 支持 `q/status/limit` 筛选与全量统计，新增 `POST /api/ai/history/delete` 单条删除，历史记录新增唯一 `history_id` 修复重复任务 id 串条，AI 工作台历史面板支持搜索/状态筛选/统计/详情展开/重跑/删除；148 项单测与最终 ISO QEMU/OVMF 真机 34/34 检查通过，重建 zstd squashfs、ISO、zip 与分卷。
 - v4.58 更新：新增 **AI 任务历史记录与一键重跑**——任务结束（done/error/cancelled）自动把目标、状态、进度、起止时间、摘要、错误与步骤快照持久化到 `~/.config/ploxos/ai-history.json`（0600，原子写入，最多保留最近 30 条并自动淘汰最早记录；文件损坏自动重置，写入失败不影响主任务）；新增 `GET /api/ai/history` 与 `POST /api/ai/history/clear` 接口；AI 工作台左侧任务面板新增可展开/收起的「任务历史」列表（状态/时间/目标/摘要 + 重跑/清空）；主桌面任务卡在空闲或任务完成后显示最近一次结果摘要与「再运行一次」按钮，重跑经 `/api/ai/operate {goal, source:"history"}` 重新进入统一五阶段流程，并保留发起来源 `ai_chat`/`history` 与任务 ID；140 项单测与最终 ISO QEMU/OVMF 真机验证（两次规则任务完成、历史来源 ai_chat/history、清空落盘）通过，重建 squashfs、ISO、zip 与分卷。
 - v4.57 更新：修复真实镜像中 AI 任务保存失败（guest 家目录属主与 `/home/user -> /home/nova` 兼容软链接、服务端 `/home/user` 路径归一化、编辑器保存结果校验）；默认只保留「桌面 1」+「AI 工作台」两个工作桌面，并自动迁移旧 4 桌面默认配置；AI 提问窗口默认在主桌面打开，主桌面 AI 窗口新增实时任务卡，灵动岛精简显示 AI 任务进度与当前步骤；为「写一段自我介绍」「打开浏览器 B 站」补充确定性 PloxIR 规则，避免 0.8B 小模型猜错路径或误选命令；规则命中的任务免等待 0.8B 模型加载直接执行；`ai_bridge.js` 的命令轮询缩短到 150ms，任务激活态 `open_app` 先异步创建 AI 窗口并立即回传确认，`waitAppReady` 延长到 12 秒，`plox_agent.py` 动作/HTTP 超时提升到 11/16 秒，`plox_ai.wait_result` 上限提升到 12 秒，解决低配/TCG 环境下首个编辑窗口加载慢导致的「等待前端确认超时」；同步 rootfs、squashfs、ISO、zip 与分卷，完成 QEMU/OVMF 真机验证。
@@ -100,13 +101,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.59-amd64.iso -boot d
+  -cdrom ploxOS-v4.60-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.59-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.60-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -142,6 +143,25 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## 文件管理器文件操作与目录搜索（v4.60）
+
+### 目录搜索、排序与隐藏文件
+- `GET /api/fs/list` 新增参数 `hidden/q/sort/order/recursive/limit`，返回 `entries`（`name/path/type/size/mtime/hidden/ext/rel`）与 `show_hidden/q/sort/order/recursive/limit/total/truncated`；支持名称/大小/修改时间/类型升降序与当前目录或子文件夹递归搜索，超过 limit 时截断并提示。
+- 文件管理器搜索框 300ms 防抖、Esc 清空；工具栏「含子文件夹」「显示隐藏文件」复选框与排序下拉/升降序按钮；空结果给出明确提示，搜索/排序状态在目录导航时保留。
+
+### 新建、重命名、复制路径与属性
+- `fs_mkdir/fs_touch/fs_rename/fs_properties` 统一走 `canon_user_path` 归一化与 `_fs_guard_write` 保护校验：拒绝空名、`/`、NUL、`.`/`..`、`/proc /sys /dev /run` 等受保护路径、realpath 软链逃逸；写操作不覆盖已有同名目标，非法输入返回明确中文错误；重命名保留扩展名提示并刷新列表/面包屑。
+- `GET/POST /api/fs/properties` 返回名称、类型、大小、修改时间、权限、可写、所有者/组、挂载卷、文件系统与完整路径；前端属性弹窗含「复制路径」按钮（Clipboard API + 聚焦 textarea/选区 `execCommand('copy')` 回退，真机 QEMU 语义点击已显示「已复制」）。
+
+### 回收站
+- 删除改为 `POST /api/fs/trash` 移入 `~/.local/share/ploxOS/Trash`：文件保存在 `items/<trash-id>/<原文件名>`，`index.json` 记录 `id/name/original/original_dir/kind/size/deleted_at/stored`，目录 0700、manifest 0600 原子写入；索引写入失败自动回滚移动避免文件丢失。
+- `GET /api/fs/trash/list` 仅列出存储仍存在的条目并汇总大小；`POST /api/fs/trash/restore` 恢复时不覆盖原位置已有文件；`POST /api/fs/trash/delete` 单条永久删除；`POST /api/fs/trash/empty` 清空并清理 items 目录；侧栏「回收站」实时显示数量，行内展示原位置、删除时间、大小与「恢复」「永久删除」按钮。
+- 旧 `POST /api/fs/delete` 与 `/api/fs/trash` 并存：文件管理器 UI 走回收站，AI 适配器/旧接口仍按原有永久删除语义，避免破坏已发布行为。
+
+### 测试与真机
+- `tests/test_v460_file_ops.py` 6 项覆盖路径校验/保护/非法名/软链逃逸、mkdir/touch/rename 冲突、搜索排序隐藏递归/limit、回收站生命周期与 0600 manifest、防覆盖恢复/单条删除/清空、属性字段、路由/能力/UI 标记/版本；全量 **154 tests OK**。
+- QEMU/OVMF 真机 `verify_v460.py` **37/37 项通过**：版本 4.60、26 项能力与 9 个新路由、此电脑/桌面存储卡片轮播/Deep Desktop 回归、新建文件夹 `v460验证` 与文本 `素材.txt`、搜索空结果/过滤/递归搜「深层笔记.txt」、隐藏文件开关、按大小降序、更多菜单重命名 `改名素材.txt`、属性弹窗与复制路径「已复制」、移入回收站→0600 manifest→侧栏「回收站 1」→恢复→单条永久删除→清空、关闭文件管理器后规则任务「在文本编辑器里写一段自我介绍」done（496 字节自我介绍.txt）；真实 1920×1080 截图 11 张。详见 `docs/REPORT-v4.60.md`。
 
 ## 文件管理器磁盘视图、桌面存储卡片与 AI 历史（v4.59）
 
@@ -248,5 +268,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

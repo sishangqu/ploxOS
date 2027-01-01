@@ -425,6 +425,18 @@
     reportTimer = setTimeout(reportUI, ms || 0);
   }
 
+  var mutationQueued = false;
+  function queueReportAfterMutation() {
+    if (mutationQueued) return;
+    mutationQueued = true;
+    setTimeout(function () {
+      mutationQueued = false;
+      if (document.hidden) return;
+      lastUiSig = '';
+      scheduleReport(0);
+    }, 140);
+  }
+
   function findTarget(id) {
     var sel = '[data-aiid="' + cssEscape(id) + '"]';
     var frames = getFrames();
@@ -1198,6 +1210,11 @@
   function boot() {
     if (booted) return;
     booted = true;
+    try {
+      if (typeof MutationObserver !== 'undefined' && document.body) {
+        new MutationObserver(queueReportAfterMutation).observe(document.body, { childList: true, subtree: true });
+      }
+    } catch (e) {}
     scheduleReport(500);
     setInterval(function () { if (!document.hidden) scheduleReport(0); }, 1800);
     fetch('/api/ai/bridge').then(function (r) { return r.json(); }).then(function (s) {

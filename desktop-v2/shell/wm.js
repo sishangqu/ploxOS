@@ -1,4 +1,4 @@
-/* ploxOS v4.59 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
+/* ploxOS v4.60 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;

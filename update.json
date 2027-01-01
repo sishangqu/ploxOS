@@ -1,14 +1,14 @@
 {
-  "version": "4.59",
-  "name": "Vela",
+  "version": "4.60",
+  "name": "Wisp",
   "date": "2027-01-01",
-  "notes": "v4.59（Vela）：文件管理器与桌面存储卡片升级——新增 GET /api/storage/volumes（及 /api/fs/volumes 别名），以 Windows「此电脑」方式列出系统盘、数据分区、可移动盘与未挂载分区（真实容量、已用/剩余、只读、文件系统与设备路径），未挂载分区可一键挂载后进入；文件管理器新增快速访问、磁盘侧栏、后退/前进/上一级/此电脑导航与逐层面包屑，支持从磁盘根目录到多级子目录逐层深入（双击文件夹或点击箭头进入），保留新建文件夹、文件互传、保密箱与磁盘管理；桌面存储卡片改为轮播全部磁盘卷（6 秒自动切换，可点击圆点或 ←/→ 切换，显示当前卷名称、类型、已用百分比/剩余空间，不再固定卡在单个根盘），点击卡片打开当前卷或挂载未挂载分区；AI 任务历史管理升级——GET /api/ai/history 支持 q/status/limit 筛选并返回 total/done/failed/cancelled/success_rate/avg_elapsed 统计，新增 POST /api/ai/history/delete 单条原子删除；AI 工作台历史面板新增搜索框、状态筛选、统计行、详情步骤展开与删除按钮，主桌面任务卡新增来源标签（AI 对话/历史重跑）；保留 v4.58 任务历史与一键重跑、主桌面任务卡、灵动岛进度、/home/user 路径归一化与规则快路径。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.59",
+  "notes": "v4.60（Wisp）：文件管理器文件操作与目录搜索——目录内即时搜索（300ms 防抖、Esc 清空、可含子文件夹递归搜索）、按名称/大小/修改时间/类型升序降序排序、显示隐藏文件开关；工具栏与右键菜单支持新建文件夹、新建文本文件、重命名（不覆盖同名、拒绝非法名）、复制路径、属性弹窗（类型/大小/修改时间/权限/所有者/挂载卷/完整路径）；删除改为移入回收站 ~/.local/share/ploxOS/Trash（保留原位置/时间/大小元数据 manifest 0600），侧栏回收站视图支持恢复（不覆盖原位置）、单条永久删除与清空；新增安全文件 API /api/fs/mkdir、/api/fs/touch、/api/fs/rename、/api/fs/properties、/api/fs/trash、/api/fs/trash/list、/api/fs/trash/restore、/api/fs/trash/delete、/api/fs/trash/empty，统一路径归一化 /home/user 与受保护路径/越界校验；保留 v4.59 文件管理器「此电脑」多磁盘视图、桌面存储卡片多卷轮播、任务历史、主桌面任务卡与灵动岛。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.60",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.59/ploxOS-v4.59-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.59/ploxOS-v4.59-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.59/ploxOS-v4.59-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.59"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.60/ploxOS-v4.60-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.60/ploxOS-v4.60-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.60/ploxOS-v4.60-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.60"
   },
-  "zip_bytes": 2545011540
+  "zip_bytes": 2545028829
 }

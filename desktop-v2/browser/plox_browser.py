@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ploxOS Browser (v4.59 Vela)
+"""ploxOS Browser (v4.60 Wisp)
 
 轻量现代浏览器：圆角界面、多标签、书签/历史、查找、缩放、下载、打印，
 并接入 ploxOS 本地 AI（PloxAI-0.8B-v13F5）实现网页总结与针对网页提问。
@@ -28,7 +28,7 @@ gi.require_version("WebKit2", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango, WebKit2  # noqa: E402
 
 APP_NAME = "ploxOS 浏览器"
-APP_VERSION = "4.59"
+APP_VERSION = "4.60"
 API_BASE = "http://127.0.0.1:8765"
 HOME_PAGE = "file:///usr/share/ploxos/browser/home.html"
 NETSURF_BIN = "/usr/bin/netsurf-gtk3"
@@ -37,7 +37,7 @@ BOOKMARKS_FILE = os.path.join(CONFIG_DIR, "bookmarks.json")
 HISTORY_FILE = os.path.join(CONFIG_DIR, "history.json")
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.59"
+    "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.60"
 )
 
 CSS = r"""

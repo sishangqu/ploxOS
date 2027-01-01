@@ -9,6 +9,7 @@ import base64
 import email
 from datetime import datetime, timezone
 import glob
+import grp
 import gzip
 import hashlib
 import hmac
@@ -562,7 +563,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.59 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.60 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -785,7 +786,10 @@ def ai_capabilities():
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
                       "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions",
                       "/api/ai/history", "/api/ai/history/clear", "/api/ai/history/delete",
-                      "/api/storage/volumes", "/api/fs/volumes"],
+                      "/api/storage/volumes", "/api/fs/volumes",
+                      "/api/fs/mkdir", "/api/fs/touch", "/api/fs/rename", "/api/fs/properties",
+                      "/api/fs/trash", "/api/fs/trash/list", "/api/fs/trash/restore",
+                      "/api/fs/trash/delete", "/api/fs/trash/empty"],
     }
 
 
@@ -878,7 +882,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.59"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.60"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1232,7 +1236,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.59")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.60")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2198,7 +2202,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.59",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.60",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4019,7 +4023,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.59", "pretty": "ploxOS v4.59 (Vela)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.60", "pretty": "ploxOS v4.60 (Wisp)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6168,7 +6172,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.59"),
+        "version": current_version().get("version", "4.60"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7417,7 +7421,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.59")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.60")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7522,7 +7526,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.59")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.60")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -7801,7 +7805,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/fs/list":
             q = parse_qs(parsed.query)
             target = q.get("path", [HOME])[0]
-            return self._json(list_dir(target))
+            hidden = (q.get("hidden", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes", "on")
+            query_text = (q.get("q", [""])[0] or "").strip()
+            sort_by = (q.get("sort", ["name"])[0] or "name").strip().lower()
+            order = (q.get("order", ["asc"])[0] or "asc").strip().lower()
+            recursive = (q.get("recursive", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes", "on")
+            limit_raw = q.get("limit", ["400"])[0] or "400"
+            return self._json(list_dir(target, show_hidden=hidden, q=query_text, sort=sort_by,
+                                        order=order, recursive=recursive, limit=limit_raw))
+        if path == "/api/fs/properties":
+            q = parse_qs(parsed.query)
+            return self._json(fs_properties(q.get("path", [""])[0]))
+        if path == "/api/fs/trash/list":
+            return self._json(fs_trash_list())
         if path in ("/api/storage/volumes", "/api/fs/volumes"):
             q = parse_qs(parsed.query)
             auto = (q.get("auto", ["1"])[0] or "1").strip().lower() not in ("0", "false", "no", "off")
@@ -8089,7 +8105,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/fs/delete":
             return self._json(delete_path(data.get("path", "")))
         if path == "/api/fs/rename":
-            return self._json(rename_path(data.get("path", ""), data.get("name", "")))
+            return self._json(fs_rename(data.get("path", ""), data.get("name", "")))
+        if path == "/api/fs/properties":
+            return self._json(fs_properties(data.get("path", "")))
+        if path == "/api/fs/trash":
+            return self._json(fs_trash(data.get("path", "")))
+        if path == "/api/fs/trash/restore":
+            return self._json(fs_trash_restore(data.get("id", "")))
+        if path == "/api/fs/trash/delete":
+            return self._json(fs_trash_delete(data.get("id", "")))
+        if path == "/api/fs/trash/empty":
+            return self._json(fs_trash_empty())
+        if path == "/api/fs/trash/list":
+            return self._json(fs_trash_list())
         if path == "/api/fs/rename_sequence":
             return self._json(fs_rename_sequence(data))
         if path == "/api/fs/find_large":
@@ -8107,27 +8135,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai/notify":
             return self._json(ai_notify_action(data))
         if path == "/api/fs/touch":
-            raw_p = data.get("path")
-            if not isinstance(raw_p, str) or not human_ok(raw_p) or "\x00" in raw_p:
-                return self._json({"ok": False, "error": "bad path"}, 400)
-            p = os.path.normpath(raw_p)
-            try:
-                os.makedirs(os.path.dirname(p), exist_ok=True)
-                open(p, "a").close()
-                return self._json({"ok": True, "path": p})
-            except Exception as e:
-                return self._json({"ok": False, "error": str(e)[:120]}, 400)
+            if data.get("dir") is not None and data.get("name") is not None:
+                p, perr = _fs_child_path(data.get("dir"), data.get("name"))
+                if perr:
+                    return self._json({"ok": False, "error": perr}, 400)
+            else:
+                p = data.get("path")
+            r = fs_touch(p, data.get("content", ""))
+            return self._json(r, 200 if r.get("ok") else 400)
         if path == "/api/fs/write":
             return self._json(write_file(data.get("path", ""), data.get("content", "")))
         if path == "/api/fs/mkdir":
-            raw_p = data.get("path")
-            if not isinstance(raw_p, str) or not raw_p.startswith("/") or "\x00" in raw_p:
-                return self._json({"ok": False, "error": "bad path"}, 400)
-            try:
-                os.makedirs(raw_p, exist_ok=True)
-                return self._json({"ok": True})
-            except Exception as e:
-                return self._json({"ok": False, "error": str(e)[:120]}, 400)
+            strict = True
+            if data.get("dir") is not None and data.get("name") is not None:
+                p, perr = _fs_child_path(data.get("dir"), data.get("name"))
+                if perr:
+                    return self._json({"ok": False, "error": perr}, 400)
+            else:
+                p = data.get("path")
+                strict = bool(data.get("strict", False))
+            r = fs_mkdir(p, strict=strict)
+            return self._json(r, 200 if r.get("ok") else 400)
         if path == "/api/calc":
             return self._json(calc(str(data.get("expr", ""))))
         if path == "/api/ai/chat":
@@ -8440,7 +8468,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
 
-def list_dir(path):
+def list_dir(path, show_hidden=False, q="", sort="name", order="asc", recursive=False, limit=400):
     path = canon_user_path(path)
     if not human_ok(path):
         path = HOME
@@ -8450,24 +8478,88 @@ def list_dir(path):
     if not os.path.isdir(path):
         path = HOME
         fallback = True
+    qtext = str(q or "").strip()[:120]
+    qlow = qtext.lower()
+    sort = sort if sort in ("name", "size", "mtime", "type") else "name"
+    order = "desc" if str(order or "").lower() == "desc" else "asc"
+    try:
+        limit = max(1, min(400, int(limit or 400)))
+    except Exception:
+        limit = 400
+    hidden_ok = bool(show_hidden)
+    recursive_search = bool(recursive) and bool(qtext)
     entries = []
     total_entries = 0
+    truncated = False
+
+    def entry_for(full, name, rel=None):
+        try:
+            st = os.stat(full)
+            kind = "dir" if os.path.isdir(full) else "file"
+            return {"name": name, "path": full, "type": kind, "size": st.st_size,
+                    "mtime": int(st.st_mtime), "hidden": name.startswith("."),
+                    "ext": os.path.splitext(name)[1].lower().lstrip("."),
+                    "rel": rel or name}
+        except OSError:
+            return None
+
     try:
-        for name in sorted(os.listdir(path), key=lambda n: (not os.path.isdir(os.path.join(path, n)), n.lower())):
-            if name.startswith("."):
-                continue
-            full = os.path.join(path, name)
+        if recursive_search:
+            for root, dirs, files in os.walk(path, followlinks=False):
+                dirs[:] = [d for d in dirs if (hidden_ok or not d.startswith("."))
+                           and d not in ("proc", "sys", "dev", "run")
+                           and not os.path.islink(os.path.join(root, d))]
+                for nm in dirs + files:
+                    if nm.startswith(".") and not hidden_ok:
+                        continue
+                    if qlow and qlow not in nm.lower():
+                        continue
+                    full = os.path.join(root, nm)
+                    rel = os.path.relpath(full, path)
+                    ent = entry_for(full, nm, rel)
+                    if ent:
+                        total_entries += 1
+                        if len(entries) < limit:
+                            entries.append(ent)
+                        else:
+                            truncated = True
+                    if len(entries) >= limit and truncated:
+                        break
+                if truncated:
+                    break
+        else:
+            names = []
             try:
-                st = os.stat(full)
-                kind = "dir" if os.path.isdir(full) else "file"
-                total_entries += 1
-                if len(entries) < 400:
-                    entries.append({"name": name, "path": full, "type": kind, "size": st.st_size,
-                                    "mtime": int(st.st_mtime)})
-            except OSError:
-                continue
+                names = os.listdir(path)
+            except PermissionError:
+                names = []
+            for name in names:
+                if name.startswith(".") and not hidden_ok:
+                    continue
+                if qlow and qlow not in name.lower():
+                    continue
+                full = os.path.join(path, name)
+                ent = entry_for(full, name)
+                if ent:
+                    total_entries += 1
+                    if len(entries) < limit:
+                        entries.append(ent)
+            truncated = total_entries > len(entries)
     except PermissionError:
         pass
+
+    def sort_key(e):
+        if sort == "size":
+            return (e.get("size", 0), e.get("name", "").lower())
+        if sort == "mtime":
+            return (e.get("mtime", 0), e.get("name", "").lower())
+        if sort == "type":
+            return (e.get("ext", ""), e.get("name", "").lower())
+        return (e.get("name", "").lower(), e.get("name", ""))
+
+    entries.sort(key=sort_key, reverse=(order == "desc"))
+    entries.sort(key=lambda e: 0 if e.get("type") == "dir" else 1)
+
     # 当前目录所属挂载点（供文件管理器显示卷信息）
     mount = path
     fstype = ""
@@ -8489,8 +8581,484 @@ def list_dir(path):
     parent = os.path.dirname(path.rstrip("/")) or "/"
     return {"ok": True, "path": path, "requested": requested, "fallback": fallback,
             "name": name, "parent": parent, "mount": mount, "fstype": fstype,
-            "entries": entries, "total": total_entries,
-            "truncated": total_entries > len(entries)}
+            "entries": entries, "total": total_entries, "truncated": truncated,
+            "show_hidden": hidden_ok, "q": qtext, "sort": sort, "order": order,
+            "recursive": recursive_search, "limit": limit}
+
+
+# ---------------- v4.60：文件管理器文件操作、回收站与属性 ----------------
+TRASH_ROOT = os.path.join(HOME, ".local", "share", "ploxOS", "Trash")
+FS_WRITE_ROOTS = ("/media/", "/mnt/", "/tmp/")
+
+
+def _fs_norm_path(raw):
+    if not isinstance(raw, str):
+        return None, "路径参数不合法"
+    raw = raw.strip()
+    if not raw or "\x00" in raw or not raw.startswith("/"):
+        return None, "路径必须是绝对路径"
+    if any(part == ".." for part in raw.split("/")):
+        return None, "路径不允许包含 .."
+    p = os.path.normpath(canon_user_path(raw))
+    if not p.startswith("/"):
+        return None, "路径不合法"
+    return p, ""
+
+
+def _fs_name_ok(name):
+    if not isinstance(name, str):
+        return False, "名称不合法"
+    name = name.strip()
+    if not name:
+        return False, "名称不能为空"
+    if len(name.encode("utf-8")) > 240:
+        return False, "名称过长（最多 240 字节）"
+    if name in (".", "..") or "/" in name or "\\" in name or "\x00" in name \
+            or any(ord(ch) < 32 for ch in name):
+        return False, "名称不能包含斜杠、控制字符或 . / .."
+    return True, name
+
+
+def _fs_protected_paths():
+    home = os.path.normpath(HOME)
+    names = ("Desktop", "Downloads", "Documents", "Pictures", "Music", "Videos")
+    out = {"/", "/home", "/tmp", "/media", "/mnt", home, "/home/user", "/home/nova"}
+    for n in names:
+        out.add(os.path.join(home, n))
+        out.add(os.path.join("/home/user", n))
+    return {os.path.realpath(x) for x in out} | out
+
+
+def _fs_guard_write(path, reject_common=False):
+    """校验写操作路径：仅允许主目录、/media、/mnt、/tmp 下的具体路径，拒绝受保护目录/越界/软链接逃逸。"""
+    p, err = _fs_norm_path(path)
+    if err:
+        return None, err
+    try:
+        real = os.path.realpath(p)
+    except Exception:
+        real = p
+    guarded = _fs_protected_paths()
+    if p in guarded or real in guarded:
+        return None, "不能修改这个受保护路径"
+    home_real = os.path.realpath(HOME)
+    allowed = [home_real + os.sep, "/media/", "/mnt/", "/tmp/"]
+    if not any(real.startswith(root) for root in allowed):
+        return None, "只能修改主目录、/media、/mnt 或 /tmp 下的文件"
+    if reject_common and (real in guarded or p in guarded):
+        return None, "拒绝修改用户常用目录本身"
+    return p, ""
+
+
+def _fs_child_path(dir_raw, name):
+    d, err = _fs_norm_path(dir_raw)
+    if err:
+        return None, err
+    ok, nm = _fs_name_ok(name)
+    if not ok:
+        return None, nm
+    p = os.path.normpath(os.path.join(d, nm))
+    if os.path.dirname(p) != d:
+        return None, "名称不合法"
+    return p, ""
+
+
+def _fs_err(e):
+    if isinstance(e, PermissionError):
+        return "没有权限：目标位置是只读卷或当前用户不可写"
+    if isinstance(e, FileExistsError):
+        return "已存在同名文件或文件夹"
+    if isinstance(e, FileNotFoundError):
+        return "路径不存在或上级目录不存在"
+    if isinstance(e, OSError) and getattr(e, "errno", None) in (30, 13):
+        return "没有权限：目标位置是只读卷或当前用户不可写"
+    return "操作失败：" + str(e)[:140]
+
+
+def fs_mkdir(path, strict=True):
+    p, err = _fs_guard_write(path)
+    if err:
+        return {"ok": False, "error": err}
+    if os.path.exists(p):
+        if os.path.isdir(p) and not strict:
+            return {"ok": True, "path": p, "existed": True}
+        return {"ok": False, "error": "已存在同名文件或文件夹"}
+    parent = os.path.dirname(p)
+    if not os.path.isdir(parent):
+        return {"ok": False, "error": "上级目录不存在"}
+    if not os.access(parent, os.W_OK):
+        return {"ok": False, "error": "没有权限：目标位置是只读卷或当前用户不可写"}
+    try:
+        os.mkdir(p, 0o755)
+        return {"ok": True, "path": p, "name": os.path.basename(p)}
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+
+
+def fs_touch(path, content=""):
+    p, err = _fs_guard_write(path)
+    if err:
+        return {"ok": False, "error": err}
+    if not isinstance(content, str):
+        content = ""
+    if os.path.lexists(p):
+        return {"ok": False, "error": "已存在同名文件或文件夹"}
+    parent = os.path.dirname(p)
+    if not os.path.isdir(parent):
+        return {"ok": False, "error": "上级目录不存在"}
+    if not os.access(parent, os.W_OK):
+        return {"ok": False, "error": "没有权限：目标位置是只读卷或当前用户不可写"}
+    try:
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        try:
+            if content:
+                os.write(fd, content.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return {"ok": True, "path": p, "name": os.path.basename(p), "bytes": len(content.encode("utf-8"))}
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+
+
+def fs_rename(path, name):
+    p, err = _fs_guard_write(path, reject_common=True)
+    if err:
+        return {"ok": False, "error": err}
+    if not os.path.lexists(p):
+        return {"ok": False, "error": "文件或文件夹不存在"}
+    ok, nm = _fs_name_ok(name)
+    if not ok:
+        return {"ok": False, "error": nm}
+    target = os.path.normpath(os.path.join(os.path.dirname(p), nm))
+    if target == p:
+        return {"ok": True, "path": p, "name": nm, "unchanged": True}
+    if os.path.lexists(target):
+        return {"ok": False, "error": "已存在同名文件或文件夹，不能覆盖"}
+    parent = os.path.dirname(p)
+    if not os.access(parent, os.W_OK):
+        return {"ok": False, "error": "没有权限：目标位置是只读卷或当前用户不可写"}
+    try:
+        os.rename(p, target)
+        return {"ok": True, "path": target, "name": nm, "old_path": p}
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+
+
+def _fs_mount_info(path):
+    mount, fstype, opts = path, "", ""
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="ignore") as f:
+            best = -1
+            for line in f:
+                parts = line.split()
+                if len(parts) < 4:
+                    continue
+                mp = _decode_mount_path(parts[1])
+                if (path == mp or path.startswith(mp.rstrip("/") + "/")) and len(mp) > best:
+                    best = len(mp)
+                    mount, fstype, opts = mp, parts[2], parts[3]
+    except Exception:
+        pass
+    return mount, fstype, ("ro" in opts.split(","))
+
+
+def fs_properties(path):
+    p, err = _fs_norm_path(path)
+    if err:
+        return {"ok": False, "error": err}
+    if not os.path.lexists(p):
+        return {"ok": False, "error": "文件或文件夹不存在"}
+    try:
+        st = os.lstat(p)
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+    if stat.S_ISDIR(st.st_mode):
+        kind, type_label = "dir", "文件夹"
+    elif stat.S_ISLNK(st.st_mode):
+        kind, type_label = "symlink", "符号链接"
+    elif stat.S_ISREG(st.st_mode):
+        kind, type_label = "file", "文件"
+    else:
+        kind, type_label = "other", "其他"
+    name = os.path.basename(p.rstrip("/")) or p
+    size = int(st.st_size) if kind != "dir" else 0
+    children = None
+    if kind == "dir":
+        try:
+            children = len(os.listdir(p))
+            size = children
+        except Exception:
+            children = None
+    mount, fstype, mount_ro = _fs_mount_info(p)
+    try:
+        owner = pwd.getpwuid(st.st_uid).pw_name
+    except Exception:
+        owner = str(st.st_uid)
+    try:
+        group = grp.getgrgid(st.st_gid).gr_name
+    except Exception:
+        group = str(st.st_gid)
+    readonly = (not os.access(p, os.W_OK)) or mount_ro
+    return {"ok": True, "name": name, "path": p, "kind": kind, "type_label": type_label,
+            "size": size, "size_h": (str(size) + " 项") if kind == "dir" else _hsize(size),
+            "children": children, "mtime": int(st.st_mtime),
+            "mtime_text": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
+            "permissions": stat.filemode(st.st_mode), "mode": oct(st.st_mode & 0o7777),
+            "uid": st.st_uid, "gid": st.st_gid, "owner": owner, "group": group,
+            "readonly": bool(readonly), "writable": not bool(readonly),
+            "hidden": name.startswith("."), "extension": os.path.splitext(name)[1].lower(),
+            "mount": mount, "fstype": fstype, "mount_readonly": bool(mount_ro)}
+
+
+def _trash_paths():
+    root = os.path.normpath(TRASH_ROOT)
+    return root, os.path.join(root, "items"), os.path.join(root, "index.json")
+
+
+def _trash_ensure():
+    root, items, manifest = _trash_paths()
+    os.makedirs(items, mode=0o700, exist_ok=True)
+    return root, items, manifest
+
+
+def _trash_load():
+    _, _, manifest = _trash_paths()
+    try:
+        with open(manifest, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        items = raw.get("items") if isinstance(raw, dict) else raw
+        out = []
+        for it in items if isinstance(items, list) else []:
+            if not isinstance(it, dict):
+                continue
+            if not it.get("id") or not it.get("original") or not it.get("stored"):
+                continue
+            out.append(it)
+        return out
+    except Exception:
+        return []
+
+
+def _trash_save(items):
+    root, _, manifest = _trash_ensure()
+    tmp = manifest + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "items": items}, f, ensure_ascii=False, indent=2)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, manifest)
+        try:
+            os.chmod(manifest, 0o600)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return False
+
+
+def _trash_size(path):
+    total = 0
+    try:
+        if os.path.islink(path) or os.path.isfile(path):
+            return int(os.lstat(path).st_size)
+        for root, dirs, files in os.walk(path, followlinks=False):
+            for fn in files:
+                try:
+                    total += int(os.lstat(os.path.join(root, fn)).st_size)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    return total
+
+
+def _trash_stored_abs(stored):
+    root, _, _ = _trash_paths()
+    if not isinstance(stored, str) or not stored or stored.startswith("/"):
+        return ""
+    full = os.path.normpath(os.path.join(root, stored))
+    try:
+        if os.path.commonpath([full, os.path.join(root, "items")]) != os.path.join(root, "items"):
+            return ""
+    except Exception:
+        return ""
+    return full
+
+
+def _trash_public(it):
+    out = dict(it)
+    stored = _trash_stored_abs(it.get("stored", ""))
+    out["exists"] = bool(stored and os.path.lexists(stored))
+    out["deleted_at_text"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(it.get("deleted_at") or 0)))
+    out["size_h"] = _hsize(int(it.get("size") or 0))
+    out["original_dir"] = os.path.dirname(str(it.get("original") or ""))
+    return out
+
+
+def fs_trash(path):
+    p, err = _fs_guard_write(path, reject_common=True)
+    if err:
+        return {"ok": False, "error": err}
+    if not os.path.lexists(p):
+        return {"ok": False, "error": "文件或文件夹不存在"}
+    root, items_dir, _ = _trash_ensure()
+    item_id = "trash-%d-%s" % (int(time.time() * 1000), secrets.token_hex(4))
+    name = os.path.basename(p.rstrip("/")) or "item"
+    kind = "dir" if (os.path.isdir(p) and not os.path.islink(p)) else "file"
+    size = _trash_size(p)
+    item_dir = os.path.join(items_dir, item_id)
+    stored_rel = os.path.join("items", item_id, name)
+    stored_abs = os.path.join(item_dir, name)
+    try:
+        os.makedirs(item_dir, mode=0o700, exist_ok=True)
+        if not os.access(os.path.dirname(p), os.W_OK):
+            raise PermissionError("readonly parent")
+        try:
+            os.rename(p, stored_abs)
+        except OSError:
+            shutil.move(p, stored_abs)
+    except Exception as e:
+        try:
+            if os.path.isdir(item_dir) and not os.listdir(item_dir):
+                os.rmdir(item_dir)
+        except Exception:
+            pass
+        return {"ok": False, "error": _fs_err(e)}
+    item = {"id": item_id, "name": name, "original": p, "original_dir": os.path.dirname(p),
+            "kind": kind, "size": int(size), "deleted_at": int(time.time()),
+            "stored": stored_rel}
+    items = _trash_load()
+    items.insert(0, item)
+    if not _trash_save(items):
+        # 回滚移动，避免文件丢失
+        try:
+            shutil.move(stored_abs, p)
+            os.rmdir(item_dir)
+        except Exception:
+            pass
+        return {"ok": False, "error": "回收站索引写入失败，已恢复原文件"}
+    return {"ok": True, "item": _trash_public(item), "total": len(items)}
+
+
+def fs_trash_list():
+    items = _trash_load()
+    pub = []
+    total_size = 0
+    for it in items:
+        stored = _trash_stored_abs(it.get("stored", ""))
+        if not stored or not os.path.lexists(stored):
+            continue
+        p = _trash_public(it)
+        pub.append(p)
+        total_size += int(it.get("size") or 0)
+    root, _, _ = _trash_paths()
+    return {"ok": True, "items": pub, "total": len(pub), "total_size": total_size,
+            "total_size_h": _hsize(total_size), "dir": root}
+
+
+def _trash_remove_files(stored_abs):
+    if os.path.isdir(stored_abs) and not os.path.islink(stored_abs):
+        shutil.rmtree(stored_abs)
+    elif os.path.lexists(stored_abs):
+        os.remove(stored_abs)
+    # 清理空的 item 目录
+    item_dir = os.path.dirname(stored_abs)
+    root, items_dir, _ = _trash_paths()
+    try:
+        if os.path.commonpath([item_dir, items_dir]) == items_dir and os.path.isdir(item_dir) and not os.listdir(item_dir):
+            os.rmdir(item_dir)
+    except Exception:
+        pass
+
+
+def fs_trash_restore(item_id):
+    if not isinstance(item_id, str) or not item_id.strip():
+        return {"ok": False, "error": "缺少回收站条目编号"}
+    item_id = item_id.strip()
+    items = _trash_load()
+    item = next((x for x in items if x.get("id") == item_id), None)
+    if not item:
+        return {"ok": False, "error": "回收站中找不到该条目"}
+    stored_abs = _trash_stored_abs(item.get("stored", ""))
+    if not stored_abs or not os.path.lexists(stored_abs):
+        return {"ok": False, "error": "回收站文件已不存在"}
+    original, err = _fs_guard_write(item.get("original", ""), reject_common=False)
+    if err:
+        return {"ok": False, "error": "原位置不可恢复：" + err}
+    if os.path.lexists(original):
+        return {"ok": False, "error": "原位置已存在同名文件或文件夹，恢复已取消（不会覆盖）"}
+    try:
+        parent = os.path.dirname(original)
+        if not os.path.isdir(parent):
+            os.makedirs(parent, exist_ok=True)
+        shutil.move(stored_abs, original)
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+    items = [x for x in items if x.get("id") != item_id]
+    _trash_save(items)
+    item_dir = os.path.dirname(stored_abs)
+    root, items_dir, _ = _trash_paths()
+    try:
+        if os.path.commonpath([item_dir, items_dir]) == items_dir and os.path.isdir(item_dir) and not os.listdir(item_dir):
+            os.rmdir(item_dir)
+    except Exception:
+        pass
+    return {"ok": True, "item": _trash_public(item), "path": original, "total": len(items)}
+
+
+def fs_trash_delete(item_id):
+    if not isinstance(item_id, str) or not item_id.strip():
+        return {"ok": False, "error": "缺少回收站条目编号"}
+    item_id = item_id.strip()
+    items = _trash_load()
+    item = next((x for x in items if x.get("id") == item_id), None)
+    if not item:
+        return {"ok": False, "error": "回收站中找不到该条目"}
+    stored_abs = _trash_stored_abs(item.get("stored", ""))
+    try:
+        if stored_abs:
+            _trash_remove_files(stored_abs)
+    except Exception as e:
+        return {"ok": False, "error": _fs_err(e)}
+    items = [x for x in items if x.get("id") != item_id]
+    _trash_save(items)
+    return {"ok": True, "id": item_id, "total": len(items)}
+
+
+def fs_trash_empty():
+    items = _trash_load()
+    errors = []
+    cleared = 0
+    for it in items:
+        stored_abs = _trash_stored_abs(it.get("stored", ""))
+        try:
+            if stored_abs and os.path.lexists(stored_abs):
+                _trash_remove_files(stored_abs)
+            cleared += 1
+        except Exception as e:
+            errors.append(str(e)[:80])
+    # 清理 items 下残余空目录，仅限回收站内部
+    root, items_dir, _ = _trash_ensure()
+    try:
+        for entry in os.listdir(items_dir):
+            full = os.path.join(items_dir, entry)
+            if os.path.isdir(full) and not os.listdir(full):
+                os.rmdir(full)
+    except Exception:
+        pass
+    still = fs_trash_list()["items"] if errors else []
+    if errors:
+        # 仅保留删除失败的条目
+        keep_ids = {x["id"] for x in still}
+        _trash_save([x for x in items if x.get("id") in keep_ids])
+        return {"ok": False, "cleared": cleared, "total": len(still), "errors": errors}
+    _trash_save([])
+    return {"ok": True, "cleared": cleared, "total": 0, "errors": []}
 
 
 def read_file(path):
