@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ploxOS — 轻巧、顺滑的 Linux 桌面操作系统</title>
-<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.59 Vela 已发布：文件管理器新增 Windows 风格「此电脑」磁盘视图（驱动器卡片、多磁盘卷、未挂载盘一键挂载、面包屑逐层深入目录），桌面存储卡片改为多卷轮播；AI 任务历史支持搜索、状态筛选、统计、详情与单条删除；保留默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
+<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.60 Wisp 已发布：文件管理器在「此电脑」多磁盘视图基础上新增目录即时搜索、排序、隐藏文件开关、新建文件夹/文本、重命名、复制路径、属性弹窗与完整回收站（移入/恢复/永久删除/清空）；保留桌面存储卡片多卷轮播、默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
 <meta name="theme-color" content="#eef4ff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ploxOS — 轻巧、顺滑的 Linux 桌面操作系统">
-<meta property="og:description" content="自研 Web 桌面壳 · 多窗口分屏与自动铺屏 · 独立本地 AI 助手 · 灵动岛。v4.59 Vela 已发布：文件管理器新增 Windows 风格「此电脑」磁盘视图（驱动器卡片、多磁盘卷、未挂载盘一键挂载、面包屑逐层深入目录），桌面存储卡片改为多卷轮播；AI 任务历史支持搜索、状态筛选、统计、详情与单条删除；保留默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
+<meta property="og:description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.60 Wisp 已发布：文件管理器在「此电脑」多磁盘视图基础上新增目录即时搜索、排序、隐藏文件开关、新建文件夹/文本、重命名、复制路径、属性弹窗与完整回收站（移入/恢复/永久删除/清空）；保留桌面存储卡片多卷轮播、默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
 <meta property="og:image" content="https://ploxos.pages.dev/assets/og-cover.jpg">
 <meta property="og:url" content="https://ploxos.pages.dev/">
 <link rel="canonical" href="https://ploxos.pages.dev/">
@@ -355,12 +355,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="island" id="heroIsland" aria-live="off">
         <i class="island-dot"></i><span id="islandText">ploxOS 桌面已就绪</span>
       </div>
-      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.59 · Vela 正式发布</span></div>
+      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.60 · Wisp 正式发布</span></div>
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
-      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.59 新增 Windows 风格文件管理器「此电脑」：系统盘、数据盘/可移动盘与未挂载卷以驱动器卡片显示真实容量与使用率，点击逐层进入目录、未挂载盘一键挂载后自动打开；桌面存储卡片改为多卷轮播，不再固定单个根盘；AI 任务历史支持搜索、状态筛选、统计、详情展开与单条删除。延续「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛进度、统一五阶段流程 + PloxIR v2、PloxAI-0.8B-v13F5 与 25 个应用语义接口。</p>
+      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.60 把文件管理器从「能看能进」升级为「能搜能管」：在 Windows 风格「此电脑」多磁盘视图上加入目录即时搜索（含子文件夹递归）、按名称/大小/时间/类型排序与隐藏文件开关，支持新建文件夹/文本、重命名、复制路径与属性弹窗，并带来完整回收站（移入、恢复、单条永久删除与清空）。继续保留桌面存储卡片多卷轮播、AI 任务历史与「桌面 1 + AI 工作台」双工作区。延续「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛进度、统一五阶段流程 + PloxIR v2、PloxAI-0.8B-v13F5 与 25 个应用语义接口。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.59" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.59 镜像 · 分卷 2.37 GiB</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.60" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.60 镜像 · 分卷 2.37 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
@@ -374,8 +374,8 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     <div class="wrap showcase-zone">
       <div class="showcase-glow" aria-hidden="true"></div>
       <div class="showcase">
-        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.59 · 1920 × 1080</span></div>
-        <img src="assets/v459-storage-card.webp" width="1920" height="1080" alt="ploxOS v4.59 主桌面：桌面存储卡片轮播显示已挂载的 DATA 数据盘容量与使用率" fetchpriority="high">
+        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.60 · 1920 × 1080</span></div>
+        <img src="assets/v460-files-props.webp" width="1920" height="1080" alt="ploxOS v4.60 文件管理器：属性弹窗显示名称、类型、大小、修改时间、权限、所有者、挂载卷与完整路径" fetchpriority="high">
       </div>
       <div class="float-chip chip-a" aria-hidden="true">
         <span class="ico g-purple"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
@@ -392,7 +392,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
 
     <div class="wrap">
-      <div class="stats reveal" aria-label="v4.59 核心数据">
+      <div class="stats reveal" aria-label="v4.60 核心数据">
         <div class="stat"><strong><span>≈30</span><em>%</em></strong><span class="lbl">冷启动提速</span><span class="sub">同环境 QEMU TCG 实测</span></div>
         <div class="stat"><strong><span>154.6</span><em>s</em></strong><span class="lbl">桌面首帧</span><span class="sub">v4.23 为 214–224s</span></div>
         <div class="stat"><strong><span>0–6</span><em>%</em></strong><span class="lbl">空闲 WebKit CPU</span><span class="sub">优化前 36%–55%</span></div>
@@ -420,7 +420,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <div class="mock-dots"><i class="g-blue"></i><i class="g-amber"></i><i class="g-mint"></i><i class="g-slate"></i></div>
             </div>
           </div>
-          <div class="tags"><span class="tag">v4.59 文件管理器</span><span class="tag">此电脑磁盘视图</span><span class="tag">存储卡片多卷轮播</span><span class="tag">AI 历史升级</span><span class="tag">灵动岛</span></div>
+          <div class="tags"><span class="tag">v4.60 文件操作</span><span class="tag">目录搜索与排序</span><span class="tag">回收站</span><span class="tag">属性弹窗</span><span class="tag">多磁盘此电脑</span></div>
         </article>
 
 
@@ -433,9 +433,9 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
 
         <article class="fcard span7 reveal">
           <div class="fico g-mint"><svg><use href="#i-window"/></svg></div>
-          <h3><span>文件管理器「此电脑」与多磁盘</span></h3>
-          <p><span>v4.59 文件管理器像 Windows 一样显示磁盘：默认进入「此电脑」，左侧快速访问与磁盘卷列表，右侧「设备和驱动器」卡片显示卷名、设备与文件系统、系统盘/数据盘/可移动盘/只读徽标与真实容量条。点击已挂载卷逐层深入目录（此电脑 › 系统盘 › home › nova › Desktop），支持后退/前进/上一级/刷新与可点击面包屑；未挂载分区或整盘显示虚线卡片，一键挂载到 /media 后自动进入。桌面「存储」卡片改为多卷轮播（6 秒自动切换，圆点或 ←/→ 手动切换），不再固定单个磁盘。</span></p>
-          <div class="tags"><span class="tag">此电脑</span><span class="tag">驱动器卡片</span><span class="tag">多级面包屑</span><span class="tag">未挂载一键挂载</span><span class="tag">存储卡片多卷轮播</span></div>
+          <h3><span>文件管理器：搜索、文件操作与回收站</span></h3>
+          <p><span>v4.60 在「此电脑」多磁盘视图与逐层深入目录的基础上，把文件管理器升级为完整的日常文件管理工具：搜索框支持当前目录即时过滤、含子文件夹递归搜索与隐藏文件开关，按名称/大小/修改时间/类型升降序排序；工具栏与右键菜单支持新建文件夹、新建文本文件、重命名、复制路径与属性弹窗；删除默认移入回收站（~/.local/share/ploxOS/Trash，保留原路径/时间/大小），可从侧栏回收站恢复、单条永久删除或清空。桌面「存储」卡片继续多卷轮播，不再固定单个磁盘。</span></p>
+          <div class="tags"><span class="tag">即时搜索</span><span class="tag">排序 / 隐藏文件</span><span class="tag">新建 / 重命名</span><span class="tag">回收站</span><span class="tag">属性 / 复制路径</span></div>
         </article>
 
         <article class="fcard span5 reveal">
@@ -448,7 +448,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <article class="fcard span5 reveal">
           <div class="fico g-purple"><svg><use href="#i-spark"/></svg></div>
           <h3><span>AI 精简工作台</span></h3>
-          <p><span>默认工作区收敛为「桌面 1」+「AI 工作台」，旧版未改动的 4 桌面默认配置自动迁移。没有任务时 AI 工作台零窗口、零 iframe、零应用进程；AI 任务在后台隔离执行，不切走当前桌面。主桌面常驻 AI 提问窗口与实时任务卡，任务进度与当前步骤同步显示在灵动岛；规则命中的任务走确定性快路径，不再等待本地模型加载。v4.59 在 AI 工作台升级任务历史面板：搜索、状态筛选、统计行、详情步骤展开、重跑与单条删除，并为每条历史分配唯一 history_id 解决旧任务 id 复用串条问题；主桌面任务卡新增来源标签并保留「再运行一次」。</span></p>
+          <p><span>默认工作区收敛为「桌面 1」+「AI 工作台」，旧版未改动的 4 桌面默认配置自动迁移。没有任务时 AI 工作台零窗口、零 iframe、零应用进程；AI 任务在后台隔离执行，不切走当前桌面。主桌面常驻 AI 提问窗口与实时任务卡，任务进度与当前步骤同步显示在灵动岛；规则命中的任务走确定性快路径，不再等待本地模型加载。AI 工作台任务历史面板支持搜索、状态筛选、统计行、详情步骤展开、重跑与单条删除，每条历史带唯一 history_id；主桌面任务卡保留来源标签与「再运行一次」。</span></p>
           <div class="tags"><span class="tag">隔离运行</span><span class="tag">空闲零占用</span><span class="tag">25 应用 · 226 动作</span><span class="tag">五阶段 · PloxIR v2</span><span class="tag">宿主可查看</span></div>
         </article>
 
@@ -526,25 +526,29 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <p>以下画面均来自真实 QEMU 虚拟机运行截图，点击任意画面可放大查看。</p>
       </div>
       <div class="gallery reveal">
-        <figure class="shot wide" data-cap="v4.59 文件管理器「此电脑」· 驱动器卡片显示系统盘与未挂载 DATA 数据盘，左侧快速访问与磁盘卷导航（真实 QEMU 截图）">
-          <img src="assets/v459-files-this-pc.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.59 文件管理器此电脑：设备与驱动器卡片显示系统盘与 DATA，左侧磁盘导航">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.59 此电脑 · 磁盘与驱动器卡片</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.60 文件属性弹窗 · 显示名称、类型、大小、修改时间、权限、所有者、挂载卷与完整路径，支持一键复制路径（真实 QEMU 截图）">
+          <img src="assets/v460-files-props.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 文件管理器属性弹窗：显示改名素材.txt 的类型、大小、修改时间、权限、所有者、挂载卷与完整路径">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 属性弹窗 · 复制路径</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot wide" data-cap="v4.59 桌面存储卡片多卷轮播 · 已挂载 DATA 数据盘显示 9% 已用与容量，圆点指示多卷，不再固定单个磁盘（真实 QEMU 截图）">
-          <img src="assets/v459-storage-card.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.59 主桌面存储卡片轮播显示 DATA 数据盘 9% 已用，圆点指示多个磁盘卷">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.59 桌面存储卡片 · 多卷轮播</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.60 目录即时搜索 · 在「v460验证」目录按关键词筛选文件，支持 300ms 防抖、Esc 清空与含子文件夹递归搜索（真实 QEMU 截图）">
+          <img src="assets/v460-files-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 文件管理器目录即时搜索：搜索框输入素材后仅显示匹配的素材.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 目录即时搜索</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.59 系统盘逐层深入 · 面包屑显示 此电脑 › 系统盘 › home › nova › Desktop，双击文件夹进入目录（真实 QEMU 截图）">
-          <img src="assets/v459-files-deep.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.59 文件管理器系统盘深层 Desktop 目录与多级面包屑">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.59 系统盘 · 逐层深入目录</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.60 回收站 · 文件删除后移入 ~/.local/share/ploxOS/Trash，侧栏回收站显示原位置、删除时间与大小，可恢复、永久删除或清空（真实 QEMU 截图）">
+          <img src="assets/v460-files-trash.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 文件管理器回收站视图：显示改名素材.txt 的原位置、删除时间与恢复/永久删除按钮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 回收站 · 恢复与清空</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.59 未挂载 DATA 数据盘一键挂载并逐层进入 文档 › ploxOS资料，面包屑显示 此电脑 › DATA › 文档 › ploxOS资料（真实 QEMU 截图）">
-          <img src="assets/v459-files-data.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.59 文件管理器数据盘深层 ploxOS资料 目录与面包屑，显示发布说明.txt">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.59 DATA 数据盘 · 挂载并层层深入</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.60 文件管理器「此电脑」回归 · 系统盘与未挂载 DATA 数据盘以驱动器卡片显示，左侧快速访问与多卷导航（真实 QEMU 截图）">
+          <img src="assets/v460-files-this-pc.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 文件管理器此电脑：设备与驱动器卡片显示系统盘与未挂载 DATA 数据盘">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 此电脑 · 多磁盘视图回归</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.59 AI 工作台任务历史升级 · 搜索、状态筛选、统计行（共 2 条 · 完成率 100% · 平均 27.6s）、详情展开、重跑与单条删除（真实 QEMU 截图）">
-          <img src="assets/v459-ai-history.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.59 AI 工作台任务历史面板：搜索框、状态下拉、统计行与详情重跑删除按钮">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.59 任务历史 · 搜索筛选与单条删除</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.60 桌面存储卡片多卷轮播回归 · 系统盘与 DATA 圆点指示多个磁盘卷，6 秒自动轮播（真实 QEMU 截图）">
+          <img src="assets/v460-storage-card.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 主桌面存储卡片：显示 DATA 数据盘容量与两个磁盘卷圆点">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 桌面存储卡片 · 多卷轮播</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        </figure>
+        <figure class="shot" data-cap="v4.60 主桌面与规则任务回归 · 文件管理器关闭后执行「在文本编辑器里写一段自我介绍」，任务完成并生成 Desktop/自我介绍.txt（真实 QEMU 截图）">
+          <img src="assets/v460-desktop-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.60 主桌面：AI 规则任务完成后显示桌面卡片、存储卡片多卷圆点与底部任务栏">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.60 主桌面 · 规则任务回归通过</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="AI 工作台运行态 · 左侧任务步骤，右侧 AI 独占应用，用户当前桌面未被切走">
           <img src="assets/v450-ai-workspace.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.50 AI 工作台运行中：侧栏显示任务 qemu ai workspace 与步骤，右侧打开设置窗口">
@@ -599,18 +603,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="perf reveal">
         <div class="perf-grid">
           <div>
-            <span class="sec-tag">v4.59 Vela · 文件管理器磁盘视图 · 存储卡片多卷轮播 · AI 历史升级</span>
-            <h2>像 Windows 一样浏览磁盘，<br>逐层深入每一份文件。</h2>
-            <p class="lead">v4.59 给文件管理器加上完整的磁盘视图与逐层导航：打开即进入「此电脑」，驱动器卡片展示系统盘、数据盘、可移动盘与未挂载分区/整盘的真实容量、使用率、文件系统与只读状态；点击已挂载卷进入根目录，双击文件夹逐层深入，面包屑清晰显示 此电脑 › 系统盘 › home › nova › Desktop 或 此电脑 › DATA › 文档 › ploxOS资料。桌面「存储」卡片不再固定卡在一个根盘，而是 6 秒轮播全部磁盘卷并支持圆点/方向键切换；未挂载盘一键挂载到 /media 后自动打开。同时升级 AI 任务历史：搜索、状态筛选、统计、详情展开与单条删除。</p>
+            <span class="sec-tag">v4.60 Wisp · 文件操作 · 目录搜索 · 回收站 · 属性</span>
+            <h2>能搜、能管、能恢复，<br>文件管理一步到位。</h2>
+            <p class="lead">v4.60 在 v4.59「此电脑」多磁盘视图与逐层深入的基础上，补齐日常文件管理闭环：打开文件管理器即可在当前目录即时搜索（可切换含子文件夹递归）、按名称/大小/修改时间/类型升降序排序、显示隐藏文件；工具栏与右键菜单可新建文件夹/文本、重命名、复制路径与查看属性；删除不再直接丢失，而是移入回收站，可恢复（不覆盖原位置）、单条永久删除或一键清空。后端新增 9 个安全文件 API，统一路径归一化与受保护路径校验。</p>
             <ul class="perf-list">
-              <li><svg><use href="#i-check"/></svg><span><b>多磁盘卷接口与 zram 过滤</b>：新增 <code>GET /api/storage/volumes</code>（别名 <code>/api/fs/volumes</code>），基于 lsblk/sysfs 汇总系统盘、数据盘、可移动盘、Live 卷与未挂载分区/裸盘；无 lsblk 时合成根卷回退；过滤 zram/swap 伪磁盘，不再出现 0 B 可用的「数据盘 zram0」。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>文件管理器「此电脑」与层层深入</b>：左侧快速访问 + 磁盘卷导航，右侧设备与驱动器卡片（容量条 / 类型徽标 / 只读 / 未挂载虚线卡片）；工具栏后退/前进/上一级/此电脑/刷新 + 可点击面包屑；双击目录或点击箭头逐层进入；<code>/api/fs/list</code> 补充 name/parent/fallback/mount/fstype/total/truncated 元数据。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>未挂载卷一键挂载</b>：点击 DATA 等未挂载分区调用 <code>POST /api/disk/mount</code>（udisksctl 优先，失败回退 sudo mount 至 /media/&lt;dev&gt; 并 chmod 777），成功后刷新卷列表并自动进入挂载根目录，失败给出提示并回到此电脑。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>桌面存储卡片多卷轮播</b>：6 秒自动轮播全部卷，圆点可点击或聚焦后 ←/→ 切换，每 30 秒刷新卷数据；已挂载卷显示名称/类型/只读/百分比/已用与剩余，未挂载卷显示容量与点击挂载；点击卡片打开当前卷或直接挂载未挂载卷。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>AI 任务历史升级</b>：<code>GET /api/ai/history</code> 支持 q/status/limit 筛选与全量统计（total/done/failed/cancelled/success_rate/avg_elapsed）；新增 <code>POST /api/ai/history/delete</code> 单条删除；每条历史带唯一 history_id 修复重复任务 id 串条；AI 工作台新增搜索框、状态下拉、统计行、详情展开、重跑与删除按钮。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>148 项单元测试 + 34 项真机检查通过</b>：QEMU/OVMF 真机启动最终 ISO 并挂载 ext4 DATA 数据盘，验证此电脑 2 张驱动器卡片、系统盘 5 级面包屑逐层进入 Desktop、上一级/面包屑返回、DATA 未挂载→挂载 /media/nova/DATA→深入 文档/ploxOS资料/发布说明.txt、桌面存储卡片跨卷轮播、两次规则任务与历史搜索/筛选/删除 UI 全部通过。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>目录即时搜索与排序</b>：搜索框 300ms 防抖、Esc 清空、当前目录/含子文件夹递归切换；<code>/api/fs/list</code> 支持 hidden/q/sort/order/recursive/limit，返回 rel、truncated 等字段；支持名称/大小/修改时间/类型升序降序与显示隐藏文件开关。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>新建、重命名与冲突保护</b>：新增 <code>/api/fs/mkdir</code>、<code>/api/fs/touch</code>、<code>/api/fs/rename</code>；拒绝空名、路径分隔符、<code>..</code> 越界、受保护目录与软链逃逸；同名冲突报错不覆盖；重命名后刷新列表与面包屑。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>完整回收站</b>：删除走 <code>POST /api/fs/trash</code> 移入 <code>~/.local/share/ploxOS/Trash</code>（items/&lt;id&gt;/ 原始文件 + 0600 原子 manifest，记录原路径/时间/大小）；支持列表、恢复（不覆盖原位置）、单条永久删除与清空；侧栏「回收站」实时显示数量，行内展示原位置、删除时间、大小及恢复/永久删除按钮。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>复制路径与属性弹窗</b>：新增 <code>GET /api/fs/properties</code> 返回名称、类型、大小、修改时间、权限、所有者/组、挂载卷与完整路径；属性弹窗支持一键复制路径（Clipboard API + 聚焦文本回退），工具栏与右键菜单均可触发。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>保留 v4.59 多磁盘体验</b>：此电脑驱动器卡片、系统盘/DATA 逐层深入、未挂载盘一键挂载、桌面存储卡片多卷轮播与 AI 任务历史全部回归通过；<code>ai_bridge</code> 增加 DOM 变更观察，语义接口目标在界面变化后更快刷新；既有 AI 适配器 <code>/api/fs/delete</code> 永久删除语义不变。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>154 项单元测试 + 37 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v460.py</code> 37/37 通过：版本 4.60、26 项能力、26 个路由、此电脑与桌面轮播回归、新建文件夹/文本、搜索/递归/隐藏/排序、更多菜单重命名、属性弹窗与复制路径「已复制」、移入回收站/0600 manifest/恢复/单条永久删除/清空，以及关闭文件管理器后的规则任务「在文本编辑器里写一段自我介绍」完成并生成 496 字节自我介绍.txt。</span></li>
             </ul>
-            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.59.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.60.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="chart" id="perfChart" aria-label="冷启动到完整桌面时间对比">
             <div class="chart-title"><b><span>完整桌面就绪时间</span></b><span>QEMU q35 · 2 核 TCG · VNC</span></div>
@@ -632,6 +636,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       </div>
 
       <div class="logs">
+        <div class="log reveal"><span class="ver">v4.60 · WISP</span><b><span>文件管理器文件操作与目录搜索：即搜即排、新建/重命名、回收站、属性弹窗与复制路径</span></b><p><span>目录即时搜索（300ms 防抖、Esc 清空、含子文件夹递归）与名称/大小/修改时间/类型升降序排序、显示隐藏文件；新建文件夹/文本、重命名（不覆盖同名、拒绝非法名）、复制路径与属性弹窗；删除改为移入 ~/.local/share/ploxOS/Trash（0600 manifest 记录原路径/时间/大小），侧栏回收站支持恢复/单条永久删除/清空；新增 /api/fs/mkdir、/api/fs/touch、/api/fs/rename、/api/fs/properties 与 /api/fs/trash* 等安全接口；保留 v4.59 此电脑多磁盘、逐层深入与桌面存储卡片多卷轮播；154 项单测与 QEMU/OVMF 真机 37/37 检查通过，截图见 docs/REPORT-v4.60.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.59 · VELA</span><b><span>Windows 风格文件管理器「此电脑」磁盘视图、多卷逐层深入、桌面存储卡片多卷轮播与 AI 历史管理升级</span></b><p><span>新增 GET /api/storage/volumes（别名 /api/fs/volumes）列出系统盘/数据盘/可移动盘/Live/未挂载卷并过滤 zram/swap 伪磁盘；文件管理器默认「此电脑」：快速访问 + 磁盘侧栏 + 驱动器卡片 + 后退/前进/上一级/刷新与可点击面包屑，双击层层深入，未挂载盘点击挂载到 /media 后自动打开；桌面存储卡片 6 秒轮播全部卷（圆点/←→ 切换）；AI 历史支持搜索/状态筛选/统计/详情/单条删除与唯一 history_id；148 项单测与 QEMU/OVMF 真机 34/34 检查通过（此电脑→系统盘→home→nova→Desktop；DATA 挂载→文档→ploxOS资料→发布说明.txt；存储卡片轮播；历史 UI 搜索/筛选/删除），详见 docs/REPORT-v4.59.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.58 · LYRA</span><b><span>AI 任务历史记录与一键重跑：最近 30 条持久化、工作台历史列表、主桌面「再运行一次」</span></b><p><span>任务结束自动把目标、状态、进度、起止时间、摘要、错误与步骤快照写入 ~/.config/ploxos/ai-history.json（0600 原子写入，最多 30 条）；新增 GET /api/ai/history 与 POST /api/ai/history/clear；AI 工作台新增可展开/收起的任务历史列表与重跑/清空按钮；主桌面任务卡展示最近结果与「再运行一次」，重跑经 /api/ai/operate {source:"history"} 重新进入五阶段流程；修复代理启动覆盖任务来源/ID；140 项单测与 QEMU/OVMF 真机验证通过（两次规则任务完成、历史来源 ai_chat/history、清空落盘），详见 docs/REPORT-v4.58.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.57 · LYRA</span><b><span>真实镜像 AI 任务修复、默认双工作区、主桌面任务卡与灵动岛精简进度</span></b><p><span>修复 nova 家目录属主与 /home/user → /home/nova 路径归一化，editor.save 直接写 /api/fs/write；默认只保留「桌面 1 + AI 工作台」并自动迁移旧 4 桌面配置；主桌面默认打开 AI 提问窗口并新增实时任务卡，灵动岛显示 AI 任务 · 阶段/5 · 百分比与当前步骤；规则命中免模型快路径，open_app 先回传确认再异步建窗，确认等待上限 12 秒；QEMU/OVMF 真机验证「在文本编辑器里写一段自我介绍」生成 496 字节 /home/user/Desktop/自我介绍.txt，129 项单测通过。</span></p></div>
@@ -660,20 +665,20 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="dl-card reveal">
         <div class="dl-grid">
           <div class="dl-left">
-            <div class="dl-badge"><i></i><span>v4.59 Vela · 稳定版 · 2027-01-01</span></div>
+            <div class="dl-badge"><i></i><span>v4.60 Wisp · 稳定版 · 2027-01-01</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.59 的 zip 为 <b>2.37 GiB</b>（2,545,011,540 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.59-amd64.iso</code>（2,558,494,720 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.60 的 zip 为 <b>2.37 GiB</b>（2,545,028,829 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.60-amd64.iso</code>（2,558,507,008 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.59/ploxOS-v4.59-amd64.zip.001" target="_blank" rel="noopener">
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.60/ploxOS-v4.60-amd64.zip.001" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.59/ploxOS-v4.59-amd64.zip.002" target="_blank" rel="noopener">
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.60/ploxOS-v4.60-amd64.zip.002" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 2/2 · 1.00 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.59-amd64.zip · 2,545,011,540 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,005,140 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.59" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.60-amd64.zip · 2,545,028,829 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,022,429 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.60" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.59.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.60.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -681,13 +686,13 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">072b3673098cdfdb09dac4407ef9a29fdf9bd762943320c0c5e14b09f4b6d56b</code>
+              <code id="shaText">0e0572c02adc66ed67e17d2049158ba882f8d4b5bc9ad5b402fede994c22cfda</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载分卷 <code>ploxOS-v4.59-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,005,140 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.59-amd64.zip.001 ploxOS-v4.59-amd64.zip.002 &gt; ploxOS-v4.59-amd64.zip</code> 后解压得到 <code>ploxOS-v4.59-amd64.iso</code>（2,558,494,720 字节，2.38 GiB）。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.59-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.59-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载分卷 <code>ploxOS-v4.60-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,022,429 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.60-amd64.zip.001 ploxOS-v4.60-amd64.zip.002 &gt; ploxOS-v4.60-amd64.zip</code> 后解压得到 <code>ploxOS-v4.60-amd64.iso</code>（2,558,507,008 字节，2.38 GiB）。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.60-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.60-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
@@ -709,11 +714,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.59 的完整 zip 为 2,545,011,540 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.59-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,005,140 字节，1.00 GiB），合并后解压得到 2,558,494,720 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
+          <p><span>v4.60 的完整 zip 为 2,545,028,829 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.60-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,022,429 字节，1.00 GiB），合并后解压得到 2,558,507,008 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>AI 工作台是什么？本地 AI 助手需要联网吗？</span></summary>
-          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.59 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。v4.59 起任务历史可在 AI 工作台搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签。</span></p>
+          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.60 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；文件管理器同时支持目录搜索、排序、新建重命名、属性查看与回收站。</span></p>
         </details>
         <details>
           <summary><span>推荐什么硬件配置？</span></summary>
@@ -742,7 +747,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
     <div class="foot-copy">
       <span>© 2026 ploxOS · 基于 Debian GNU/Linux 12 · 页面托管于 Cloudflare</span>
-      <span>v4.59 Vela · 2027-01-01</span>
+      <span>v4.60 Wisp · 2027-01-01</span>
     </div>
   </div>
 </footer>
