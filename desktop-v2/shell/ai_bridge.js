@@ -1146,7 +1146,8 @@
         }, 20);
         return 'opened ai app ' + id;
       }
-      window.openApp(id);
+      // v4.59：非 AI 工作台也支持 open_app 的 arg（如文件管理器直接进入指定目录，便于深链与自动化验证）
+      window.openApp(id, c.arg ? { arg: String(c.arg) } : undefined);
       return 'opened app ' + id;
     }
     if (c.cmd === 'click') return await doClick(c);

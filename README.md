@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.58 · Lyra**
+- 桌面版本：**v4.59 · Vela**
+- v4.59 更新：文件管理器升级为 **Windows 风格「此电脑」磁盘视图**——新增 `GET /api/storage/volumes`（别名 `/api/fs/volumes`）列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/整盘，提供真实容量/已用/剩余/百分比、文件系统、设备、只读与挂载状态（过滤 zram/swap 伪磁盘）；文件管理器默认打开「此电脑」，左侧快速访问 + 磁盘卷导航，右侧设备与驱动器卡片，支持后退/前进/上一级/此电脑/刷新与可点击面包屑，双击文件夹逐层深入（`此电脑 › 系统盘 › home › nova › Desktop`、`此电脑 › DATA › 文档 › ploxOS资料`），未挂载卷点击调用 `/api/disk/mount` 挂载后自动打开；桌面「存储」卡片改为 6 秒轮播全部磁盘卷（圆点/←→ 切换，不再固定根盘），点击打开当前卷或挂载未挂载卷；`GET /api/ai/history` 支持 `q/status/limit` 筛选与全量统计，新增 `POST /api/ai/history/delete` 单条删除，历史记录新增唯一 `history_id` 修复重复任务 id 串条，AI 工作台历史面板支持搜索/状态筛选/统计/详情展开/重跑/删除；148 项单测与最终 ISO QEMU/OVMF 真机 34/34 检查通过，重建 zstd squashfs、ISO、zip 与分卷。
 - v4.58 更新：新增 **AI 任务历史记录与一键重跑**——任务结束（done/error/cancelled）自动把目标、状态、进度、起止时间、摘要、错误与步骤快照持久化到 `~/.config/ploxos/ai-history.json`（0600，原子写入，最多保留最近 30 条并自动淘汰最早记录；文件损坏自动重置，写入失败不影响主任务）；新增 `GET /api/ai/history` 与 `POST /api/ai/history/clear` 接口；AI 工作台左侧任务面板新增可展开/收起的「任务历史」列表（状态/时间/目标/摘要 + 重跑/清空）；主桌面任务卡在空闲或任务完成后显示最近一次结果摘要与「再运行一次」按钮，重跑经 `/api/ai/operate {goal, source:"history"}` 重新进入统一五阶段流程，并保留发起来源 `ai_chat`/`history` 与任务 ID；140 项单测与最终 ISO QEMU/OVMF 真机验证（两次规则任务完成、历史来源 ai_chat/history、清空落盘）通过，重建 squashfs、ISO、zip 与分卷。
 - v4.57 更新：修复真实镜像中 AI 任务保存失败（guest 家目录属主与 `/home/user -> /home/nova` 兼容软链接、服务端 `/home/user` 路径归一化、编辑器保存结果校验）；默认只保留「桌面 1」+「AI 工作台」两个工作桌面，并自动迁移旧 4 桌面默认配置；AI 提问窗口默认在主桌面打开，主桌面 AI 窗口新增实时任务卡，灵动岛精简显示 AI 任务进度与当前步骤；为「写一段自我介绍」「打开浏览器 B 站」补充确定性 PloxIR 规则，避免 0.8B 小模型猜错路径或误选命令；规则命中的任务免等待 0.8B 模型加载直接执行；`ai_bridge.js` 的命令轮询缩短到 150ms，任务激活态 `open_app` 先异步创建 AI 窗口并立即回传确认，`waitAppReady` 延长到 12 秒，`plox_agent.py` 动作/HTTP 超时提升到 11/16 秒，`plox_ai.wait_result` 上限提升到 12 秒，解决低配/TCG 环境下首个编辑窗口加载慢导致的「等待前端确认超时」；同步 rootfs、squashfs、ISO、zip 与分卷，完成 QEMU/OVMF 真机验证。
 - v4.56 更新：内置模型升级为 **PloxAI-0.8B-v13F5 · Q4_K_M**（约 505 MB，32K 上下文）；AI 提问窗口新增联网搜索三态（自动/开启/关闭）、按需深度思考、来源卡片与引用角标；新增 `/api/ai/search`、`/api/ai/web_fetch`、`/api/ai/capabilities` 接口与浏览器语义动作 web_search/web_fetch，语义动作扩至 **25 个应用 / 226 个动作**，RAG 索引 **294 条文档 + 4 条种子轨迹**；合并 `plox_guard` 结构化动作约束与 `plox_traj` 成功轨迹检索；118 项单测与 QEMU/OVMF 真机验证通过，重建 squashfs、ISO、zip 与分卷。
@@ -99,13 +100,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.54-amd64.iso -boot d
+  -cdrom ploxOS-v4.59-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.54-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.59-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -141,6 +142,19 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## 文件管理器磁盘视图、桌面存储卡片与 AI 历史（v4.59）
+
+### 文件管理器：此电脑 · 层层深入
+- **多磁盘卷接口**：`GET /api/storage/volumes`（`/api/fs/volumes` 别名，`auto=0` 可禁用自动挂载）基于 lsblk/sysfs 列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/裸盘，返回 `id/name/label/kind/device/fstype/mountpoint/path/mounted/readonly/protected/total/used/free/pct/used_h/free_h/size_h` 与 `stats`；无 lsblk 时合成「系统盘」根卷回退，过滤 `[SWAP]`/swap/`zram*` 内存交换伪磁盘。
+- **此电脑界面**：打开文件管理器默认进入「此电脑」：左侧「快速访问 + 此电脑 + 磁盘卷」导航，右侧「文件夹」快捷瓦片与「设备和驱动器」卡片（容量条、类型徽标、只读、未挂载虚线卡片）；点击已挂载卷进入根目录，双击文件夹或点击箭头逐层进入，支持后退/前进/上一级/此电脑/刷新与可点击面包屑（`此电脑 › 系统盘 › home › nova › Desktop`）。
+- **未挂载卷挂载**：点击未挂载卡片/侧栏项调用 `POST /api/disk/mount`（udisksctl 优先，失败回退 sudo mount 到 `/media/<dev>` 并 chmod 777），成功后刷新卷列表并自动进入挂载根目录；`/api/fs/list` 补充 `name/parent/fallback/mount/fstype/total/truncated` 元数据。
+- **桌面存储卡片**：主桌面「存储」卡片 6 秒轮播全部磁盘卷（圆点/←→ 切换，每 30 秒刷新），已挂载卷显示使用率/已用/剩余/只读，未挂载卷显示容量与点击挂载；`refreshStats` 仅在卷数据为空时回退。
+
+### AI 任务历史升级
+- `GET /api/ai/history` 支持 `q`（目标/摘要/编号）、`status`（done/error/failed/cancelled/unfinished）、`limit`；返回全量 `stats`（total/done/failed/cancelled/success_rate/avg_elapsed）。
+- 新增 `POST /api/ai/history/delete` 单条原子删除；每条记录带唯一 `history_id`（兼容旧版重复任务 id），AI 工作台支持搜索、状态筛选、统计行、详情展开、重跑、单条删除；主桌面任务卡显示来源标签。
+- **测试与真机**：`tests/test_v459_storage_files.py` 8 项，全量 148 项单测通过；QEMU/OVMF 真机 `verify_v459.py` 34/34 项通过（额外挂载 128 MB ext4 DATA 数据盘：此电脑 2 张驱动器卡片、系统盘逐层进入 Desktop、上一级/面包屑返回、DATA 未挂载→挂载 `/media/nova/DATA`→深入 `文档/ploxOS资料/发布说明.txt`、桌面存储卡片跨卷轮播、两次规则任务与历史搜索/筛选/删除 UI）；详见 `docs/REPORT-v4.59.md`。
 
 ## AI 操作层与 AI 精简工作台（v4.58）
 
@@ -234,5 +248,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

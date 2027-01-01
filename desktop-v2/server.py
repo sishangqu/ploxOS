@@ -562,7 +562,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.58 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.59 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -777,11 +777,15 @@ def ai_capabilities():
         "agent": {"tools": ["click", "type", "key", "scroll", "drag", "hover", "wheel", "focus",
                              "select", "check", "wait_for", "scroll_to", "screenshot", "open_app",
                              "app_action", "update_plan", "finish"],
-                  "isolated_workspace": True, "rag": True, "task_history": True},
+                  "isolated_workspace": True, "rag": True, "task_history": True,
+                  "task_history_filters": ["q", "status", "limit"],
+                  "task_history_delete": True},
+        "storage": {"volumes_endpoint": "/api/storage/volumes", "auto_mount": True},
         "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
                       "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions",
-                      "/api/ai/history", "/api/ai/history/clear"],
+                      "/api/ai/history", "/api/ai/history/clear", "/api/ai/history/delete",
+                      "/api/storage/volumes", "/api/fs/volumes"],
     }
 
 
@@ -874,7 +878,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.58"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.59"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1228,7 +1232,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.58")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.59")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2194,7 +2198,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.58",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.59",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -2949,6 +2953,191 @@ def _disk_tree(auto=False):
                 if r.get("ok") and r.get("mountpoint"):
                     it["mountpoint"] = r["mountpoint"]
     return {"disks": disks, "devices": flat}, ""
+
+
+# ---------------- v4.59：存储卷（文件管理器「此电脑」与桌面存储卡片共用） ----------------
+def _decode_mount_path(value):
+    return (str(value or "").replace("\\040", " ").replace("\\011", "\t")
+            .replace("\\012", "\n").replace("\\134", "\\"))
+
+
+def _root_mount_info():
+    """从 /proc/mounts 读取根挂载的源设备与文件系统类型。"""
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 3 and _decode_mount_path(parts[1]) == "/":
+                    return {"source": _decode_mount_path(parts[0]), "fstype": parts[2]}
+    except Exception:
+        pass
+    return {"source": "", "fstype": ""}
+
+
+def _fs_usage(path):
+    """返回挂载点容量；statvfs 失败时回退 shutil.disk_usage。"""
+    try:
+        st = os.statvfs(path)
+        block = st.f_frsize or st.f_bsize or 0
+        total = max(0, int(st.f_blocks) * int(block))
+        free = max(0, int(st.f_bavail) * int(block))
+        used = max(0, total - free)
+        return {"total": total, "free": free, "used": used,
+                "pct": round(used * 100.0 / total) if total else 0}
+    except Exception:
+        try:
+            u = shutil.disk_usage(path)
+            return {"total": int(u.total), "free": int(u.free), "used": int(u.used),
+                    "pct": round(u.used * 100.0 / u.total) if u.total else 0}
+        except Exception:
+            return {"total": 0, "free": 0, "used": 0, "pct": 0}
+
+
+def storage_volumes(auto=False, tree=None):
+    """列出可供文件管理器进入的卷/磁盘（系统盘、数据分区、可移动盘与未挂载分区）。
+
+    - 与 disk_list 共享 lsblk 结果；挂载中的卷使用 statvfs 计算真实容量
+    - 无 lsblk/sysfs 时仍返回根卷，避免文件管理器「此电脑」变空
+    - 不返回伪文件系统（proc/sys/tmpfs 等），仅返回块设备上的文件系统与根卷
+    """
+    err = ""
+    if tree is None:
+        tree, err = _disk_tree(auto=auto)
+    disks = (tree or {}).get("disks") or []
+    root_mount = _root_mount_info()
+    volumes = []
+    seen_paths = set()
+    seen_devices = set()
+
+    def add_volume(node, typ):
+        if not isinstance(node, dict):
+            return
+        mountpoint = _decode_mount_path(node.get("mountpoint") or "").strip()
+        fstype = str(node.get("fstype") or "").strip()
+        device = str(node.get("path") or "").strip()
+        if not device or not _dev_valid(device):
+            return
+        # 交换区/zram 内存盘不是可浏览的用户磁盘：不显示为「数据盘」（否则会出现 0 B 可用、只读的伪磁盘）
+        if mountpoint.upper() == "[SWAP]" or fstype.lower() == "swap" or os.path.basename(device).startswith("zram"):
+            return
+        if typ == "disk":
+            # 带分区表的整盘由子分区代表；仅无分区的整盘文件系统（如 U 盘、裸 ext4 盘）作为卷显示
+            if any((c or {}).get("type") == "part" for c in (node.get("children") or [])):
+                return
+        if not mountpoint and not fstype:
+            return
+        if mountpoint and mountpoint in seen_paths:
+            return
+        if device in seen_devices and not mountpoint:
+            return
+        size = int(node.get("size") or 0)
+        label = str(node.get("label") or "").strip()
+        removable = bool(node.get("removable") or str(node.get("tran") or "").lower() == "usb")
+        if mountpoint == "/":
+            kind = "system"
+        elif mountpoint.startswith("/run/live") or mountpoint.startswith("/lib/live") \
+                or mountpoint.startswith("/run/novaos"):
+            kind = "live" if "live" in mountpoint else "data"
+        elif mountpoint:
+            kind = "removable" if removable else "data"
+        else:
+            kind = "unmounted"
+        if kind == "system":
+            name = "系统盘"
+        elif kind == "live":
+            name = "Live 启动盘"
+        elif kind == "removable":
+            name = label or ("可移动磁盘 %s" % os.path.basename(device))
+        elif kind == "data":
+            name = label or ("数据盘 %s" % os.path.basename(device))
+        else:
+            name = label or ("未挂载分区 %s" % os.path.basename(device))
+        mounted = bool(mountpoint)
+        if mounted:
+            usage = _fs_usage(mountpoint)
+            if not usage.get("total") and size:
+                usage["total"] = size
+        else:
+            usage = {"total": size, "used": 0, "free": 0, "pct": 0}
+        readonly = bool(node.get("ro")) or (mounted and not os.access(mountpoint, os.W_OK))
+        if kind == "live":
+            readonly = True
+        base_id = re.sub(r"[^A-Za-z0-9]+", "-", device.replace("/dev/", "")).strip("-") or "vol"
+        vol_id = "root" if mountpoint == "/" else ("vol-" + base_id)
+        if any(v.get("id") == vol_id for v in volumes):
+            vol_id = vol_id + "-" + str(len(volumes) + 1)
+        entry = {
+            "id": vol_id, "name": name, "label": label,
+            "kind": kind, "device": device, "fstype": fstype or "",
+            "subtitle": "%s · %s" % (device, fstype or "未知格式"),
+            "mountpoint": mountpoint, "path": mountpoint if mounted else "",
+            "mounted": mounted, "removable": removable,
+            "readonly": readonly, "protected": bool(node.get("protected") or kind == "system"),
+            "total": int(usage.get("total") or 0), "used": int(usage.get("used") or 0),
+            "free": int(usage.get("free") or 0), "pct": int(usage.get("pct") or 0),
+            "size": size, "size_h": _hsize(size or usage.get("total") or 0),
+            "total_h": _hsize(usage.get("total") or size or 0),
+            "used_h": _hsize(usage.get("used") or 0),
+            "free_h": _hsize(usage.get("free") or 0),
+            "model": str(node.get("model") or "").strip(),
+            "tran": str(node.get("tran") or "").lower(),
+        }
+        volumes.append(entry)
+        if mountpoint:
+            seen_paths.add(mountpoint)
+        seen_devices.add(device)
+
+    def walk_children(node):
+        for ch in node.get("children") or []:
+            if not isinstance(ch, dict):
+                continue
+            ctype = ch.get("type") or ""
+            if ctype == "part":
+                add_volume(ch, "part")
+            elif ctype == "disk":
+                add_volume(ch, "disk")
+            # 分区下可能有 further 子设备（如 LVM/crypt），这里不展开伪设备
+    for d in disks:
+        walk_children(d)
+        # 无分区表的整盘文件系统
+        add_volume(d, "disk")
+
+    # 确保根卷始终存在；如果是真实根分区挂载，则沿用 lsblk 的结果
+    if "/" not in seen_paths:
+        root_src = root_mount.get("source") or ""
+        root_fs = root_mount.get("fstype") or ""
+        usage = _fs_usage("/")
+        label = "Live 系统" if (root_fs in ("overlay", "tmpfs", "ramfs") or not root_src.startswith("/dev/")) else "ploxOS 系统"
+        volumes.append({
+            "id": "root", "name": "系统盘", "label": label,
+            "kind": "system",
+            "device": root_src or "overlay", "fstype": root_fs or "overlay",
+            "subtitle": ("%s · %s" % (root_src or "overlay", root_fs or "overlay")),
+            "mountpoint": "/", "path": "/", "mounted": True, "removable": False,
+            "readonly": False, "protected": True,
+            "total": int(usage["total"]), "used": int(usage["used"]),
+            "free": int(usage["free"]), "pct": int(usage["pct"]),
+            "size": int(usage["total"]),
+            "size_h": _hsize(usage["total"]), "total_h": _hsize(usage["total"]),
+            "used_h": _hsize(usage["used"]), "free_h": _hsize(usage["free"]),
+            "model": "", "tran": "",
+        })
+        seen_paths.add("/")
+
+    order = {"system": 0, "data": 1, "removable": 2, "live": 3, "unmounted": 4}
+    volumes.sort(key=lambda v: (order.get(v.get("kind"), 9), 0 if v.get("mounted") else 1,
+                                str(v.get("name") or "").lower(), v.get("device") or ""))
+    mounted_list = [v for v in volumes if v.get("mounted")]
+    total_bytes = sum(int(v.get("total") or 0) for v in mounted_list)
+    used_bytes = sum(int(v.get("used") or 0) for v in mounted_list)
+    stats = {
+        "count": len(volumes), "mounted": len(mounted_list),
+        "unmounted": len(volumes) - len(mounted_list),
+        "disks": len(disks),
+        "total_bytes": total_bytes, "used_bytes": used_bytes,
+        "used_pct": round(used_bytes * 100.0 / total_bytes) if total_bytes else 0,
+    }
+    return {"ok": True, "volumes": volumes, "stats": stats, "error": err or ""}
 
 
 def disk_list(auto=False):
@@ -3830,7 +4019,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.58", "pretty": "ploxOS v4.58 (Lyra)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.59", "pretty": "ploxOS v4.59 (Vela)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -5979,7 +6168,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.58"),
+        "version": current_version().get("version", "4.59"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7228,7 +7417,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.58")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.59")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7333,7 +7522,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.58")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.59")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -7567,7 +7756,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai/history":
             if plox_ai is None:
                 return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
-            return self._json(plox_ai.ai_history())
+            q = parse_qs(parsed.query)
+            return self._json(plox_ai.ai_history(
+                q=q.get("q", [""])[0],
+                status=q.get("status", [""])[0],
+                limit=q.get("limit", [str(plox_ai.MAX_HISTORY)])[0]))
         if path == "/api/ai/cmd":
             q = parse_qs(parsed.query)
             if plox_ai is None:
@@ -7609,6 +7802,10 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(parsed.query)
             target = q.get("path", [HOME])[0]
             return self._json(list_dir(target))
+        if path in ("/api/storage/volumes", "/api/fs/volumes"):
+            q = parse_qs(parsed.query)
+            auto = (q.get("auto", ["1"])[0] or "1").strip().lower() not in ("0", "false", "no", "off")
+            return self._json(storage_volumes(auto=auto))
         if path == "/api/desk":
             return self._json(desk_info())
         if path == "/api/fs/read":
@@ -7753,6 +7950,10 @@ class Handler(BaseHTTPRequestHandler):
             if plox_ai is None:
                 return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
             return self._json(plox_ai.ai_history_clear())
+        if path == "/api/ai/history/delete":
+            if plox_ai is None:
+                return self._json({"ok": False, "error": "AI 操作层模块未加载"}, 500)
+            return self._json(plox_ai.ai_history_delete((data or {}).get("id", "")))
 
         # ---------- v4.24：Web 桌面首帧就绪通知（任务栏按顺序滑入） ----------
         if path == "/api/shell/ready":
@@ -8244,9 +8445,13 @@ def list_dir(path):
     if not human_ok(path):
         path = HOME
     path = os.path.normpath(path)
+    requested = path
+    fallback = False
     if not os.path.isdir(path):
         path = HOME
+        fallback = True
     entries = []
+    total_entries = 0
     try:
         for name in sorted(os.listdir(path), key=lambda n: (not os.path.isdir(os.path.join(path, n)), n.lower())):
             if name.startswith("."):
@@ -8255,13 +8460,37 @@ def list_dir(path):
             try:
                 st = os.stat(full)
                 kind = "dir" if os.path.isdir(full) else "file"
-                entries.append({"name": name, "path": full, "type": kind, "size": st.st_size,
-                                "mtime": int(st.st_mtime)})
+                total_entries += 1
+                if len(entries) < 400:
+                    entries.append({"name": name, "path": full, "type": kind, "size": st.st_size,
+                                    "mtime": int(st.st_mtime)})
             except OSError:
                 continue
     except PermissionError:
         pass
-    return {"path": path, "entries": entries[:400]}
+    # 当前目录所属挂载点（供文件管理器显示卷信息）
+    mount = path
+    fstype = ""
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="ignore") as f:
+            best = 0
+            for line in f:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                mp = _decode_mount_path(parts[1])
+                if (path == mp or path.startswith(mp.rstrip("/") + "/")) and len(mp) >= best:
+                    best = len(mp)
+                    mount = mp
+                    fstype = parts[2]
+    except Exception:
+        pass
+    name = os.path.basename(path.rstrip("/")) or "/"
+    parent = os.path.dirname(path.rstrip("/")) or "/"
+    return {"ok": True, "path": path, "requested": requested, "fallback": fallback,
+            "name": name, "parent": parent, "mount": mount, "fstype": fstype,
+            "entries": entries, "total": total_entries,
+            "truncated": total_entries > len(entries)}
 
 
 def read_file(path):

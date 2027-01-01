@@ -1,4 +1,4 @@
-/* ploxOS v4.39 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
+/* ploxOS v4.59 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;
@@ -1751,9 +1751,21 @@
   let AI_HISTORY_SIG = '';
   let AI_HISTORY_OPEN = true;
   let AI_HISTORY_FETCH_AT = 0;
+  let AI_HISTORY_STATS = { total: 0, done: 0, failed: 0, cancelled: 0, success_rate: 0, avg_elapsed: 0 };
+  let AI_HISTORY_FILTER = { q: '', status: '' };
+  let AI_HISTORY_EXPANDED = '';
+  let AI_HISTORY_REQ = 0;
+  let AI_HISTORY_SEARCH_TIMER = 0;
 
   function aiHistoryStateLabel(status) {
     return status === 'done' ? '已完成' : (status === 'cancelled' ? '已取消' : '未完成');
+  }
+  function aiHistorySourceLabel(item) {
+    const src = String((item && item.source) || '').trim();
+    if (src === 'history') return '历史重跑';
+    if (src === 'ai_chat') return 'AI 对话';
+    if (src === 'plox_agent') return 'AI 操作';
+    return src || 'AI 任务';
   }
   function aiHistoryTimeText(item) {
     const ts = Number(item && (item.finished_at || item.recorded_at || item.started_at)) || 0;
@@ -1766,15 +1778,25 @@
       return (sameDay ? '' : pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
     } catch (e) { return ''; }
   }
+  function aiHistoryStatsText(items) {
+    const st = AI_HISTORY_STATS || {};
+    const total = Number(st.total) || 0;
+    const rate = Number(st.success_rate) || 0;
+    const avg = Number(st.avg_elapsed) || 0;
+    let txt = `共 ${total} 条 · 完成率 ${Math.round(rate)}% · 平均 ${avg.toFixed(1)}s`;
+    if ((AI_HISTORY_FILTER.q || AI_HISTORY_FILTER.status) && total) txt += ` · 筛选出 ${items.length} 条`;
+    return txt;
+  }
   function renderAIHistory() {
     const box = document.getElementById('aiDeskHistory');
     if (!box) return;
     const items = Array.isArray(AI_HISTORY) ? AI_HISTORY : [];
     const show = AI_HISTORY_OPEN;
-    const sig = items.map(it => [it && it.id || '', it && it.status || '', it && it.goal || '',
-      it && (it.summary || it.error) || '', it && (it.finished_at || it.recorded_at) || '',
-      it && it.progress || ''].join('\u0001')).join('\u0002') +
-      '|' + items.length + '|' + (AI_TASK_ACTIVE ? '1' : '0') + '|' + (show ? '1' : '0');
+    const filterOn = !!(AI_HISTORY_FILTER.q || AI_HISTORY_FILTER.status);
+    const sig = JSON.stringify([items.map(it => [it && it.id || '', it && it.status || '', it && it.goal || '',
+      it && (it.summary || it.error) || '', it && it.source || '', it && (it.finished_at || it.recorded_at) || '',
+      it && it.progress || '']), items.length, AI_TASK_ACTIVE ? 1 : 0, show ? 1 : 0,
+      AI_HISTORY_STATS, AI_HISTORY_FILTER, AI_HISTORY_EXPANDED]);
     if (sig === AI_HISTORY_SIG) return;
     AI_HISTORY_SIG = sig;
     const toggle = document.getElementById('aiDeskHistToggle');
@@ -1782,20 +1804,33 @@
       toggle.textContent = show ? '收起' : '展开';
       toggle.setAttribute('aria-expanded', show ? 'true' : 'false');
     }
+    const tools = document.getElementById('aiDeskHistTools');
+    const statsEl = document.getElementById('aiDeskHistStats');
+    if (tools) tools.hidden = !show;
+    if (statsEl) {
+      statsEl.hidden = !show;
+      const nextStats = aiHistoryStatsText(items);
+      if (statsEl.textContent !== nextStats) statsEl.textContent = nextStats;
+    }
+    const searchClear = document.getElementById('aiDeskHistSearchClear');
+    if (searchClear) searchClear.hidden = !AI_HISTORY_FILTER.q;
     box.hidden = !show;
     box.textContent = '';
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'ai-hist-empty';
-      empty.textContent = '暂无任务历史';
+      empty.textContent = filterOn ? '没有符合筛选条件的任务' : '暂无任务历史';
       box.appendChild(empty);
       return;
     }
-    items.slice(0, 30).forEach((it, idx) => {
+    items.slice(0, 30).forEach(it => {
       if (!it || !it.goal) return;
       const status = ['done', 'cancelled', 'error'].indexOf(it.status) >= 0 ? it.status : 'done';
+      const itemId = String(it.history_id || it.id || '');
+      const expanded = !!itemId && AI_HISTORY_EXPANDED === itemId;
       const row = document.createElement('div');
-      row.className = 'ai-hist-item ' + status;
+      row.className = 'ai-hist-item ' + status + (expanded ? ' open' : '');
+      row.dataset.histId = itemId;
       const main = document.createElement('div');
       main.className = 'ai-hist-main';
       const top = document.createElement('div');
@@ -1803,10 +1838,14 @@
       const badge = document.createElement('span');
       badge.className = 'ai-hist-status ' + status;
       badge.textContent = aiHistoryStateLabel(status);
+      const src = document.createElement('span');
+      src.className = 'ai-hist-src' + (String(it.source || '') === 'history' ? ' rerun' : '');
+      src.textContent = aiHistorySourceLabel(it);
+      top.appendChild(badge);
+      top.appendChild(src);
       const time = document.createElement('span');
       time.className = 'ai-hist-time';
       time.textContent = aiHistoryTimeText(it);
-      top.appendChild(badge);
       if (time.textContent) top.appendChild(time);
       const goal = document.createElement('div');
       goal.className = 'ai-hist-goal';
@@ -1819,28 +1858,117 @@
       main.appendChild(top);
       main.appendChild(goal);
       main.appendChild(sum);
+      const side = document.createElement('div');
+      side.className = 'ai-hist-side';
+      const detailBtn = document.createElement('button');
+      detailBtn.type = 'button';
+      detailBtn.className = 'ai-hist-mini ai-hist-detail-btn';
+      detailBtn.dataset.histId = itemId;
+      detailBtn.textContent = expanded ? '收起' : '详情';
+      detailBtn.title = '查看任务步骤与结果';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ai-hist-rerun';
-      btn.dataset.histIdx = String(idx);
+      btn.dataset.histId = itemId;
       btn.textContent = '重跑';
       btn.disabled = !!AI_TASK_ACTIVE || !it.goal;
       btn.title = AI_TASK_ACTIVE ? '当前有任务运行中，结束后可重跑' : '使用相同目标重新运行';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'ai-hist-mini ai-hist-del';
+      del.dataset.histId = itemId;
+      del.textContent = '删除';
+      del.title = '删除这条历史记录';
+      side.appendChild(detailBtn);
+      side.appendChild(btn);
+      side.appendChild(del);
       row.appendChild(main);
-      row.appendChild(btn);
+      row.appendChild(side);
+      if (expanded) {
+        const detail = document.createElement('div');
+        detail.className = 'ai-hist-detail';
+        const meta = document.createElement('div');
+        meta.className = 'ai-hist-detail-meta';
+        meta.textContent = `编号 ${itemId || '—'} · 用时 ${Number(it.elapsed || 0).toFixed(1)}s · 步骤 ${Array.isArray(it.steps) ? it.steps.length : 0}${it.error ? ' · 错误：' + String(it.error) : ''}`;
+        detail.appendChild(meta);
+        const steps = Array.isArray(it.steps) ? it.steps : [];
+        if (!steps.length) {
+          const none = document.createElement('div');
+          none.className = 'ai-hist-detail-empty';
+          none.textContent = '无步骤记录';
+          detail.appendChild(none);
+        } else {
+          steps.forEach((st, i) => {
+            const s = st && typeof st === 'object' ? st : { text: String(st || '') };
+            const line = document.createElement('div');
+            line.className = 'ai-hist-step' + (s.ok === false ? ' fail' : (s.kind === 'result' ? ' result' : ''));
+            const num = document.createElement('i');
+            num.textContent = String(i + 1);
+            const txt = document.createElement('span');
+            txt.textContent = String(s.text || s.action || s.detail || '').trim() || '步骤 ' + (i + 1);
+            const tag = document.createElement('em');
+            tag.textContent = s.ok === false ? '失败' : (s.kind === 'result' ? '结果' : '');
+            line.appendChild(num);
+            line.appendChild(txt);
+            line.appendChild(tag);
+            detail.appendChild(line);
+          });
+        }
+        row.appendChild(detail);
+      }
       box.appendChild(row);
     });
   }
   async function fetchAIHistory(force) {
     if (!force && Date.now() - AI_HISTORY_FETCH_AT < 2500) return;
     AI_HISTORY_FETCH_AT = Date.now();
+    const req = ++AI_HISTORY_REQ;
     try {
-      const r = await fetch('/api/ai/history').then(x => x.json());
+      const params = new URLSearchParams({ limit: '30' });
+      if (AI_HISTORY_FILTER.q) params.set('q', AI_HISTORY_FILTER.q);
+      if (AI_HISTORY_FILTER.status) params.set('status', AI_HISTORY_FILTER.status);
+      const r = await fetch('/api/ai/history?' + params.toString()).then(x => x.json());
+      if (req !== AI_HISTORY_REQ) return;
       if (r && r.ok && Array.isArray(r.items)) {
         AI_HISTORY = r.items;
+        if (r.stats && typeof r.stats === 'object') {
+          AI_HISTORY_STATS = {
+            total: Number(r.stats.total) || 0, done: Number(r.stats.done) || 0,
+            failed: Number(r.stats.failed) || 0, cancelled: Number(r.stats.cancelled) || 0,
+            success_rate: Number(r.stats.success_rate) || 0,
+            avg_elapsed: Number(r.stats.avg_elapsed) || 0,
+          };
+        } else {
+          const total = Array.isArray(r.items) ? r.items.length : 0;
+          const done = (r.items || []).filter(x => x && x.status === 'done').length;
+          AI_HISTORY_STATS = { total, done, failed: 0, cancelled: 0,
+            success_rate: total ? Math.round(done * 1000 / total) / 10 : 0, avg_elapsed: 0 };
+        }
+        if (AI_HISTORY_EXPANDED && !AI_HISTORY.some(x => x && String(x.history_id || x.id || '') === AI_HISTORY_EXPANDED)) AI_HISTORY_EXPANDED = '';
         renderAIHistory();
       }
     } catch (e) {}
+  }
+  async function deleteAIHistoryItem(itemId) {
+    const id = String(itemId || '').trim();
+    if (!id) return false;
+    try {
+      const r = await fetch('/api/ai/history/delete', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id })
+      }).then(x => x.json());
+      if (r && r.ok) {
+        if (AI_HISTORY_EXPANDED === id) AI_HISTORY_EXPANDED = '';
+        AI_HISTORY_SIG = '';
+        if (typeof toast === 'function') toast('已删除该条任务历史');
+        await fetchAIHistory(true);
+        return true;
+      }
+      if (typeof toast === 'function') toast('删除失败：' + ((r && r.error) || '未知错误'));
+    } catch (e) {
+      if (typeof toast === 'function') toast('删除任务历史失败');
+    }
+    return false;
   }
   async function rerunAIHistory(goal) {
     const g = String(goal || '').trim();
@@ -2053,19 +2181,78 @@
     if (aiEndBtn) aiEndBtn.addEventListener('click', endAITaskFromHost);
     const aiHistBox = document.getElementById('aiDeskHistory');
     if (aiHistBox) aiHistBox.addEventListener('click', async e => {
-      const b = e.target.closest('.ai-hist-rerun');
-      if (!b || b.disabled || AI_TASK_ACTIVE) return;
-      const idx = Number(b.dataset.histIdx);
-      const item = AI_HISTORY[idx];
-      if (!item || !item.goal) return;
-      b.disabled = true;
-      await rerunAIHistory(item.goal);
+      const rerun = e.target.closest('.ai-hist-rerun');
+      if (rerun) {
+        if (rerun.disabled || AI_TASK_ACTIVE) return;
+        const item = AI_HISTORY.find(x => x && String(x.history_id || x.id || '') === rerun.dataset.histId);
+        if (!item || !item.goal) return;
+        rerun.disabled = true;
+        await rerunAIHistory(item.goal);
+        return;
+      }
+      const detailBtn = e.target.closest('.ai-hist-detail-btn');
+      if (detailBtn) {
+        const id = String(detailBtn.dataset.histId || '');
+        AI_HISTORY_EXPANDED = (id && AI_HISTORY_EXPANDED === id) ? '' : id;
+        AI_HISTORY_SIG = '';
+        renderAIHistory();
+        return;
+      }
+      const del = e.target.closest('.ai-hist-del');
+      if (del) {
+        if (del.disabled) return;
+        del.disabled = true;
+        await deleteAIHistoryItem(del.dataset.histId);
+        del.disabled = false;
+      }
+    });
+    const aiHistSearch = document.getElementById('aiDeskHistSearch');
+    if (aiHistSearch) {
+      const applySearch = () => {
+        const val = String(aiHistSearch.value || '').trim().slice(0, 120);
+        if (val === AI_HISTORY_FILTER.q) return;
+        AI_HISTORY_FILTER.q = val;
+        AI_HISTORY_SIG = '';
+        AI_HISTORY_FETCH_AT = 0;
+        fetchAIHistory(true);
+      };
+      aiHistSearch.addEventListener('input', () => {
+        const clearBtn = document.getElementById('aiDeskHistSearchClear');
+        if (clearBtn) clearBtn.hidden = !String(aiHistSearch.value || '').trim();
+        clearTimeout(AI_HISTORY_SEARCH_TIMER);
+        AI_HISTORY_SEARCH_TIMER = setTimeout(applySearch, 240);
+      });
+      aiHistSearch.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); clearTimeout(AI_HISTORY_SEARCH_TIMER); applySearch(); }
+        if (e.key === 'Escape') { aiHistSearch.value = ''; clearTimeout(AI_HISTORY_SEARCH_TIMER); applySearch(); }
+      });
+    }
+    const aiHistSearchClear = document.getElementById('aiDeskHistSearchClear');
+    if (aiHistSearchClear) aiHistSearchClear.addEventListener('click', () => {
+      if (aiHistSearch) aiHistSearch.value = '';
+      aiHistSearchClear.hidden = true;
+      clearTimeout(AI_HISTORY_SEARCH_TIMER);
+      if (AI_HISTORY_FILTER.q) {
+        AI_HISTORY_FILTER.q = '';
+        AI_HISTORY_SIG = '';
+        AI_HISTORY_FETCH_AT = 0;
+        fetchAIHistory(true);
+      }
+      if (aiHistSearch) aiHistSearch.focus();
+    });
+    const aiHistFilter = document.getElementById('aiDeskHistFilter');
+    if (aiHistFilter) aiHistFilter.addEventListener('change', () => {
+      AI_HISTORY_FILTER.status = String(aiHistFilter.value || '');
+      AI_HISTORY_SIG = '';
+      AI_HISTORY_FETCH_AT = 0;
+      fetchAIHistory(true);
     });
     const aiHistToggle = document.getElementById('aiDeskHistToggle');
     if (aiHistToggle) aiHistToggle.addEventListener('click', () => {
       AI_HISTORY_OPEN = !AI_HISTORY_OPEN;
       AI_HISTORY_SIG = '';
       renderAIHistory();
+      if (AI_HISTORY_OPEN) fetchAIHistory(true);
     });
     const aiHistClear = document.getElementById('aiDeskHistClear');
     if (aiHistClear) aiHistClear.addEventListener('click', async () => {
@@ -2077,6 +2264,8 @@
         }).then(x => x.json());
         if (r && r.ok) {
           AI_HISTORY = [];
+          AI_HISTORY_STATS = { total: 0, done: 0, failed: 0, cancelled: 0, success_rate: 0, avg_elapsed: 0 };
+          AI_HISTORY_EXPANDED = '';
           AI_HISTORY_SIG = '';
           renderAIHistory();
           if (typeof toast === 'function') toast('任务历史已清空');

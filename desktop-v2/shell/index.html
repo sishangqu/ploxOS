@@ -79,12 +79,14 @@
       <div class="bar mint"><i id="memBar" style="width:0%"></i></div>
     </article>
 
-    <article class="card card-store" data-card="store">
-      <div class="card-head"><span>存储</span><i data-icon="disk"></i></div>
+    <article class="card card-store" data-card="store" id="storeCard" role="button" tabindex="0" title="存储">
+      <div class="card-head"><span>存储</span><span class="store-head-r"><em class="store-kind" id="diskKind">磁盘</em><i data-icon="disk"></i></span></div>
       <div class="ring" id="diskRing" style="--p:0">
-        <div class="ring-in"><b id="diskPct">0%</b><span>已用</span></div>
+        <div class="ring-in"><b id="diskPct">0%</b><span id="diskPctLabel">已用</span></div>
       </div>
+      <div class="store-name" id="diskName">正在读取磁盘…</div>
       <div class="store-txt" id="diskTxt">--</div>
+      <div class="store-dots" id="diskDots" aria-label="切换磁盘"></div>
     </article>
 
     <article class="card card-quick" data-card="quick">
@@ -159,6 +161,17 @@
         <button type="button" id="aiDeskHistToggle" class="ai-hist-btn" aria-expanded="true">收起</button>
       </span>
     </div>
+    <div class="ai-hist-tools" id="aiDeskHistTools">
+      <label class="ai-hist-search"><i data-icon="search"></i><input id="aiDeskHistSearch" type="search" maxlength="120" placeholder="搜索目标、摘要或编号…" autocomplete="off"><button type="button" id="aiDeskHistSearchClear" title="清空搜索" hidden>×</button></label>
+      <select id="aiDeskHistFilter" title="按状态筛选">
+        <option value="">全部状态</option>
+        <option value="done">已完成</option>
+        <option value="unfinished">未完成</option>
+        <option value="error">失败</option>
+        <option value="cancelled">已取消</option>
+      </select>
+    </div>
+    <div id="aiDeskHistStats" class="ai-hist-stats" aria-live="polite">共 0 条 · 完成率 0% · 平均 0.0s</div>
     <div id="aiDeskHistory" class="ai-history" aria-live="polite"><div class="ai-hist-empty">暂无任务历史</div></div>
   </div>
   <div class="ai-desk-foot">AI 的窗口只属于这个精简桌面；切到其他工作桌面不会影响你的操作。任务结束后所有 AI 窗口和 iframe 都会被销毁。</div>
@@ -255,7 +268,7 @@
       <div class="auth-loading"><i class="auth-spin"></i><b>正在启动</b><em>检查本地账户…</em></div>
     </div>
   </div>
-  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.58</span></div>
+  <div class="auth-foot"><span id="authFootLeft">本地账户 · 数据只保存在这台电脑</span><span>ploxOS v4.59</span></div>
 </div>
 
 <div id="screenOff" class="screen-off" hidden></div>

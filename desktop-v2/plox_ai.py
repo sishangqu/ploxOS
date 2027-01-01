@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 MAX_TARGETS = 240
 MAX_CMDS = 300
@@ -246,6 +247,7 @@ def _history_entry(snap, recorded_at=None):
     progress = _f(snap.get("progress"), 0.0)
     return {
         "id": _s(snap.get("id"), 64),
+        "history_id": _s(snap.get("history_id"), 48) or ("h-%d-%s" % (int(now * 1000), uuid.uuid4().hex[:10])),
         "goal": _s(snap.get("goal"), 240),
         "status": status,
         "source": _s(snap.get("source"), 24) or "api",
@@ -339,9 +341,16 @@ def _history_load():
             pass
         return []
     items = []
+    legacy_seen = {}
     for it in raw_items:
         rec = _history_norm(it)
         if rec:
+            hid = _s((it or {}).get("history_id"), 48) if isinstance(it, dict) else ""
+            if not hid:
+                base = "legacy-%d-%s" % (int(_f(rec.get("recorded_at"), 0) * 1000), rec.get("id") or "task")
+                legacy_seen[base] = legacy_seen.get(base, 0) + 1
+                hid = base if legacy_seen[base] == 1 else "%s-%d" % (base, legacy_seen[base])
+            rec["history_id"] = hid
             items.append(rec)
         if len(items) >= MAX_HISTORY:
             break
@@ -360,11 +369,110 @@ def _history_add(snap):
     return entry
 
 
-def ai_history():
-    """返回最近任务历史（新→旧），最多 MAX_HISTORY 条。"""
+def _history_stats(items):
+    """按全部历史记录计算统计（不受筛选影响），无记录时各项为 0。"""
+    source = list(items or [])
+    total = len(source)
+    done = sum(1 for it in source if (it or {}).get("status") == "done")
+    failed = sum(1 for it in source if (it or {}).get("status") == "error")
+    cancelled = sum(1 for it in source if (it or {}).get("status") == "cancelled")
+    elapsed = sum(max(0.0, _f((it or {}).get("elapsed"), 0.0)) for it in source)
+    return {
+        "total": total,
+        "done": done,
+        "failed": failed,
+        "cancelled": cancelled,
+        "success_rate": round(done * 100.0 / total, 1) if total else 0.0,
+        "avg_elapsed": round(elapsed / total, 1) if total else 0.0,
+    }
+
+
+def _history_status_ok(status):
+    return status in ("", "all", "done", "error", "failed", "cancelled", "canceled", "unfinished")
+
+
+def ai_history(q="", status="", limit=MAX_HISTORY):
+    """返回任务历史（新→旧），支持关键词/状态筛选与条数限制，并返回全部历史统计。
+
+    - q: 在 goal/summary/error/id 中做不区分大小写的子串匹配
+    - status: done / error / cancelled / unfinished（error+cancelled），空或 all 不过滤
+    - limit: 默认 30，限制在 1..MAX_HISTORY；非法值回退默认
+    - v4.58 无参数调用兼容：响应仍包含 ok/limit/total/items
+    """
+    with _HIST_LOCK:
+        all_items = _history_load()
+    stats = _history_stats(all_items)
+    raw_q = q if isinstance(q, str) else ("" if q is None else str(q))
+    query = " ".join(raw_q.strip().split())[:120]
+    raw_status = status if isinstance(status, str) else ("" if status is None else str(status))
+    st = raw_status.strip().lower() or "all"
+    if not _history_status_ok(st):
+        return {
+            "ok": False, "error": "无效的状态筛选：%s" % raw_status[:40],
+            "limit": MAX_HISTORY, "total": len(all_items), "matched": 0,
+            "stats": stats, "items": [],
+        }
+    if st.startswith("cancel"):
+        st = "cancelled"
+    if st == "failed":
+        st = "error"
+    try:
+        lim = int(limit)
+    except Exception:
+        lim = MAX_HISTORY
+    if lim <= 0:
+        lim = MAX_HISTORY
+    lim = max(1, min(MAX_HISTORY, lim))
+    needle = query.lower()
+    filtered = []
+    for it in all_items:
+        if st == "done" and (it.get("status") or "") != "done":
+            continue
+        if st == "error" and (it.get("status") or "") != "error":
+            continue
+        if st == "cancelled" and (it.get("status") or "") != "cancelled":
+            continue
+        if st == "unfinished" and (it.get("status") or "") not in ("error", "cancelled"):
+            continue
+        if needle:
+            hay = " ".join(str(it.get(k) or "") for k in ("goal", "summary", "error", "id")).lower()
+            if needle not in hay:
+                continue
+        filtered.append(it)
+    return {
+        "ok": True, "limit": MAX_HISTORY, "applied_limit": lim,
+        "query": query, "status": st,
+        "total": len(filtered), "total_all": len(all_items),
+        "stats": stats, "items": filtered[:lim],
+    }
+
+
+def ai_history_delete(item_id):
+    """按 history_id（或兼容旧版任务 id）删除单条历史并原子落盘；不存在或写入失败返回 ok=False。"""
+    ident = _s(item_id, 64)
+    if not ident:
+        return {"ok": False, "error": "缺少任务 ID", "deleted": 0,
+                "limit": MAX_HISTORY, "total": 0, "items": []}
     with _HIST_LOCK:
         items = _history_load()
-    return {"ok": True, "limit": MAX_HISTORY, "total": len(items), "items": items}
+        idxs = [i for i, it in enumerate(items) if (it or {}).get("history_id") == ident]
+        if not idxs:
+            idxs = [i for i, it in enumerate(items) if (it or {}).get("id") == ident]
+        if not idxs:
+            return {"ok": False, "error": "未找到该历史任务", "deleted": 0, "id": ident,
+                    "limit": MAX_HISTORY, "total": len(items), "items": items,
+                    "stats": _history_stats(items)}
+        removed_item = items.pop(idxs[0])
+        kept = items
+        written = _history_write(kept)
+    if not written:
+        return {"ok": False, "error": "删除历史记录失败（无法写入历史文件）",
+                "deleted": 0, "id": ident, "limit": MAX_HISTORY,
+                "total": len(items) + 1, "items": [], "stats": _history_stats(items) }
+    return {"ok": True, "deleted": 1, "id": ident,
+            "history_id": removed_item.get("history_id", ""),
+            "task_id": removed_item.get("id", ""), "limit": MAX_HISTORY,
+            "total": len(kept), "items": [], "stats": _history_stats(kept)}
 
 
 def ai_history_clear():
@@ -372,10 +480,13 @@ def ai_history_clear():
     with _HIST_LOCK:
         items = _history_load()
         written = _history_write([])
+    empty_stats = _history_stats([])
     if not written:
         return {"ok": False, "error": "清空任务历史失败（无法写入历史文件）",
-                "cleared": 0, "limit": MAX_HISTORY, "total": 0, "items": []}
-    return {"ok": True, "cleared": len(items), "limit": MAX_HISTORY, "total": 0, "items": []}
+                "cleared": 0, "limit": MAX_HISTORY, "total": 0, "stats": _history_stats(items),
+                "items": []}
+    return {"ok": True, "cleared": len(items), "limit": MAX_HISTORY, "total": 0,
+            "stats": empty_stats, "items": []}
 
 
 # ---------------- UI 语义地图 ----------------
