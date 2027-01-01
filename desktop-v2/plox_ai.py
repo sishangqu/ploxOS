@@ -31,6 +31,8 @@ _TASK = {
     "id": "", "goal": "", "status": "idle", "source": "", "workspace": None,
     "started_at": 0.0, "updated_at": 0.0, "finished_at": 0.0,
     "summary": "", "error": "",
+    "progress": 0.0, "phase": 0, "phase_total": 5,
+    "step_current": 0, "step_total": 0, "current_step": "",
 }
 _STEPS = []
 
@@ -90,6 +92,8 @@ def task_start(goal="", source="api", workspace=None):
             "id": tid, "goal": goal, "status": "active", "source": _s(source, 20) or "api",
             "workspace": workspace, "started_at": now, "updated_at": now,
             "finished_at": 0.0, "summary": "", "error": "",
+            "progress": 2.0, "phase": 0, "phase_total": 5,
+            "step_current": 0, "step_total": 0, "current_step": "AI 工作台已启动",
         })
         _STEPS.clear()
         _STEPS.append({"n": 1, "kind": "system", "text": "AI 工作台已启动：" + goal,
@@ -97,19 +101,56 @@ def task_start(goal="", source="api", workspace=None):
         return _task_snap_locked()
 
 
-def task_step(kind="info", text="", ok=True, action="", detail=""):
-    """记录一个任务进度步骤；只有任务进行中才接受。返回快照或 ok=False。"""
+def _num(value, default=None):
+    try:
+        v = float(value)
+        if v != v:
+            return default
+        return v
+    except Exception:
+        return default
+
+
+def task_step(kind="info", text="", ok=True, action="", detail="",
+              progress=None, phase=None, step_current=None, step_total=None,
+              current_step=None):
+    """记录一个任务进度步骤；只有任务进行中才接受。返回快照或 ok=False。
+    progress/phase/step_current/step_total/current_step 为可选结构化进度字段，
+    供宿主灵动岛和主桌面 AI 窗口精简显示进度与当前步骤。"""
     now = time.time()
     with _LOCK:
         if _TASK.get("status") != "active":
             return {"ok": False, "error": "当前没有进行中的 AI 任务"}
         n = len(_STEPS) + 1
-        rec = {"n": n, "kind": _s(kind, 20) or "info", "text": _s(text, 300),
+        text_s = _s(text, 300)
+        rec = {"n": n, "kind": _s(kind, 20) or "info", "text": text_s,
                "action": _s(action, 24), "detail": _s(detail, 240),
                "ok": bool(ok), "ts": now}
         _STEPS.append(rec)
         if len(_STEPS) > MAX_STEPS:
             del _STEPS[:len(_STEPS) - MAX_STEPS]
+        cur_p = float(_TASK.get("progress") or 0.0)
+        pv = _num(progress)
+        if pv is None:
+            # 非统一流程的普通 Agent 动作没有显式进度：缓慢推进到 94%，避免看起来卡住
+            if rec["action"] != "flow" and cur_p < 94.0:
+                pv = min(94.0, cur_p + max(0.5, (95.0 - cur_p) * 0.04))
+        if pv is not None:
+            _TASK["progress"] = round(max(cur_p, max(0.0, min(100.0, pv))), 1)
+        ph = _num(phase)
+        if ph is not None:
+            _TASK["phase"] = max(0, _i(ph))
+        sc = _num(step_current)
+        if sc is not None:
+            _TASK["step_current"] = max(0, _i(sc))
+        st = _num(step_total)
+        if st is not None:
+            _TASK["step_total"] = max(0, _i(st))
+        cs = _s(current_step, 120) if current_step is not None else ""
+        if cs:
+            _TASK["current_step"] = cs
+        elif text_s:
+            _TASK["current_step"] = text_s[:120]
         _TASK["updated_at"] = now
         return _task_snap_locked()
 
@@ -130,6 +171,9 @@ def task_end(status="done", summary="", error=""):
         _TASK["error"] = _s(error, 240)
         _TASK["updated_at"] = now
         _TASK["finished_at"] = now
+        if status == "done":
+            _TASK["progress"] = 100.0
+        _TASK["current_step"] = {"done": "任务已完成", "cancelled": "任务已取消", "error": "任务失败"}.get(status, status)
         label = {"done": "已完成", "cancelled": "已取消", "error": "失败"}.get(status, status)
         _STEPS.append({"n": len(_STEPS) + 1, "kind": "result", "action": "",
                        "text": (label + "：" + (_TASK.get("summary") or _TASK.get("error") or _TASK.get("goal") or "")).strip(),
@@ -528,7 +572,7 @@ def result_report(payload):
 
 
 def wait_result(seq, timeout=1.5):
-    deadline = time.time() + max(0.0, min(5.0, float(timeout)))
+    deadline = time.time() + max(0.0, min(12.0, float(timeout)))
     while time.time() < deadline:
         with _LOCK:
             rec = _RESULTS.get(int(seq or 0))

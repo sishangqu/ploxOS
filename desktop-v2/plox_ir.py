@@ -846,7 +846,14 @@ def nl_to_ir_rules(goal):
     def add(pos, title, op, args):
         found.append((int(pos), {"title": title, "op": op, "args": args}))
 
-    # ---- 0) B 站搜索 + 前 N 个视频标题/简介摘要（优先于“整理桌面”判断，避免误触发整理桌面） ----
+    # ---- 0) 仅打开浏览器访问 B 站（不含搜索/保存摘要等复合意图） ----
+    mb = re.search(r"b\s*站|bilibili|哔哩|哔哩哔哩", g, re.I)
+    if (mb and re.search(r"打开|启动|访问|进入|open", g, re.I)
+            and not re.search(r"搜索|搜一下|搜一搜|检索|摘要|保存|清单|标签|视频", g, re.I)):
+        add(mb.start(), "打开浏览器访问 B 站", "app.call",
+            {"app": "browser", "command": "search", "args": {"query": "b站"}})
+
+    # ---- 0.1) B 站搜索 + 前 N 个视频标题/简介摘要（优先于“整理桌面”判断，避免误触发整理桌面） ----
     if re.search(r"b\s*站|bilibili|哔哩|哔哩哔哩", g, re.I) and re.search(r"搜索|搜一下|搜一搜|检索", g):
         m = re.search(r"b\s*站|bilibili|哔哩|哔哩哔哩", g, re.I)
         pos = m.start() if m else 0
@@ -1234,7 +1241,7 @@ def nl_to_ir_rules(goal):
             add(wpos, "新建文本文件并写入内容", "files.write_text",
                 {"path": wp, "content": wc if wc is not None else ""})
     article_specific = re.search(
-        r"(?:写|撰写|创作|生成)(?:一篇|一段|一份|个)?[^，。；]{0,20}(?:文章|短文|长文|作文)", g)
+        r"(?:写|撰写|创作|生成)(?:一篇|一段|一份|个)?[^，。；]{0,20}(?:文章|短文|长文|作文|自我介绍|个人介绍)", g)
     article_generic = bool(
         re.search(r"(?:写|撰写|生成|新建|创建)[^，。；]{0,22}(?:文章|短文|长文|文档|文本|笔记|作文)", g)
         and not re.search(r"b站|bilibili|视频|标签页|摘要清单|写清楚", g, re.I))
@@ -1246,6 +1253,9 @@ def nl_to_ir_rules(goal):
         start = am.start() if am else 0
         seg = g[start:]
         path = _find_output_file(seg, r"txt|md") or _find_output_file(g, r"txt|md") or ""
+        if not path and "自我介绍" in g:
+            # 常见口语任务“在文本编辑器里写一段自我介绍”：默认保存到桌面，避免小模型自行猜错路径
+            path = "/home/user/Desktop/自我介绍.txt"
         if path:
             min_chars = 0
             mc = re.search(r"(?:不少于|至少|不低于|达到)\s*(\d{2,5})\s*字", g)
@@ -1254,9 +1264,12 @@ def nl_to_ir_rules(goal):
             if mc:
                 min_chars = max(0, int(mc.group(1)))
             topic = _article_topic_hint(g)
+            keywords = [topic] if topic else []
+            if "自我介绍" in g and "自我介绍" not in keywords:
+                keywords.append("自我介绍")
             add(start, "写入文章并保存",
                 "editor.write_text", {"path": path, "text": "$ARTICLE_TEXT", "min_chars": min_chars,
-                                       "keywords": [topic] if topic else []})
+                                       "keywords": keywords})
 
     # ---- 13.1) 新建文件夹 ----
     mk_name = ""

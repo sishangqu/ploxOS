@@ -40,10 +40,10 @@
   let snapPreviewEl = null;
   let SNAP_ZONE = '';
   const RECENT_HISTORY = [];
-  let WS_TOTAL = 5;
-  let WS_NAMES = ['桌面 1', '桌面 2', '桌面 3', '桌面 4', 'AI 工作台'];
-  let WS_KINDS = ['normal', 'normal', 'normal', 'normal', 'ai'];
-  let AI_WS_INDEX = 4;
+  let WS_TOTAL = 2;
+  let WS_NAMES = ['桌面 1', 'AI 工作台'];
+  let WS_KINDS = ['normal', 'ai'];
+  let AI_WS_INDEX = 1;
   let LAST_USER_WS = 0;
   let CURRENT_WS = 0;
   let WS_INITED = false;
@@ -178,40 +178,15 @@
     updateChrome();
     syncIsland();
     syncAIDesk();
-    if (to === AI_WS_INDEX) ensureAIAskWindow();
-    else destroyHostAIWindows();
     if (menuOpen) renderWinMenu();
     if (!o.init) showWorkspaceHud();
   }
 
-  /* v4.51：AI 工作台默认打开「提问窗口」；离开 AI 工作台即销毁，空闲不占用资源。 */
-  function ensureAIAskWindow() {
-    if (CURRENT_WS !== AI_WS_INDEX || AI_WS_INDEX < 0) return null;
-    const existing = wins.get('ai:assistant');
-    if (existing) {
-      if (existing.min) { existing.min = false; existing.el.classList.remove('min'); }
-      focusWin(existing.id);
-      layout();
-      return existing;
-    }
-    const base = findApp('assistant');
-    if (!base) return null;
-    const askApp = Object.assign({}, base, { name: 'AI 提问' });
-    const w = createWin(askApp, { ai: true, ws: 'ai', windowId: 'ai:assistant', host: true, background: true });
-    w.host = true;
-    w.title = 'AI 提问';
-    w.mode = 'auto';
-    focusWin(w.id);
-    layout();
-    updateChrome();
-    reportWM();
-    syncAIDesk();
-    return w;
-  }
-
-  function destroyHostAIWindows() {
-    const ids = [...wins.values()].filter(w => w.ai && w.host).map(w => w.id);
-    ids.forEach(id => { try { closeWin(id); } catch (err) {} });
+  /* v4.57：AI 提问窗口默认打开在主桌面；AI 工作台只承载隔离任务窗口与任务进程面板。 */
+  function openAssistantOnDesktop(opts) {
+    const target = (LAST_USER_WS >= 0 && LAST_USER_WS !== AI_WS_INDEX) ? LAST_USER_WS : 0;
+    if (CURRENT_WS !== target) switchWorkspace(target);
+    return openWin('assistant', opts || undefined);
   }
 
   function switchWorkspace(n, opts) {
@@ -231,6 +206,10 @@
         if (!info || info.ok === false) return;
         applyWSMetadata(info);
         applyWorkspaceLocal(Number(info.current) || 0, { init: true, notifyServer: false });
+        // v4.57：启动后在主桌面默认打开 AI 窗口（不切到 AI 工作台）
+        if (!wins.has('assistant') && CURRENT_WS !== AI_WS_INDEX) {
+          setTimeout(() => { try { openAssistantOnDesktop(); } catch (err) {} }, 40);
+        }
       }).catch(() => {});
     } catch (e) {}
   }
@@ -1122,6 +1101,10 @@
     const app = findApp(id);
     if (!app) return null;
     const aiMode = !!(o.ai || o.ws === 'ai');
+    if (!aiMode && id === 'assistant' && AI_WS_INDEX >= 0 && CURRENT_WS === AI_WS_INDEX) {
+      const mainWs = (LAST_USER_WS >= 0 && LAST_USER_WS !== AI_WS_INDEX) ? LAST_USER_WS : 0;
+      switchWorkspace(mainWs);
+    }
     if (aiMode) {
       if (!AI_TASK_ACTIVE) throw new Error('AI 工作台未启动：当前没有进行中的 AI 桌面任务');
       if (!AI_ALLOWED.has(id) || app.exec) {
@@ -1342,13 +1325,32 @@
     let subText = '';
     let mediaKind = '';
     let playing = false;
+    const taskActive = !!(AI_TASK && AI_TASK.status === 'active');
+    let taskPct = 0;
+    let taskPhase = 0;
+    let taskPhaseTotal = 5;
+    let taskStep = '';
+    let barW = null;
+    if (taskActive) {
+      taskPct = Number(AI_TASK.progress);
+      taskPhase = Number(AI_TASK.phase) || 0;
+      taskPhaseTotal = Number(AI_TASK.phase_total) || 5;
+      if (!Number.isFinite(taskPct)) taskPct = taskPhase ? Math.min(95, taskPhase * 18) : 5;
+      taskPct = Math.max(0, Math.min(100, taskPct));
+      taskStep = String(AI_TASK.current_step || '').trim();
+      if (!taskStep && Array.isArray(AI_TASK.steps) && AI_TASK.steps.length) {
+        const lastStep = AI_TASK.steps[AI_TASK.steps.length - 1];
+        taskStep = String((lastStep && (lastStep.text || lastStep.detail)) || '').trim();
+      }
+      if (!taskStep) taskStep = '正在执行任务…';
+    }
 
     if (loading) {
       mode = 'ai-loading';
       cls = 'island ai expanded loading';
       titleText = 'AI 助手';
       subText = stage + ' · ' + Math.round(progress) + '%';
-      if (bar) bar.style.width = Math.max(2, progress) + '%';
+      barW = Math.max(2, progress) + '%';
     } else if (st && st.notice) {
       const n = st.notice;
       mode = 'notice';
@@ -1356,13 +1358,19 @@
       titleText = n.title;
       subText = n.sub;
       if (badge) badge.textContent = n.glyph;
-      if (bar) bar.style.width = '0%';
+      barW = '0%';
+    } else if (taskActive) {
+      mode = 'ai-task';
+      cls = 'island ai expanded task';
+      titleText = 'AI 任务' + (taskPhase ? ' · ' + taskPhase + '/' + taskPhaseTotal : '') + ' · ' + Math.round(taskPct) + '%';
+      subText = taskStep;
+      barW = Math.max(3, taskPct) + '%';
     } else if (ready && using) {
       mode = 'ai-thinking';
       cls = 'island ai expanded using eyes thinking';
       titleText = 'AI 助手';
       subText = '思考中…';
-      if (bar) bar.style.width = '0%';
+      barW = '0%';
     } else if (UI_MUSIC.current) {
       const kind = UI_MUSIC.kind === 'video' ? 'video' : 'music';
       const cur = UI_MUSIC.current || {};
@@ -1390,13 +1398,13 @@
       cls = 'island ai expanded using eyes appmode';
       titleText = 'AI 助手';
       subText = '本地模型已就绪 · 点击收起';
-      if (bar) bar.style.width = '0%';
+      barW = '0%';
     } else if (st && st.hubOpen) {
       mode = 'hub';
       cls = 'island hub expanded';
       titleText = 'ploxOS';
       subText = '快捷控制 · 点击收起';
-      if (bar) bar.style.width = '0%';
+      barW = '0%';
       if (typeof updateIslandHubInfo === 'function') updateIslandHubInfo();
     } else {
       const fw = focusedId ? wins.get(focusedId) : null;
@@ -1406,12 +1414,13 @@
         titleText = fw.title || fw.app.name;
         const visible = wsWins().filter(w => !w.min).length;
         subText = visible > 1 ? visible + ' 个窗口 · 正在使用' : '正在使用';
-        if (bar) bar.style.width = '0%';
+        barW = '0%';
       } else {
-        if (bar) bar.style.width = '0%';
+        barW = '0%';
       }
     }
 
+    if (bar && barW !== null && bar.style.width !== barW) bar.style.width = barW;
     if (el.className !== cls) el.className = cls;
     if (hub) hub.setAttribute('aria-hidden', (st && st.hubOpen) ? 'false' : 'true');
     const changed = !st || mode !== st.mode || titleText !== st.title;
@@ -1737,6 +1746,7 @@
     reportWM();
   }
 
+  let AI_DESK_STEPS_SIG = '';
   function syncAIDesk() {
     document.body.classList.toggle('ai-desk-view', CURRENT_WS === AI_WS_INDEX && AI_WS_INDEX >= 0);
     document.body.classList.toggle('ai-task-active', !!AI_TASK_ACTIVE);
@@ -1757,24 +1767,29 @@
     else if (state === 'cancelled') subText = '任务已取消 · 窗口已释放';
     else if (state === 'error') subText = '任务失败 · 窗口已释放';
     else if (CURRENT_WS === AI_WS_INDEX) subText = '空闲 · 可提问，不影响用户桌面';
-    if (subs) subs.textContent = subText;
-    if (goal) goal.textContent = t.goal || (state === 'idle' || !t.id ? '暂无任务' : '—');
+    if (subs && subs.textContent !== subText) subs.textContent = subText;
+    const goalText = t.goal || (state === 'idle' || !t.id ? '暂无任务' : '—');
+    if (goal && goal.textContent !== goalText) goal.textContent = goalText;
     if (status) {
       if (state === 'active') {
         const sec = Number(t.elapsed || 0).toFixed(0);
-        status.textContent = CURRENT_WS === AI_WS_INDEX
-          ? 'AI 正在此精简桌面操作；已运行 ' + sec + ' 秒。你可以观察任务进程，也可随时切回其他桌面，AI 会继续在后台运行。'
-          : 'AI 正在后台操作精简桌面；已运行 ' + sec + ' 秒。你的工作桌面不会被切换，AI 也不会读写用户窗口。';
+        const pctTxt = Number.isFinite(Number(t.progress)) ? ' · 进度 ' + Math.round(Number(t.progress)) + '%' : '';
+        status.textContent = (CURRENT_WS === AI_WS_INDEX
+          ? 'AI 正在此精简桌面操作；已运行 ' + sec + ' 秒' + pctTxt + '。你可以观察任务进程，也可随时切回其他桌面，AI 会继续在后台运行。'
+          : 'AI 正在后台操作精简桌面；已运行 ' + sec + ' 秒' + pctTxt + '。你的工作桌面不会被切换，AI 也不会读写用户窗口。');
       } else if (state === 'done' || state === 'cancelled' || state === 'error') {
         status.textContent = (t.summary || t.error || t.goal || '任务已结束') +
           '。AI 工作台窗口和 iframe 已全部销毁，空闲时不占用应用资源。';
       } else {
-        status.textContent = '在右侧「AI 提问」窗口可直接对话，或切到操作模式让 AI 在隔离工作台完成桌面任务；任务窗口按需创建，切换到其他桌面时提问窗口自动销毁以释放资源。';
+        status.textContent = '在主桌面的 AI 窗口可直接对话或切换操作模式；AI 工作台仅承载隔离任务窗口，按需创建、任务结束即释放，空闲时不占用应用资源。';
       }
     }
     if (stepsEl) {
-      stepsEl.textContent = '';
       const steps = Array.isArray(t.steps) ? t.steps.slice(-24) : [];
+      const stepsSig = steps.map(st => [st.kind || '', st.ok === false ? '0' : '1', st.text || st.action || ''].join('\u0001')).join('\u0002') + '|' + steps.length;
+      if (stepsSig === AI_DESK_STEPS_SIG) return;
+      AI_DESK_STEPS_SIG = stepsSig;
+      stepsEl.textContent = '';
       if (!steps.length) {
         const empty = document.createElement('div');
         empty.className = 'ai-step-empty';
@@ -1806,18 +1821,32 @@
     }
   }
 
+  let AI_TASK_SIG = '';
+  function aiTaskSnapshotSig(task) {
+    const steps = Array.isArray(task && task.steps) ? task.steps : [];
+    const last = steps.length ? steps[steps.length - 1] : null;
+    return [task && task.id || '', task && task.status || '', task && task.phase || 0,
+      Math.round(Number(task && task.progress) || 0), task && task.step_current || '',
+      task && task.step_total || '', task && task.current_step || '', steps.length,
+      last ? (last.text || last.action || '') : '', task && task.summary || '', task && task.error || ''].join('\u0001');
+  }
+
   function applyAITaskSnapshot(task) {
     if (!task || typeof task !== 'object') return;
+    const sig = aiTaskSnapshotSig(task);
     const wasActive = AI_TASK_ACTIVE;
     AI_TASK = task;
     AI_TASK_ACTIVE = task.status === 'active' && task.active !== false;
+    if (sig === AI_TASK_SIG) return;
+    AI_TASK_SIG = sig;
     if (wasActive && !AI_TASK_ACTIVE) {
       closeAIWins();
-    } else {
+    } else if (AI_TASK_ACTIVE) {
       wins.forEach(w => { if (w.ai) syncWinWsClasses(w); });
-      if (AI_TASK_ACTIVE && CURRENT_WS === AI_WS_INDEX) layout();
+      if (CURRENT_WS === AI_WS_INDEX) layout();
     }
     syncAIDesk();
+    syncIsland();
   }
 
   async function fetchAITaskState() {
@@ -1859,7 +1888,7 @@
     window.ploxWMFocus = function (id) { if (wins.has(id)) focusWin(id); };
     window.ploxWMClose = function (id) { closeWin(id); };
     window.ploxWMMin = function (id) { action(id, 'min'); };
-    window.openApp = function (id, opts) { return openWin(id, opts); };
+    window.openApp = function (id, opts) { if (id === 'assistant') return openAssistantOnDesktop(opts || {}); return openWin(id, opts); };
     window.openFiles = function (path) { return openWin('files', path ? { arg: path } : undefined); };
     window.openTransfer = function (p) { return openWin('transfer', p ? { arg: p } : undefined); };
     window.openVault = function () { return openWin('vault'); };
@@ -1880,7 +1909,7 @@
     if (oldAssistant) {
       const b = oldAssistant.cloneNode(true);
       oldAssistant.replaceWith(b);
-      b.addEventListener('click', () => openWin('assistant'));
+      b.addEventListener('click', () => openAssistantOnDesktop());
     }
     const btnWin = document.getElementById('btnWin');
     if (btnWin) btnWin.addEventListener('click', e => {
@@ -1893,7 +1922,7 @@
     loadWorkspaceState();
     // AI 工作台侧栏按钮：宿主查看任务进程；空闲时不轮询任务接口。
     const aiAskBtn = document.getElementById('aiDeskAsk');
-    if (aiAskBtn) aiAskBtn.addEventListener('click', () => ensureAIAskWindow());
+    if (aiAskBtn) aiAskBtn.addEventListener('click', () => openAssistantOnDesktop({ focus: true }));
     const aiBackBtn = document.getElementById('aiDeskBack');
     if (aiBackBtn) aiBackBtn.addEventListener('click', () => {
       const target = (LAST_USER_WS >= 0 && LAST_USER_WS !== AI_WS_INDEX) ? LAST_USER_WS : 0;
@@ -1902,9 +1931,7 @@
     const aiEndBtn = document.getElementById('aiDeskEnd');
     if (aiEndBtn) aiEndBtn.addEventListener('click', endAITaskFromHost);
     fetchAITaskState().then(syncAIDesk);
-    setInterval(() => {
-      if (AI_TASK_ACTIVE || CURRENT_WS === AI_WS_INDEX) fetchAITaskState();
-    }, 900);
+    setInterval(() => { fetchAITaskState(); }, 800);
     window.addEventListener('message', handleMessage);
     window.addEventListener('resize', () => { closeLayoutPop(); layoutSoon(); });
     document.addEventListener('pointerdown', e => {
@@ -1973,11 +2000,12 @@
               AI_TASK = c.task;
               AI_TASK_ACTIVE = true;
               syncAIDesk();
+              syncIsland();
             }
           }
           else if (c.cmd === 'ai_task_end') {
             if (c.task) applyAITaskSnapshot(c.task);
-            else { AI_TASK_ACTIVE = false; closeAIWins(); syncAIDesk(); }
+            else { AI_TASK_ACTIVE = false; AI_TASK = null; closeAIWins(); syncAIDesk(); syncIsland(); }
           }
         });
       } catch (e) {}

@@ -1,4 +1,4 @@
-/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.56）
+/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.57）
  * 仅在嵌入 iframe（?embed=<app>）内生效。任何动作都直接操作用户当前看到的真实界面状态，
  * 并在执行后返回结构化结果；语义动作覆盖主要流程，其余每个按钮/开关/下拉/输入框
  * 均可通过 ai_bridge.js 的通用 click / hover / drag / wheel / key / set_value 精细操作。
@@ -375,11 +375,12 @@
       return { path: st.path, text: st.text, chars: st.chars };
     },
     async save() {
-      const btn = document.getElementById('btnSave');
-      if (!btn) throw new Error('编辑器尚未打开');
-      btn.click();
-      await wait(180);
-      return editorState().path ? { path: editorState().path, saved: true } : { saved: true };
+      const st = editorState();
+      if (!st.path) throw new Error('编辑器尚未设置保存路径');
+      const r = await post('/api/fs/write', { path: st.path, content: st.text });
+      if (!r || r.ok === false) throw new Error((r && r.error) || '保存失败');
+      try { const pe = document.getElementById('editPath'); if (pe) pe.value = st.path; } catch (e) {}
+      return { path: st.path, bytes: r.bytes || st.chars, saved: true };
     },
     async save_as(a) {
       const p = abs(a.path, 'path');

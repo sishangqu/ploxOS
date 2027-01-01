@@ -225,6 +225,18 @@ def stats_payload():
 def human_ok(path):
     return isinstance(path, str) and path.startswith("/")
 
+
+def canon_user_path(path):
+    """兼容历史硬编码 /home/user 路径：当系统真实用户主目录不是 /home/user 时，
+    在 /home/user 不存在或仅为指向真实主目录的软链接时归一化到 HOME，避免 AI 写入失败。"""
+    if not isinstance(path, str):
+        return path
+    home = os.path.normpath(HOME)
+    if home != "/home/user" and (path == "/home/user" or path.startswith("/home/user/")):
+        if (not os.path.exists("/home/user")) or os.path.islink("/home/user"):
+            return home + path[len("/home/user"):]
+    return path
+
 RAW_ROOTS = ["/home", "/tmp", "/media", "/mnt", "/opt", "/usr/share"]
 
 def raw_file_ok(path):
@@ -550,7 +562,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.56 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.57 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -861,7 +873,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.56"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.57"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1004,23 +1016,40 @@ def _ai_operate_worker(jid, goal):
         model = cfg["api_model"]
         api_key = str(cfg.get("api_key") or "")
     else:
-        _ai_operate_update(jid, stage="加载本地模型")
-        ok, err = ai_start(wait=240)
-        if not ok:
-            _ai_operate_update(jid, status="error", stage="模型启动失败", error=err)
-            try:
-                if plox_ai is not None:
-                    snap = plox_ai.task_end(status="error", summary="", error=err)
-                    _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
-            except Exception:
-                pass
-            return
+        # v4.57：规则编译器命中时确定性五阶段流程不需要本地大模型，直接启动代理，
+        # 避免低内存/无硬件加速环境里先等模型权重加载超时，也避免白占用模型资源。
+        rule_fast = False
+        try:
+            import plox_ir as _plox_ir
+            _r_ir = _plox_ir.nl_to_ir_rules(goal) if _plox_ir is not None else None
+            if _r_ir:
+                _ok_ir, _ = _plox_ir.validate_ir(_r_ir)
+                rule_fast = bool(_ok_ir)
+        except Exception:
+            rule_fast = False
+        if rule_fast:
+            _ai_operate_update(jid, stage="规则命中，直接执行")
+        else:
+            _ai_operate_update(jid, stage="加载本地模型")
+            ok, err = ai_start(wait=240)
+            if not ok:
+                _ai_operate_update(jid, status="error", stage="模型启动失败", error=err)
+                try:
+                    if plox_ai is not None:
+                        snap = plox_ai.task_end(status="error", summary="", error=err)
+                        _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+                except Exception:
+                    pass
+                return
         url = f"http://127.0.0.1:{AI_PORT}/v1/chat/completions"
         model = "ploxos-local"
         api_key = ""
         if os.environ.get("PLOXOS_AGENT_TOOL_FORMAT") is None:
-            low = (AI_MODEL_FILE + " " + AI_MODEL_PATH).lower()
-            tool_fmt = "json" if any(tag in low for tag in ("qwen3.5", "qwen3_5", "sft", "ploxos-agent", "ploxai")) else "auto"
+            if rule_fast:
+                tool_fmt = "json"
+            else:
+                low = (AI_MODEL_FILE + " " + AI_MODEL_PATH).lower()
+                tool_fmt = "json" if any(tag in low for tag in ("qwen3.5", "qwen3_5", "sft", "ploxos-agent", "ploxai")) else "auto"
     env = dict(os.environ)
     env["PLOXOS_URL"] = f"http://127.0.0.1:{BIND[1]}"
     env["PLOXOS_LLM_URL"] = url
@@ -1153,7 +1182,7 @@ def ai_operate_start(data):
     return {"ok": True, "mode": "operate", "job": _ai_operate_job_public(AI_OPERATE_JOBS[jid]),
             "task": task, "workspace": ws, "switched": False,
             "reply": "已创建 AI 操作任务，将在隔离的 AI 工作台中执行；不会操作你当前的工作桌面。",
-            "hint": "切到「AI 工作台」可查看步骤与窗口，任务结束后 AI 窗口会自动销毁。"}
+            "hint": "可在主桌面 AI 窗口和灵动岛查看进度与当前步骤；切到「AI 工作台」可查看任务窗口，任务结束后自动释放。"}
 
 
 AI_DISABLED = os.environ.get("PLOXOS_AI_DISABLED") == "1"
@@ -1194,9 +1223,9 @@ def browser_ai_progress(job_id=""):
     return p
 
 
-# ---- v4.56：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
+# ---- v4.57：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.56")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.57")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -1924,7 +1953,7 @@ def ai_chat(data):
         res = ai_operate_start({"goal": clean[-1]["content"]})
         res["mode"] = "operate"
         return res
-    # v4.56：联网搜索（auto 自动判定 / on 总是搜索 / off 关闭）与按需思考（auto / on / off）
+    # v4.57：联网搜索（auto 自动判定 / on 总是搜索 / off 关闭）与按需思考（auto / on / off）
     web_mode = data.get("web_search") if "web_search" in data else cfg.get("web_search", "auto")
     if isinstance(web_mode, bool):
         web_mode = "on" if web_mode else "off"
@@ -2162,7 +2191,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.56",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.57",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -3798,7 +3827,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.56", "pretty": "ploxOS v4.56 (Lyra)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.57", "pretty": "ploxOS v4.57 (Lyra)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -5947,7 +5976,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.56"),
+        "version": current_version().get("version", "4.57"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -6013,9 +6042,9 @@ def _ai_queue(cmd, data, **fields):
     r = plox_ai.cmd_push(cmd, **fields)
     if r.get("ok") and data.get("wait"):
         try:
-            timeout = max(0.2, min(5.0, float(data.get("timeout", 2.0))))
+            timeout = max(0.2, min(12.0, float(data.get("timeout", 4.0))))
         except Exception:
-            timeout = 2.0
+            timeout = 4.0
         res = plox_ai.wait_result(r.get("seq"), timeout)
         r["result"] = res
         r["confirmed"] = bool(res and res.get("ok"))
@@ -6042,7 +6071,7 @@ def ai_task_start(data):
     task = plox_ai.task_start(goal, source=source, workspace=ai_idx)
     _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
     return {"ok": True, "task": task, "workspace": ws, "switched": False,
-            "hint": "AI 工作台已在后台按需启动，不会切换用户当前桌面；宿主可从工作桌面面板切到「AI 工作台」查看。"}
+            "hint": "AI 工作台已在后台按需启动，不会切换用户当前桌面；宿主可在桌面 AI 窗口和灵动岛查看进度与当前步骤，也可切到「AI 工作台」查看任务窗口。"}
 
 
 def ai_task_state():
@@ -6060,9 +6089,13 @@ def ai_task_step(data):
     if plox_ai is None:
         return {"ok": False, "error": "AI 操作层模块未加载"}
     data = data if isinstance(data, dict) else {}
+    kw = {}
+    for k in ("progress", "phase", "step_current", "step_total", "current_step"):
+        if k in data and data.get(k) is not None:
+            kw[k] = data.get(k)
     return plox_ai.task_step(kind=data.get("kind", "info"), text=data.get("text", ""),
                              ok=bool(data.get("ok", True)), action=data.get("action", ""),
-                             detail=data.get("detail", ""))
+                             detail=data.get("detail", ""), **kw)
 
 
 def ai_task_end(data):
@@ -6465,7 +6498,7 @@ def ai_act(data):
 # ---------- v4.44 / v4.50：多工作桌面（虚拟工作区）与 AI 精简工作台 ----------
 # v4.46：支持最多 12 个工作桌面，可新建 / 命名 / 重命名 / 删除 / 排序
 # v4.50：末尾固定保留「AI 工作台」，只给 AI 操作任务使用，用户可切换查看。
-WS_DEFAULT_NAMES = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+WS_DEFAULT_NAMES = ["桌面 1"]
 WS_AI_NAME = "AI 工作台"
 WS_MAX = 12
 WS_CFG = os.path.join(HOME, ".config", "ploxos", "workspaces.json")
@@ -6551,6 +6584,12 @@ def _ws_load_locked():
         names = list(WS_DEFAULT_NAMES)
         kinds = ["normal"] * len(names)
         cur = 0
+    # v4.57：新默认只有一个普通桌面 + 一个 AI 工作台；旧版未改动过的 4 桌面默认配置自动收敛。
+    _old_default = ["桌面 1", "桌面 2", "桌面 3", "桌面 4"]
+    _plain = [k for k in kinds if k != "ai"]
+    if names in (_old_default, _old_default + [WS_AI_NAME]) and all(k == "normal" for k in _plain):
+        names = ["桌面 1"]
+        kinds = ["normal"]
     names, kinds, ai_idx = _ws_ensure_ai(names, kinds)
     if cur == ai_idx or cur >= len(names) or cur < 0:
         cur = 0
@@ -6741,7 +6780,7 @@ def workspace_add(name=None):
         ai_idx = len(names) - 1 if kinds and kinds[-1] == "ai" else len(names)
         raw = " ".join(str(name or "").split()).strip()[:20]
         if not raw:
-            n = len(names) + 1
+            n = 1
             while ("桌面 %d" % n) in names:
                 n += 1
             raw = "桌面 %d" % n
@@ -7179,7 +7218,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.56")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.57")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7284,7 +7323,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.56")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.57")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -8183,6 +8222,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def list_dir(path):
+    path = canon_user_path(path)
     if not human_ok(path):
         path = HOME
     path = os.path.normpath(path)
@@ -8207,6 +8247,7 @@ def list_dir(path):
 
 
 def read_file(path):
+    path = canon_user_path(path)
     if not human_ok(path) or not os.path.isfile(path):
         return {"ok": False, "content": "", "error": "not a file"}
     try:
@@ -8218,13 +8259,14 @@ def read_file(path):
 
 
 def write_file(path, content):
+    path = canon_user_path(path)
     if not human_ok(path) or not isinstance(content, str):
         return {"ok": False, "error": "bad path"}
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
-        return {"ok": True}
+        return {"ok": True, "bytes": len(content.encode("utf-8")), "path": path}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -8345,7 +8387,7 @@ def delete_path(path):
     """删除文件或文件夹（AI 文件接口）。仅允许用户主目录与 /tmp 下的具体路径，禁止删除主目录本身。"""
     if not isinstance(path, str):
         return {"ok": False, "error": "参数不合法"}
-    raw = os.path.normpath(path.strip())
+    raw = os.path.normpath(canon_user_path(path.strip()))
     if not raw.startswith("/") or not human_ok(raw) or raw in ("/", "/home", "/tmp", HOME) or not os.path.lexists(raw):
         return {"ok": False, "error": "不能删除这个路径"}
     real = os.path.realpath(raw)

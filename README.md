@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.56 · Lyra**
+- 桌面版本：**v4.57 · Lyra**
+- v4.57 更新：修复真实镜像中 AI 任务保存失败（guest 家目录属主与 `/home/user -> /home/nova` 兼容软链接、服务端 `/home/user` 路径归一化、编辑器保存结果校验）；默认只保留「桌面 1」+「AI 工作台」两个工作桌面，并自动迁移旧 4 桌面默认配置；AI 提问窗口默认在主桌面打开，主桌面 AI 窗口新增实时任务卡，灵动岛精简显示 AI 任务进度与当前步骤；为「写一段自我介绍」「打开浏览器 B 站」补充确定性 PloxIR 规则，避免 0.8B 小模型猜错路径或误选命令；规则命中的任务免等待 0.8B 模型加载直接执行；`ai_bridge.js` 的命令轮询缩短到 150ms，任务激活态 `open_app` 先异步创建 AI 窗口并立即回传确认，`waitAppReady` 延长到 12 秒，`plox_agent.py` 动作/HTTP 超时提升到 11/16 秒，`plox_ai.wait_result` 上限提升到 12 秒，解决低配/TCG 环境下首个编辑窗口加载慢导致的「等待前端确认超时」；同步 rootfs、squashfs、ISO、zip 与分卷，完成 QEMU/OVMF 真机验证。
 - v4.56 更新：内置模型升级为 **PloxAI-0.8B-v13F5 · Q4_K_M**（约 505 MB，32K 上下文）；AI 提问窗口新增联网搜索三态（自动/开启/关闭）、按需深度思考、来源卡片与引用角标；新增 `/api/ai/search`、`/api/ai/web_fetch`、`/api/ai/capabilities` 接口与浏览器语义动作 web_search/web_fetch，语义动作扩至 **25 个应用 / 226 个动作**，RAG 索引 **294 条文档 + 4 条种子轨迹**；合并 `plox_guard` 结构化动作约束与 `plox_traj` 成功轨迹检索；118 项单测与 QEMU/OVMF 真机验证通过，重建 squashfs、ISO、zip 与分卷。
 - v4.55 更新：AI 操作层统一为固定 **五阶段流程**（自然语言→工程语言 PloxIR v2 → 判定步骤 → 选取命令分步执行 → 分步检查/自动修复/收尾 → 总结），覆盖简单、日常、中等自动化、复合任务、批量设置与写文章；规则、模型生成与自适应 RAG 三路编译统一接入 `plox_flow.py`，修复 v4.54 暴露的工具格式识别、summary 完成 JSON、计算表达式、壁纸/文件管理误判与文章内容问题；同步重建 squashfs、ISO、zip 与分卷。
 - v4.54 更新：系统内置本地模型替换为微调版 **PloxAI-0.5B-v7 · Q4_K_M**（约 380 MB，基于 Qwen2.5-0.5B-Instruct 第 7 阶段；原版 Q4_0 保留为模型库可下载回滚项）；AI 操作层补齐 **25 个内置 Web 应用 / 219 个语义动作 / 17 个 Agent 工具**；操作模式默认启用离线 **RAG 系统工具库**（`plox_rag.py` + 282 条文档索引）与 **PloxIR v1 自然语言→工程语言**（`plox_ir.py`，`--rag --ir-mode auto`）；新增桌面整理、代码壁纸、浏览器标签页清理与链接清单、系统状态报告、截图、卡片 HTML、大文件清单、音乐控制等语义动作；同步更新 rootfs、GRUB/ISOLINUX/EFI 引导菜单与发布镜像。
@@ -140,7 +141,15 @@ cd desktop-v2/ai
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
 
-## AI 操作层与 AI 精简工作台（v4.56）
+## AI 操作层与 AI 精简工作台（v4.57）
+
+### v4.57 新增：保存链路修复 · 主桌面任务卡 · 灵动岛进度 · 单桌面默认
+
+- **保存修复**：rootfs 将 `/home/nova` 递归归属 `1000:1000`，新增 `/home/user -> nova` 软链接；`server.py` 的 `canon_user_path()` 把 `/home/user...` 归一化到实际家目录；`editor.save()` 改为直接 `POST /api/fs/write` 并校验返回，不再只点击保存按钮后等待。
+- **默认桌面与窗口**：`WS_DEFAULT_NAMES=["桌面 1"]`，AI 工作台自动追加为第 2 个；旧版未改动的 4 桌面默认配置自动迁移为单个普通桌面；AI 提问窗口默认在主桌面打开，输入区不再因切换桌面被销毁。
+- **任务可见性**：主桌面 AI 窗口新增 `#aiTaskCard` 任务卡（目标、状态/百分比、进度条、当前步骤、最近 8 条步骤、查看 AI 工作台、结束任务）；灵动岛在任务进行时显示 `AI 任务 · 阶段/5 · 百分比` 与当前步骤和进度条。
+- **确定性规则**：`在文本编辑器里写一段自我介绍` → `editor.write_text` 保存到 `/home/user/Desktop/自我介绍.txt`；`打开浏览器b站` → 浏览器打开并搜索 B 站，不再由小模型自由猜测 `save_links` 等命令；新增内置「自我介绍」文章模板。
+- **测试**：129 项单测通过；QEMU/OVMF 真实启动验证默认单桌面 + AI 工作台、主桌面任务卡、灵动岛进度与规则驱动写文件；详见 `docs/REPORT-v4.57.md`。
 
 ### v4.56 新增：内置 0.8B 模型 · 联网搜索与来源 · 按需思考
 
@@ -216,5 +225,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

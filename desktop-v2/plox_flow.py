@@ -374,6 +374,12 @@ def _build_status_text():
 
 
 _ESSAYS = {
+    "自我介绍": (
+        "自我介绍\n\n"
+        "大家好！我是 ploxOS 的 AI 助手，很高兴认识你。我热爱学习新知识，也喜欢用文字记录生活中的点滴。\n\n"
+        "平时，我会认真完成每一项任务，遇到问题时耐心思考、积极寻找解决办法；和身边的人相处时，我乐于倾听，"
+        "尊重不同的想法，也愿意在别人需要的时候伸出援手。\n\n"
+        "我希望自己始终保持好奇心和责任感，不断进步，成为一个可靠、温暖、乐于帮助他人的人。\n"),
     "秋天": (
         "秋天\n\n"
         "秋天来了，天空像被清水洗过一样，显得格外高远。清晨推开窗，微凉的风带着桂花的香气扑面而来，"
@@ -936,6 +942,8 @@ def run_flow(agent, started=None):
         print(json.dumps({"ok": False, "error": "plox_ir 未加载：" + _IMPORT_ERR}, ensure_ascii=False))
         return 1
 
+    plan = {"goal": "", "tasks": [], "steps": []}
+
     def mark(num, detail="", ok=True, note=False, trace_only=False):
         rec = {"n": num, "title": PHASES.get(num, ""), "detail": _s(detail, 400),
                "ok": bool(ok), "ts": time.time()}
@@ -944,10 +952,21 @@ def run_flow(agent, started=None):
         print("[flow] " + _s(line, 500), file=sys.stderr)
         if trace_only:
             return
+        steps_all = plan.get("steps") or []
+        total = len(steps_all)
+        done = sum(1 for x in steps_all if x.get("status") in ("done", "failed"))
+        base = {1: 6.0, 2: 15.0, 3: 18.0, 4: 88.0, 5: 97.0}.get(num, 0.0)
+        if num == 3 and total:
+            base = 18.0 + 67.0 * done / float(total)
+        step_now = done if num >= 3 else 0
+        step_label = PHASES.get(num, "") or ("阶段 %d" % num)
         try:
             agent.api("/api/ai/task/step", {
                 "kind": "info", "text": _s(line, 285), "ok": bool(ok),
-                "action": "flow", "detail": _s(detail, 220)})
+                "action": "flow", "detail": _s(detail, 220),
+                "progress": round(base, 1), "phase": int(num),
+                "step_current": int(step_now), "step_total": int(total),
+                "current_step": _s(step_label, 90)})
         except Exception:
             pass
 
@@ -1024,10 +1043,30 @@ def run_flow(agent, started=None):
             print("[flow] 命令选择纠正：%s" % step["command_corrected"], file=sys.stderr)
         if step["tool"] == "app_action":
             app, cmd = step["args"].get("app"), step["args"].get("command")
+            steps_all = plan.get("steps") or []
+            total = len(steps_all)
+            idx = -1
+            for _i, _sstep in enumerate(steps_all):
+                if _sstep is step:
+                    idx = _i
+                    break
+            if idx < 0:
+                for _i, _sstep in enumerate(steps_all):
+                    if _sstep.get("id") == step.get("id"):
+                        idx = _i
+                        break
+            before = sum(1 for x in steps_all[:max(0, idx)] if x.get("status") in ("done", "failed"))
+            prog = 18.0 + 67.0 * before / float(max(1, total)) if total else 20.0
+            sc = (idx + 1) if idx >= 0 else 0
+            st_title = _s(step.get("title") or ("%s.%s" % (app, cmd)), 60)
+            label = ("步骤 %d/%d · %s" % (sc, total, st_title)) if total and sc else st_title
             try:
                 agent.api("/api/ai/task/step", {
                     "kind": "info", "text": _s("选取命令：%s.%s" % (app, cmd), 120),
-                    "ok": True, "action": "select", "detail": step.get("title") or ""})
+                    "ok": True, "action": "select", "detail": step.get("title") or "",
+                    "progress": round(prog, 1), "phase": 3,
+                    "step_current": int(sc), "step_total": int(total),
+                    "current_step": _s(label, 90)})
             except Exception:
                 pass
         try:

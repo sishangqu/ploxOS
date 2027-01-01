@@ -865,38 +865,38 @@ class Agent:
             self.end_task("done", summary=summary or "任务完成")
             return {"ok": True, "finished": True, "summary": summary or "任务完成"}
         if name == "open_app":
-            payload = {"action": "open_app", "app_id": args.get("app_id"), "wait": True, "timeout": 3.0}
+            payload = {"action": "open_app", "app_id": args.get("app_id"), "wait": True, "timeout": 11.0}
         elif name == "app_action":
             payload = {"action": "app_action", "app": args.get("app"),
                        "command": args.get("command"), "args": args.get("args") or {},
-                       "wait": True, "timeout": 4.5}
+                       "wait": True, "timeout": 11.0}
         elif name == "click":
             a = self._norm_args(args)
-            payload = {"action": "click", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0}
+            payload = {"action": "click", "target_id": a.get("target_id"), "wait": True, "timeout": 11.0}
             for k in ("button", "count", "modifiers", "at", "hold_ms"):
                 if a.get(k) is not None:
                     payload[k] = a[k]
         elif name == "hover":
             a = self._norm_args(args)
-            payload = {"action": "hover", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0,
+            payload = {"action": "hover", "target_id": a.get("target_id"), "wait": True, "timeout": 11.0,
                        "duration_ms": a.get("duration_ms", 120), "leave": bool(a.get("leave"))}
             if a.get("at") is not None:
                 payload["at"] = a["at"]
         elif name == "drag":
             a = self._norm_args(args)
-            payload = {"action": "drag", "target_id": a.get("target_id"), "wait": True, "timeout": 4.0}
+            payload = {"action": "drag", "target_id": a.get("target_id"), "wait": True, "timeout": 11.0}
             for k in ("to_target_id", "to", "dx", "dy", "steps", "duration_ms", "button", "modifiers", "at"):
                 if a.get(k) is not None:
                     payload[k] = a[k]
         elif name == "wheel":
             a = self._norm_args(args)
-            payload = {"action": "wheel", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0,
+            payload = {"action": "wheel", "target_id": a.get("target_id"), "wait": True, "timeout": 11.0,
                        "dy": a.get("dy", 0), "dx": a.get("dx", 0)}
             if a.get("times") is not None:
                 payload["times"] = a["times"]
         elif name == "scroll_to":
             a = self._norm_args(args)
-            payload = {"action": "scroll_to", "target_id": a.get("target_id"), "wait": True, "timeout": 3.0}
+            payload = {"action": "scroll_to", "target_id": a.get("target_id"), "wait": True, "timeout": 11.0}
             for k in ("to", "y", "x"):
                 if a.get(k) is not None:
                     payload[k] = a[k]
@@ -904,26 +904,26 @@ class Agent:
             a = self._norm_args(args)
             payload = {"action": "key", "target_id": a.get("target_id"), "key": a.get("key"),
                        "modifiers": a.get("modifiers") or [], "count": a.get("count") or 1,
-                       "wait": True, "timeout": 3.0}
+                       "wait": True, "timeout": 11.0}
         elif name == "focus":
             a = self._norm_args(args)
             payload = {"action": "focus", "target_id": a.get("target_id"), "select": bool(a.get("select")),
-                       "wait": True, "timeout": 3.0}
+                       "wait": True, "timeout": 11.0}
         elif name == "set_checked":
             a = self._norm_args(args)
             payload = {"action": "set_checked", "target_id": a.get("target_id"), "checked": bool(a.get("checked")),
-                       "wait": True, "timeout": 3.0}
+                       "wait": True, "timeout": 11.0}
         elif name == "type":
             a = self._norm_args(args)
             payload = {"action": "type", "target_id": a.get("target_id"), "text": a.get("text", ""),
-                       "submit": bool(a.get("submit")), "wait": True, "timeout": 3.0}
+                       "submit": bool(a.get("submit")), "wait": True, "timeout": 11.0}
         elif name == "set_value":
             a = self._norm_args(args)
             v = a.get("value")
             if isinstance(v, bool):
                 v = "true" if v else "false"
             payload = {"action": "set_value", "target_id": a.get("target_id"), "value": v,
-                       "wait": True, "timeout": 3.0}
+                       "wait": True, "timeout": 11.0}
             if a.get("select_by") in ("value", "label", "index"):
                 payload["select_by"] = a["select_by"]
         elif name == "wait_for":
@@ -938,7 +938,7 @@ class Agent:
             return {"ok": False, "error": str(res.get("error") or "等待超时")[:300]}
         elif name == "window":
             payload = {"action": "window", "id": args.get("id"), "cmd": args.get("cmd"),
-                       "wait": True, "timeout": 3.0}
+                       "wait": True, "timeout": 11.0}
         elif name == "notify":
             payload = {"action": "notify",
                        "title": str(args.get("title") or "系统通知")[:48],
@@ -946,7 +946,7 @@ class Agent:
                        "tone": str(args.get("tone") or "ok")[:8]}
         else:
             return {"ok": False, "error": "未知工具: " + str(name)}
-        res = self.api("/api/ai/act", payload, timeout=12)
+        res = self.api("/api/ai/act", payload, timeout=16)
         if res.get("ok") and res.get("confirmed") is not False:
             detail = ""
             if isinstance(res.get("result"), dict):

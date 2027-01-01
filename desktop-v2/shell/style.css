@@ -2524,7 +2524,7 @@ body.ai-desk-view .wm:empty::after{
   text-align:center;font-size:14px;line-height:2;color:var(--ink3);pointer-events:none;
 }
 
-/* ===== v4.56：AI 提问窗口升级（联网搜索来源 / 思考开关 / 0.8B 模型） ===== */
+/* ===== v4.57：AI 提问窗口升级（联网搜索来源 / 思考开关 / 0.8B 模型） ===== */
 .ai-id b em{font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.3px;color:#5b3df5;
   background:rgba(108,76,255,.10);border:1px solid rgba(108,76,255,.22);border-radius:999px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 html[data-theme="dark"] .ai-id b em{color:#c9b8ff;background:rgba(124,92,255,.18);border-color:rgba(160,140,255,.3)}
@@ -2569,3 +2569,44 @@ html[data-theme="dark"] .ai-src b i,html[data-theme="dark"] .ai-src em{color:#c9
   .ai-chip span{max-width:64px;overflow:hidden;text-overflow:ellipsis}
   .ai-sources{max-width:100%}
 }
+
+/* ===== v4.57：主桌面 AI 窗口任务卡 + 灵动岛任务进度 ===== */
+.ai-task-card{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(108,76,255,.09),rgba(64,150,255,.06));border:1px solid rgba(108,76,255,.22)}
+.ai-task-card[hidden]{display:none}
+.ai-task-card.done{border-color:rgba(18,194,160,.30);background:linear-gradient(135deg,rgba(18,194,160,.10),rgba(64,150,255,.05))}
+.ai-task-card.cancelled,.ai-task-card.error{border-color:rgba(255,107,107,.28);background:rgba(255,107,107,.07)}
+.aitc-head{display:flex;align-items:center;gap:7px;min-width:0}
+.aitc-dot{width:8px;height:8px;border-radius:50%;background:#6c4cff;flex:none;box-shadow:0 0 0 3px rgba(108,76,255,.16)}
+.ai-task-card.active .aitc-dot{animation:aitcPulse 1.2s ease-in-out infinite}
+.ai-task-card.done .aitc-dot{background:#12b886;box-shadow:0 0 0 3px rgba(18,184,134,.16)}
+.ai-task-card.cancelled .aitc-dot,.ai-task-card.error .aitc-dot{background:#e25c5c;box-shadow:0 0 0 3px rgba(226,92,92,.16)}
+@keyframes aitcPulse{0%,100%{opacity:.45}50%{opacity:1}}
+.aitc-head b{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap}
+.aitc-head em{font-style:normal;font-size:11px;font-weight:600;color:#5b3df5;white-space:nowrap}
+html[data-theme="dark"] .aitc-head em{color:#c9b8ff}
+.aitc-goal{font-size:11.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.aitc-bar{height:5px;border-radius:999px;background:rgba(120,140,175,.18);overflow:hidden}
+.aitc-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7c5cff,#4f9bff);transition:width .28s ease}
+.ai-task-card.done .aitc-bar i{background:linear-gradient(90deg,#12b886,#4f9bff)}
+.ai-task-card.cancelled .aitc-bar i,.ai-task-card.error .aitc-bar i{background:linear-gradient(90deg,#e25c5c,#ff9a6a)}
+.aitc-step{font-size:12px;line-height:1.5;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aitc-steps{display:flex;flex-direction:column;gap:3px;max-height:88px;overflow:auto;padding:2px 0}
+.aitc-steps::-webkit-scrollbar{width:5px}
+.aitc-steps::-webkit-scrollbar-thumb{background:rgba(120,140,175,.28);border-radius:5px}
+.aitc-row{display:flex;align-items:flex-start;gap:6px;font-size:10.5px;line-height:1.45;color:var(--ink2)}
+.aitc-row i{width:5px;height:5px;border-radius:50%;background:#7c5cff;flex:none;margin-top:5px}
+.aitc-row.fail{color:#c23b3b}
+.aitc-row.fail i{background:#e25c5c}
+.aitc-row.result{color:#0b8f6a;font-weight:600}
+.aitc-row.result i{background:#12b886}
+.aitc-row span{min-width:0;word-break:break-word}
+.aitc-foot{display:flex;justify-content:flex-end;gap:7px}
+.aitc-foot button{border:1px solid var(--stroke);background:var(--card2);color:var(--ink2);border-radius:999px;
+  padding:5px 11px;font-family:inherit;font-size:10.5px;cursor:pointer;transition:.16s}
+.aitc-foot button:hover{color:var(--ink);border-color:rgba(108,76,255,.38);transform:translateY(-1px)}
+.aitc-foot button.end{color:#c23b3b;border-color:rgba(226,92,92,.30);background:rgba(255,107,107,.08)}
+.island.ai.task.expanded{width:min(360px,calc(100vw - 36px))}
+.island.ai.task .island-progress{opacity:1!important;pointer-events:none}
+.island.ai.task .island-progress i{transition:width .32s var(--isl-ease)}
+.island.ai.task .island-orb{animation:islandPulse 1.2s ease-in-out infinite}

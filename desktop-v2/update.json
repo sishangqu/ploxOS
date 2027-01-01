@@ -1,14 +1,14 @@
 {
-  "version": "4.56",
+  "version": "4.57",
   "name": "Lyra",
-  "date": "2026-12-29",
-  "notes": "v4.56（Lyra）：内置模型升级为 PloxAI-0.8B-v13F5（Qwen3.5-0.8B 全层微调 · Q4_K_M，约 505MB，32K 上下文）；AI 提问窗口新增联网搜索三态（自动/开启/关闭，回答附带来源卡片与引用编号）、按需深度思考开关、0.8B 模型标识与全新界面；新增通用联网搜索 /api/ai/search 与网页正文读取 /api/ai/web_fetch 接口、AI 能力发现 /api/ai/capabilities；浏览器语义接口新增 web_search / web_fetch，AI 助手语义接口新增 set_web_search / set_think / search（25 应用 / 226 语义动作 / 294 条 RAG 文档 + 4 条种子轨迹）；合并 v4.56 AI 操作层优化：结构化动作约束 plox_guard、状态感知修复与计划状态机、成功轨迹 plox_traj、RAG 轨迹检索、空回答与思考预算修复；单元测试与 QEMU/OVMF 真机验证通过，重新构建 rootfs、squashfs、ISO、zip 与分卷。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.56",
+  "date": "2027-01-01",
+  "notes": "v4.57（Lyra）：修复真实镜像中 AI 任务保存失败——/home/nova 属主 nova(1000)、/home/user -> /home/nova 兼容软链接、服务端 canon_user_path() 路径归一化、编辑器直接写 /api/fs/write 并校验；默认只保留「桌面 1 + AI 工作台」双工作区并自动迁移旧 4 桌面默认配置；主桌面默认打开 AI 提问窗口，任务卡实时显示目标/进度/当前步骤，灵动岛显示 AI 任务 阶段/5·百分比与当前步骤；五阶段流程按阶段/步骤上报进度；规则命中任务免等待 0.8B 模型加载；open_app 先回传确认再异步创建 AI 窗口、waitAppReady 12s、agent 动作超时 11s/HTTP 16s、wait_result 上限 12s，解决 TCG 环境任务激活态编辑窗口确认超时。129 项单测通过，最终 ISO 经 QEMU/OVMF 真机验证。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.57",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.56/ploxOS-v4.56-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.56"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.57/ploxOS-v4.57-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.57"
   },
-  "zip_bytes": 2249664339
+  "zip_bytes": 2545537617
 }

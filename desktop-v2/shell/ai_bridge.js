@@ -1095,7 +1095,7 @@
     if (window.ploxAISyncTask) { try { await window.ploxAISyncTask(); } catch (e) {} }
     if (!taskActive()) throw new Error('AI 工作台未启动：当前没有进行中的 AI 任务');
     var app = String(c.app || '');
-    var iframe = await waitAppReady(app, 2500);
+    var iframe = await waitAppReady(app, 12000);
     if (!iframe) throw new Error('AI 工作台应用未打开或尚未就绪: ' + app + '（先 open_app）');
     var res;
     try {
@@ -1133,7 +1133,17 @@
         if (!taskActive()) throw new Error('AI 工作台未启动：当前没有进行中的 AI 任务');
         var opts = { ws: 'ai', background: true };
         if (c.arg) opts.arg = String(c.arg);
-        window.openApp(id, opts);
+        // v4.57：先回传 open_app 确认，再异步创建窗口。首次创建嵌入 iframe 时 WebKit 需解析/布局整页，
+        // 在低配/无硬件加速环境可能占用主线程数秒；若先同步 openApp 再 reportResult，会错过服务端确认超时。
+        try {
+          if (window.ploxAIAllowedApps) {
+            var allowedApps = window.ploxAIAllowedApps();
+            if (allowedApps && allowedApps.indexOf(id) < 0) throw new Error('AI 工作台精简桌面不允许打开：' + id);
+          }
+        } catch (e) { if (e && /不允许打开/.test(String(e.message || e))) throw e; }
+        setTimeout(function () {
+          try { window.openApp(id, opts); } catch (e) { /* 异步失败由后续 app_cmd 就绪等待报告 */ }
+        }, 20);
         return 'opened ai app ' + id;
       }
       window.openApp(id);
@@ -1193,7 +1203,7 @@
       if (s && typeof s.seq === 'number' && s.seq > aiSince) aiSince = s.seq;
       readyToPoll = true;
     }, function () { readyToPoll = true; });
-    setInterval(pollCmds, 400);
+    setInterval(pollCmds, 150);
     window.addEventListener('resize', function () { lastUiSig = ''; scheduleReport(300); });
     window.addEventListener('load', function () { lastUiSig = ''; scheduleReport(300); });
   }
