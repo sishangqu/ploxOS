@@ -18,9 +18,9 @@
 - [x] zip 单文件 + .001/.002 分卷 + SHA256 清单（zip SHA256 99fab1cb…；.001 edbe3700…；.002 c858d184…）
 - [x] 双备份（/home/user/Doubao/ploxOS-backup/v4.64 + /home/user/workplace_backup/ploxOS-v4.64-20270102）与 LATEST（逐项 SHA256 一致）
 - [x] main/tag/gh-pages/Release v4.64 发布与资产核查（main da06873 + docs 收尾；tag v4.64；gh-pages 49571c0；Release id 507395948 latest，3 资产 digest 与本地一致）
-- [ ] present_files 交付 ISO / REPORT / site.zip（待本轮最后一步交付）
+- [x] present_files 交付 ISO / REPORT / site.zip（已交付 3 项）
 
 ## 检查点/下一步
 
-- 当前检查点：v4.64 已完成 81/81 真机验证、打包、双备份、GitHub Release 与官网同步；剩余仅 present_files 交付 ISO / REPORT / site.zip。
+- 当前检查点：v4.64 已完成 81/81 真机验证、打包、双备份、GitHub Release 与官网同步；present_files 已交付 ISO / REPORT / site.zip，本轮 v4.64 全部完成。
 - 下一版本计划：v4.65（Kestrel）AI 对话中心增强（服务端全文搜索、会话备份导入导出、消息复制/删除/重发）。
