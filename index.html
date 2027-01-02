@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ploxOS — 轻巧、顺滑的 Linux 桌面操作系统</title>
-<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.61 Xenia 已发布：文件管理器支持 Ctrl/Shift 多选、批量回收/恢复、复制/剪切/粘贴、跨目录与跨卷移动、指针拖拽、冲突选择（保留两者/跳过/覆盖/取消）与 F2/Delete/Enter 快捷键；保留桌面存储卡片多卷轮播、此电脑多磁盘逐层浏览、回收站与搜索排序，以及默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
+<title>ploxOS · v4.62 Yuki — 轻巧、顺滑的 Linux 桌面系统</title>
+<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.62 Yuki 已发布：文件管理器支持 Ctrl/Shift 多选、批量回收/恢复、复制/剪切/粘贴、跨目录与跨卷移动、指针拖拽、冲突选择（保留两者/跳过/覆盖/取消）与 F2/Delete/Enter 快捷键；保留桌面存储卡片多卷轮播、此电脑多磁盘逐层浏览、回收站与搜索排序，以及默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
 <meta name="theme-color" content="#eef4ff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ploxOS — 轻巧、顺滑的 Linux 桌面操作系统">
-<meta property="og:description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.61 Xenia 已发布：文件管理器支持 Ctrl/Shift 多选、批量回收/恢复、复制/剪切/粘贴、跨目录与跨卷移动、指针拖拽、冲突选择（保留两者/跳过/覆盖/取消）与 F2/Delete/Enter 快捷键；保留桌面存储卡片多卷轮播、此电脑多磁盘逐层浏览、回收站与搜索排序，以及默认「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。">
+<meta property="og:description" content="ploxOS v4.62 Yuki 正式发布：文件管理器新增多标签页与批量重命名（查找替换 / 前缀后缀 / 连续编号），继续保留 AI 工作台与 Windows 风格文件管理体验。">
 <meta property="og:image" content="https://ploxos.pages.dev/assets/og-cover.jpg">
 <meta property="og:url" content="https://ploxos.pages.dev/">
 <link rel="canonical" href="https://ploxos.pages.dev/">
@@ -355,12 +355,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="island" id="heroIsland" aria-live="off">
         <i class="island-dot"></i><span id="islandText">ploxOS 桌面已就绪</span>
       </div>
-      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.61 · Xenia 正式发布</span></div>
+      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.62 · Yuki 正式发布</span></div>
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
-      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.61 把文件管理器升级为 Windows 资源管理器常用的批量工作流：Ctrl/Shift 多选与批量操作、复制/剪切/粘贴、跨目录与跨卷移动、拖拽到文件夹或侧栏完成移动（Ctrl 拖拽复制）、同名冲突选择（保留两者自动重命名 / 跳过 / 覆盖 / 取消），以及 F2 重命名、Delete 移入回收站、Enter 打开、Backspace 上一级等快捷键。继续保留「此电脑」多磁盘逐层浏览、桌面存储卡片多卷轮播、回收站与目录搜索排序，以及「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛、统一五阶段流程 + PloxIR v2、PloxAI-0.8B-v13F5 与 25 个应用语义接口。</p>
+      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.62「Yuki」让文件管理器再进一步：新增多标签页（Ctrl+T / Ctrl+W / Ctrl+Tab 切换、复制标签，每标签独立路径、前进后退历史与搜索排序视图，关闭最后标签重置单标签空态），以及批量重命名弹窗（查找替换 / 前缀后缀 / 连续编号三种模式、实时旧名→新名预览、冲突即时阻止），后端新增全量预检、临时名两阶段落盘并可回滚的 <code>POST /api/fs/batch-rename</code>。继续保留 v4.62 的 Ctrl/Shift 多选、剪贴板复制/剪切/粘贴、拖拽与冲突选择，「此电脑」多磁盘逐层浏览、桌面存储卡片多卷轮播、回收站与目录搜索排序，以及「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛、统一五阶段流程 + PloxIR v2、PloxAI-0.8B-v13F5 与 25 个内置应用语义层。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.61" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.61 镜像 · 分卷 2.37 GiB</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.62" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.62 镜像 · 分卷 2.37 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
@@ -374,8 +374,8 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     <div class="wrap showcase-zone">
       <div class="showcase-glow" aria-hidden="true"></div>
       <div class="showcase">
-        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.61 · 1920 × 1080</span></div>
-        <img src="assets/v461-multiselect.webp" width="1920" height="1080" alt="ploxOS v4.61 文件管理器：Ctrl 多选两个文件后批量栏显示已选择 2 项与复制/剪切/移入回收站按钮" fetchpriority="high">
+        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.62 · 1920 × 1080</span></div>
+        <img src="assets/v462-tabs-search.webp" width="1920" height="1080" alt="ploxOS v4.62 文件管理器：三个标签页分别保留独立路径与搜索状态，当前标签搜索过滤出 3 个匹配项目" fetchpriority="high">
       </div>
       <div class="float-chip chip-a" aria-hidden="true">
         <span class="ico g-purple"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
@@ -392,7 +392,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
 
     <div class="wrap">
-      <div class="stats reveal" aria-label="v4.61 核心数据">
+      <div class="stats reveal" aria-label="v4.62 核心数据">
         <div class="stat"><strong><span>≈30</span><em>%</em></strong><span class="lbl">冷启动提速</span><span class="sub">同环境 QEMU TCG 实测</span></div>
         <div class="stat"><strong><span>154.6</span><em>s</em></strong><span class="lbl">桌面首帧</span><span class="sub">v4.23 为 214–224s</span></div>
         <div class="stat"><strong><span>0–6</span><em>%</em></strong><span class="lbl">空闲 WebKit CPU</span><span class="sub">优化前 36%–55%</span></div>
@@ -420,7 +420,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <div class="mock-dots"><i class="g-blue"></i><i class="g-amber"></i><i class="g-mint"></i><i class="g-slate"></i></div>
             </div>
           </div>
-          <div class="tags"><span class="tag">v4.61 批量操作</span><span class="tag">Ctrl 多选</span><span class="tag">剪贴板复制/剪切</span><span class="tag">冲突选择</span><span class="tag">拖拽移动</span></div>
+          <div class="tags"><span class="tag">v4.62 多标签页</span><span class="tag">批量重命名</span><span class="tag">查找替换 / 前缀后缀 / 连续编号</span><span class="tag">实时预览</span><span class="tag">冲突全量预检</span></div>
         </article>
 
 
@@ -433,9 +433,9 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
 
         <article class="fcard span7 reveal">
           <div class="fico g-mint"><svg><use href="#i-window"/></svg></div>
-          <h3><span>文件管理器：批量操作、剪贴板与拖拽</span></h3>
-          <p><span>v4.61 继续补齐 Windows 资源管理器式工作流：Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除；工具栏与右键可批量复制、剪切、复制路径、移入回收站，回收站支持多选、批量恢复与批量永久删除；Ctrl+C/X/V 跨目录与跨卷复制/移动（跨卷先复制校验再删源），拖拽到文件夹、侧栏快速访问或已挂载磁盘完成移动，Ctrl 拖拽为复制；同名冲突弹窗可选择保留两者自动重命名、跳过、覆盖或取消；F2/Delete/Enter/Backspace 等快捷键齐全。</span></p>
-          <div class="tags"><span class="tag">多选与批量</span><span class="tag">复制 / 剪切 / 粘贴</span><span class="tag">冲突选择</span><span class="tag">拖拽复制 / 移动</span><span class="tag">快捷键</span></div>
+          <h3><span>文件管理器：多标签页与批量重命名</span></h3>
+          <p><span>v4.62 在批量操作、剪贴板与拖拽之上新增多标签页与批量重命名：Ctrl+T 新建、Ctrl+W 关闭、Ctrl+Tab / Shift+Ctrl+Tab 循环切换、点击标签与复制当前路径为新标签；每个标签独立保存路径、前进后退历史、搜索关键字/递归、排序与隐藏文件视图，关闭最后标签重置为单标签空态。多选后打开批量重命名弹窗，支持查找替换（可含扩展名）、前缀/后缀（默认保留扩展名）、连续编号（起始值 / 位数 1–8 / 保留扩展名），实时预览旧名→新名，非法名/重复名/目录中已有同名即时提示并禁用应用；后端批量接口全量预检、临时名两阶段落盘、失败回滚，单批上限 200 项。Ctrl/Shift 多选、Ctrl+C/X/V、拖拽、冲突选择、快捷键与回收站批量操作全部保留。</span></p>
+          <div class="tags"><span class="tag">多标签页</span><span class="tag">批量重命名</span><span class="tag">查找替换 / 编号 / 前后缀</span><span class="tag">实时预览</span><span class="tag">失败回滚</span></div>
         </article>
 
         <article class="fcard span5 reveal">
@@ -526,41 +526,41 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <p>以下画面均来自真实 QEMU 虚拟机运行截图，点击任意画面可放大查看。</p>
       </div>
       <div class="gallery reveal">
-        <figure class="shot wide" data-cap="v4.61 Ctrl 多选与批量操作 · 文件管理器支持 Ctrl/Shift 多选，批量栏实时显示已选数量与复制/剪切/移入回收站按钮（真实 QEMU 截图）">
-          <img src="assets/v461-multiselect.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器 Ctrl 多选：已选择 2 项，批量栏显示复制、剪切、移入回收站按钮">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 多选 · 批量操作栏</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.62 多标签页与独立搜索 · 三个标签页分别保留 v462验证 / Desktop / v462验证 路径，搜索「报告」实时过滤 3 项，切换标签恢复各自搜索与排序状态（真实 QEMU 截图）">
+          <img src="assets/v462-tabs-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 文件管理器：三个标签页与搜索过滤 报告A.txt 报告B.txt 报告C.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 多标签页 · 独立搜索</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot wide" data-cap="v4.61 同名冲突选择 · 粘贴遇到同名目标时弹出保留两者（自动重命名）/ 跳过 / 覆盖目标项目 / 取消 四个明确选项（真实 QEMU 截图）">
-          <img src="assets/v461-conflict.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器冲突选择弹窗：保留两者、跳过、覆盖目标项目与取消">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 冲突选择 · 保留两者/跳过/覆盖/取消</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.62 多标签切换 · Ctrl+T 新建标签、点击标签与 Ctrl+Tab 循环切换，标签栏显示 标签页 1 · v462验证 与 标签页 2 · Desktop（真实 QEMU 截图）">
+          <img src="assets/v462-tabs.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 文件管理器多标签：标签页 1 v462验证 与 标签页 2 Desktop 切换">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 多标签切换 · 复制当前路径</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 保留两者 · 选择保留两者后自动生成「甲 (2).txt」，原「甲.txt」不被覆盖（真实 QEMU 截图）">
-          <img src="assets/v461-keep-both.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器冲突保留两者后生成甲 (2).txt">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 冲突 · 保留两者</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 批量重命名 · 查找替换模式实时预览 报告A/B/C.txt → 总结A/B/C.txt，尚未应用（真实 QEMU 截图）">
+          <img src="assets/v462-rename-replace.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 批量重命名弹窗：查找替换预览 报告A.txt→总结A.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 批量重命名 · 查找替换预览</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 F2 重命名 · 选中文件按 F2 弹出输入框，改为「乙改名.txt」后磁盘新名存在、旧名消失（真实 QEMU 截图）">
-          <img src="assets/v461-f2-rename.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器按 F2 重命名乙.txt为乙改名.txt">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 F2 重命名</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 批量重命名 · 连续编号模式（前缀 文档_、起始值 1、位数 2、保留扩展名）实时预览 文档_01/02/03.txt（真实 QEMU 截图）">
+          <img src="assets/v462-rename-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 批量重命名弹窗：连续编号预览 文档_01.txt 至 文档_03.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 批量重命名 · 连续编号预览</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 Ctrl+X / Ctrl+V 移动 · 选中丙.txt 剪切，进入移动目标按 Ctrl+V 完成移动，原位置消失（真实 QEMU 截图）">
-          <img src="assets/v461-move-cut.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器 Ctrl+X/V 移动丙.txt到移动目标">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 剪贴板 · 移动文件</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 连续编号落盘 · 应用后目录出现 文档_01.txt / 文档_02.txt / 文档_03.txt，旧名全部消失且新文件保持选中（真实 QEMU 截图）">
+          <img src="assets/v462-renamed-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 文件管理器：连续编号重命名后的 文档_01.txt 文档_02.txt 文档_03.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 连续编号 · 真实落盘</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 Ctrl+C / Ctrl+V 递归复制目录 · 把子文件夹复制到移动目标，深层.txt 同时保留在原位置与目标位置（真实 QEMU 截图）">
-          <img src="assets/v461-copy-dir.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器复制子文件夹到移动目标">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 剪贴板 · 递归复制目录</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 前缀/后缀落盘 · 已选_图片A_终.png 与 已选_图片B_终.png 保留原扩展名，原始文件不再存在（真实 QEMU 截图）">
+          <img src="assets/v462-rename-affix.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 文件管理器：前缀后缀批量重命名后的 已选_图片A_终.png 与 已选_图片B_终.png">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 前后缀 · 真实落盘</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 指针拖拽移动 · 真实 QMP 鼠标把拖拽源.txt 拖到拖拽目标文件夹行，目标目录出现该文件且源位置消失（真实 QEMU 截图）">
-          <img src="assets/v461-drag.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 文件管理器拖拽拖拽源.txt到拖拽目标文件夹完成移动">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 拖拽 · 移动/复制</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 冲突阻止 · 把 冲突A.txt 替换为 占用.txt 时提示「目标已存在同名项目」，应用按钮禁用且不落盘（真实 QEMU 截图）">
+          <img src="assets/v462-rename-conflict.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 批量重命名冲突提示：目标已存在同名项目，应用按钮禁用">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 冲突提示 · 禁用应用</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 回收站批量操作 · 回收站视图支持 Ctrl 多选，批量恢复所选或永久删除所选，并保留清空回收站（真实 QEMU 截图）">
-          <img src="assets/v461-trash-multiselect.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 回收站视图 Ctrl 多选两个条目并显示恢复所选/永久删除所选">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 回收站 · 批量恢复/删除</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 查找替换落盘 · 报告A/B/C.txt 已变为 总结A/B/C.txt，冲突A.txt 仍保留原内容未被覆盖（真实 QEMU 截图）">
+          <img src="assets/v462-renamed-replace.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 文件管理器：查找替换后的 总结A.txt 总结B.txt 总结C.txt 与未受影响的 冲突A.txt">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 查找替换 · 真实落盘</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.61 规则任务回归 · 文件管理器关闭后执行「在文本编辑器里写一段自我介绍」，20.9 秒完成并生成 496 字节 Desktop/自我介绍.txt（真实 QEMU 截图）">
-          <img src="assets/v461-desktop-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.61 主桌面：AI 规则任务完成后显示桌面卡片、存储卡片与底部任务栏">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.61 主桌面 · 规则任务回归通过</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.62 规则任务回归 · 执行「在文本编辑器里写一段自我介绍」，32.7 秒完成并生成 496 字节 Desktop/自我介绍.txt（真实 QEMU 截图）">
+          <img src="assets/v462-desktop-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.62 主桌面：AI 规则任务完成，显示任务卡、桌面卡片、存储卡片与底部任务栏">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 主桌面 · AI 规则任务回归通过</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="AI 工作台运行态 · 左侧任务步骤，右侧 AI 独占应用，用户当前桌面未被切走">
           <img src="assets/v450-ai-workspace.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.50 AI 工作台运行中：侧栏显示任务 qemu ai workspace 与步骤，右侧打开设置窗口">
@@ -615,18 +615,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="perf reveal">
         <div class="perf-grid">
           <div>
-            <span class="sec-tag">v4.61 Xenia · 批量操作 · 剪贴板 · 拖拽 · 快捷键</span>
-            <h2>多选、复制、拖拽，<br>像 Windows 一样管理文件。</h2>
-            <p class="lead">v4.61 在 v4.59「此电脑」多磁盘逐层浏览与 v4.60 搜索/回收站/属性基础上，把文件管理器升级为批量工作流：Ctrl/Shift 多选与批量回收/恢复，Ctrl+C/X/V 复制/剪切/粘贴，跨目录/跨卷移动（跨卷先复制校验再删源），拖拽到文件夹、侧栏快速访问或磁盘卷（Ctrl 拖拽复制），冲突时可选保留两者/跳过/覆盖/取消，并提供 F2、Delete、Enter、Backspace 等快捷键。后端新增 2 个安全批量 API，严格校验路径、软链与自身子目录。</p>
+            <span class="sec-tag">v4.62 Yuki · 多标签页 · 批量重命名 · 实时预览</span>
+            <h2>多标签并行，<br>批量改名一次完成。</h2>
+            <p class="lead">v4.62 在 v4.59「此电脑」多磁盘、v4.60 搜索/回收站/属性与 v4.61 批量操作/剪贴板/拖拽基础上，把文件管理器推进到「多标签页 + 批量重命名」：每个标签页拥有独立的路径、前进后退历史与搜索排序视图；批量重命名支持查找替换、前缀后缀与连续编号三种模式，弹窗内实时显示旧名→新名，冲突/非法名/重复目标即时阻止。后端新增 <code>POST /api/fs/batch-rename</code>，全量预检、两阶段临时名落盘与失败回滚，能力端点增至 29 项。</p>
             <ul class="perf-list">
-              <li><svg><use href="#i-check"/></svg><span><b>多选与批量操作</b>：Ctrl 点击多选、Shift 范围选择、Ctrl+A 全选、Esc 清除；<code>FM_SELECTION</code> 与批量栏实时显示数量/名称；批量复制、剪切、复制路径、移入回收站；回收站多选、批量恢复与批量永久删除所选。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>剪贴板与批量 API</b>：<code>POST /api/fs/batch</code>（trash/copy/move，<code>conflict</code>：ask/error/rename/skip/overwrite，单批上限 200）；<code>POST /api/fs/trash/batch</code>（restore/delete）；同卷移动 rename、跨卷移动先复制到 <code>.ploxos-stage-&lt;hex&gt;</code> 校验成功再删除源；目录递归复制、父项/子项剪枝、拒绝软链源与受保护目标。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>冲突选择与拖拽</b>：同名冲突弹窗提供「保留两者（自动重命名）」「跳过目标项目」「覆盖目标项目」「取消」；自有 pointer 拖拽（<code>data-fm-drag="pointer"</code>、<code>FM_PTR_DRAG</code>）可拖到文件夹行、侧栏快速访问/磁盘卷或当前目录空白处，按住 Ctrl 拖拽复制，兼容真实鼠标与 AI 语义 <code>drag</code>。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>键盘快捷键与稳定性修复</b>：↑/↓、Shift+↑/↓、Enter、F2、Delete、Ctrl+C/X/V、Ctrl+A、Esc、Backspace；修复自动锁屏「永不」被桌面外壳过期 <code>SET_PREFS</code> 整包写回（<code>patchStoredPrefs</code>/<code>prefs-patch</code>/<code>ploxReloadPrefs</code>+<code>authStartIdle</code>），修复 AI 语义组合键 <code>ctrl+x/c/v</code> 在默认 <code>modifiers</code> 对象下不解析的问题。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>保留 v4.59/v4.60 全部体验</b>：此电脑驱动器卡片、系统盘/DATA 逐层深入、未挂载盘挂载、桌面存储卡片多卷轮播、目录搜索排序、新建/重命名/属性弹窗、回收站与 AI 任务历史全部回归通过。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>159 项单元测试 + 43 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v461.py</code> 43/43 通过：版本 4.61、28 个端点、自动锁屏约 8 分钟不黑屏、Ctrl 多选、批量回收→批量恢复、复制粘贴与冲突四选项、F2 重命名、Enter/Backspace、Ctrl+X/V 移动、Ctrl+C/V 递归复制目录、QMP 真实拖拽移动、Delete 批量永久删除，以及规则任务「在文本编辑器里写一段自我介绍」20.9s done 并生成 496 字节自我介绍.txt。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>多标签页</b>：<code>Ctrl+T</code> 新建（默认 /home/nova）、<code>Ctrl+W</code> 关闭、<code>Ctrl+Tab</code> / <code>Shift+Ctrl+Tab</code> 循环切换，点击标签与 <code>×</code> 关闭、复制当前路径为新标签；每个标签独立保存路径、历史栈、搜索关键字/递归、排序与隐藏文件视图；关闭非活动标签保持当前目录，关闭最后标签保留路径并重置单标签空态。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>批量重命名三种模式</b>：查找替换（可取消「包含扩展名」）、前缀/后缀（默认保留扩展名）、连续编号（编号前缀、起始值、位数 1–8、默认保留扩展名）；多选后工具栏或右键打开弹窗，实时预览逐项旧名→新名，成功后刷新目录并选中新路径。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>安全后端</b>：<code>POST /api/fs/batch-rename</code> 支持显式 items 或 mode+paths 与 <code>preview:true</code> 只读预览；单批 200 项全量预检非法名、路径分隔符、软链、受保护路径、父目录不可写、重复目标与同名冲突，任一错误整批拒绝；允许同批交换与链式改名，采用同目录 <code>.plox-batchrename-&lt;hex&gt;.tmp</code> 两阶段落盘，失败先回退目标再恢复临时名并返回逐项结果。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>冲突提示与真实落盘</b>：目录中已存在同名项目时红色提示「目标已存在同名项目」并禁用「确认批量重命名」；真机验证报告A/B/C→总结A/B/C、文档_01/02/03、已选_图片A/B_终.png 三组落盘，原文件消失且冲突文件未被覆盖。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>保留 v4.59–v4.61 全部体验</b>：此电脑驱动器卡片、系统盘/DATA 逐层深入、桌面存储卡片多卷轮播、目录搜索排序、新建/重命名/属性、回收站、Ctrl/Shift 多选、剪贴板复制/剪切/粘贴、QMP 真实拖拽、冲突四项选择、快捷键与 AI 规则任务全部回归通过。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>164 项单元测试 + 52 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v462.py</code> 52/52 通过：版本 4.62、29 个端点、多标签新建/切换/复制/独立搜索/关闭非活动与最后标签重置、批量重命名三模式预览与落盘、冲突阻止、F2/Enter/Backspace/Ctrl+C/V/Ctrl+X/V、QMP 真实拖拽，以及规则任务「在文本编辑器里写一段自我介绍」32.7s done 并生成 496 字节自我介绍.txt。</span></li>
             </ul>
-            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.61.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.62.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="chart" id="perfChart" aria-label="冷启动到完整桌面时间对比">
             <div class="chart-title"><b><span>完整桌面就绪时间</span></b><span>QEMU q35 · 2 核 TCG · VNC</span></div>
@@ -648,6 +648,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       </div>
 
       <div class="logs">
+        <div class="log reveal"><span class="ver">v4.62 · YUKI</span><b><span>文件管理器多标签页、批量重命名三模式（查找替换 / 前缀后缀 / 连续编号）与全量预检两阶段落盘</span></b><p><span>文件管理器新增标签栏：Ctrl+T/W/Tab 与点击切换、复制当前路径为新标签，每标签独立路径、前进后退历史、搜索关键字/递归、排序与隐藏文件视图，关闭最后标签保留目录并重置单标签空态；多选后批量重命名弹窗支持查找替换（可含扩展名）、前缀/后缀（默认保留扩展名）、连续编号（前缀/起始值/位数 1–8），实时旧名→新名预览、冲突/非法名/重复目标即时提示并禁用应用；新增 POST /api/fs/batch-rename（items 或 mode+paths、preview、200 项上限，全量预检软链/受保护路径/父目录可写/重名/冲突，允许同批交换链式改名，同目录临时名两阶段落盘并失败回滚），能力端点增至 29 项；164 项单测与 QEMU/OVMF 真机 52/52 检查通过，截图见 docs/REPORT-v4.62.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.61 · XENIA</span><b><span>文件管理器批量操作、剪贴板、拖拽复制/移动、冲突选择与快捷键；自动锁屏与语义组合键修复</span></b><p><span>Ctrl/Shift 多选、Ctrl+A/Esc、批量复制/剪切/复制路径/移入回收站；回收站多选、批量恢复与永久删除；Ctrl+C/X/V 与拖拽（Ctrl 拖拽复制）跨目录/跨卷复制移动，跨卷先复制到 .ploxos-stage-&lt;hex&gt; 校验再删源；同名冲突弹窗支持保留两者自动重命名/跳过/覆盖/取消；F2/Delete/Enter/Backspace/↑↓ 快捷键；新增 POST /api/fs/batch 与 /api/fs/trash/batch；修复自动锁屏永不持久化、AI 语义组合键 ctrl+x/c/v、指针拖拽 cut→move 映射；159 项单测与 QEMU/OVMF 真机 43/43 检查通过，截图见 docs/REPORT-v4.61.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.60 · WISP</span><b><span>文件管理器文件操作与目录搜索：即搜即排、新建/重命名、回收站、属性弹窗与复制路径</span></b><p><span>目录即时搜索（300ms 防抖、Esc 清空、含子文件夹递归）与名称/大小/修改时间/类型升降序排序、显示隐藏文件；新建文件夹/文本、重命名（不覆盖同名、拒绝非法名）、复制路径与属性弹窗；删除改为移入 ~/.local/share/ploxOS/Trash（0600 manifest 记录原路径/时间/大小），侧栏回收站支持恢复/单条永久删除/清空；新增 /api/fs/mkdir、/api/fs/touch、/api/fs/rename、/api/fs/properties 与 /api/fs/trash* 等安全接口；保留 v4.59 此电脑多磁盘、逐层深入与桌面存储卡片多卷轮播；154 项单测与 QEMU/OVMF 真机 37/37 检查通过，截图见 docs/REPORT-v4.60.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.59 · VELA</span><b><span>Windows 风格文件管理器「此电脑」磁盘视图、多卷逐层深入、桌面存储卡片多卷轮播与 AI 历史管理升级</span></b><p><span>新增 GET /api/storage/volumes（别名 /api/fs/volumes）列出系统盘/数据盘/可移动盘/Live/未挂载卷并过滤 zram/swap 伪磁盘；文件管理器默认「此电脑」：快速访问 + 磁盘侧栏 + 驱动器卡片 + 后退/前进/上一级/刷新与可点击面包屑，双击层层深入，未挂载盘点击挂载到 /media 后自动打开；桌面存储卡片 6 秒轮播全部卷（圆点/←→ 切换）；AI 历史支持搜索/状态筛选/统计/详情/单条删除与唯一 history_id；148 项单测与 QEMU/OVMF 真机 34/34 检查通过（此电脑→系统盘→home→nova→Desktop；DATA 挂载→文档→ploxOS资料→发布说明.txt；存储卡片轮播；历史 UI 搜索/筛选/删除），详见 docs/REPORT-v4.59.md。</span></p></div>
@@ -678,20 +679,20 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="dl-card reveal">
         <div class="dl-grid">
           <div class="dl-left">
-            <div class="dl-badge"><i></i><span>v4.61 Xenia · 稳定版 · 2027-01-02</span></div>
+            <div class="dl-badge"><i></i><span>v4.62 Yuki · 稳定版 · 2027-01-02</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.61 的 zip 为 <b>2.37 GiB</b>（2,545,046,065 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.61-amd64.iso</code>（2,558,527,488 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.62 的 zip 为 <b>2.37 GiB</b>（2,545,042,936 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.62-amd64.iso</code>（2,558,539,776 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.61/ploxOS-v4.61-amd64.zip.001" target="_blank" rel="noopener">
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.001" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.61/ploxOS-v4.61-amd64.zip.002" target="_blank" rel="noopener">
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.002" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 2/2 · 1.00 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.61-amd64.zip · 2,545,046,065 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,039,665 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.61" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.62-amd64.zip · 2,545,042,936 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,036,536 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.62" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.61.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.62.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -699,13 +700,13 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">0960fe7aadfced0cc21219f09d14c2e988210fecdad64fadc5ccecb97bc5e4e8</code>
+              <code id="shaText">b3511d26d5329b955b0c532902ea79db5267457ef9ae955a6118e3fc4b9c65e1</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载分卷 <code>ploxOS-v4.61-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,039,665 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.61-amd64.zip.001 ploxOS-v4.61-amd64.zip.002 &gt; ploxOS-v4.61-amd64.zip</code> 后解压得到 <code>ploxOS-v4.61-amd64.iso</code>（2,558,527,488 字节，2.38 GiB）。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.61-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.61-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载分卷 <code>ploxOS-v4.62-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,036,536 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.62-amd64.zip.001 ploxOS-v4.62-amd64.zip.002 &gt; ploxOS-v4.62-amd64.zip</code> 后解压得到 <code>ploxOS-v4.62-amd64.iso</code>（2,558,539,776 字节，2.38 GiB）。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.62-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.62-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
@@ -727,11 +728,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.61 的完整 zip 为 2,545,046,065 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.61-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,039,665 字节，1.00 GiB），合并后解压得到 2,558,527,488 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
+          <p><span>v4.62 的完整 zip 为 2,545,042,936 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.62-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,036,536 字节，1.00 GiB），合并后解压得到 2,558,539,776 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>AI 工作台是什么？本地 AI 助手需要联网吗？</span></summary>
-          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.61 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；文件管理器同时支持多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
+          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.62 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；文件管理器同时支持多标签页（各标签独立路径/历史/搜索视图）、批量重命名（查找替换/前缀后缀/连续编号 + 实时预览 + 冲突阻止）、多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
         </details>
         <details>
           <summary><span>推荐什么硬件配置？</span></summary>
@@ -760,7 +761,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
     <div class="foot-copy">
       <span>© 2026 ploxOS · 基于 Debian GNU/Linux 12 · 页面托管于 Cloudflare</span>
-      <span>v4.61 Xenia · 2027-01-02</span>
+      <span>v4.62 Yuki · 2027-01-02</span>
     </div>
   </div>
 </footer>
