@@ -22,11 +22,15 @@ MAX_TARGETS = 240
 MAX_CMDS = 300
 MAX_STEPS = 80
 MAX_HISTORY = 30
+MAX_SESSIONS = 30
+MAX_SESSION_MESSAGES = 100
+MAX_MESSAGE_CHARS = 8000
 AI_CMDS = {"open_app", "click", "hover", "pointer", "drag", "wheel", "scroll_to",
            "key", "focus", "set_checked", "type", "set_value", "app_cmd"}
 
 _LOCK = threading.Lock()
 _HIST_LOCK = threading.Lock()
+_SESS_LOCK = threading.Lock()
 _UI = {"targets": [], "apps": [], "screen": {}, "active_window": "", "ts": 0.0}
 _CMD_QUEUE = []
 _CMD_SEQ = 0
@@ -487,6 +491,389 @@ def ai_history_clear():
                 "items": []}
     return {"ok": True, "cleared": len(items), "limit": MAX_HISTORY, "total": 0,
             "stats": empty_stats, "items": []}
+
+
+
+# ---------------- v4.64：AI 多会话对话中心（本地持久化，30 个会话） ----------------
+def sessions_path():
+    """返回多会话存储路径；支持 PLOXOS_AI_SESSIONS_FILE/PLOXOS_AI_SESSIONS_PATH 覆盖。"""
+    override = (os.environ.get("PLOXOS_AI_SESSIONS_FILE") or os.environ.get("PLOXOS_AI_SESSIONS_PATH") or "").strip()
+    if override:
+        return os.path.expanduser(override)
+    return os.path.join(os.path.dirname(history_path()), "ai-sessions.json")
+
+
+def _session_title_from_text(text, fallback="新对话"):
+    raw = " ".join(str(text or "").replace("\x00", " ").split()).strip()
+    if not raw:
+        return fallback
+    return raw[:28] + ("…" if len(raw) > 28 else "")
+
+
+def _session_title(text):
+    raw = " ".join(str(text or "").replace("\x00", " ").split()).strip()
+    return raw[:40] if raw else ""
+
+
+def _session_id_ok(sid):
+    return bool(re.fullmatch(r"s-[a-z0-9]{4,32}", str(sid or "")))
+
+
+def _new_session_id():
+    return "s-" + uuid.uuid4().hex[:10]
+
+
+def _session_msg_norm(raw):
+    if not isinstance(raw, dict):
+        return None
+    role = str(raw.get("role") or "").strip().lower()
+    if role not in ("user", "assistant"):
+        return None
+    content = str(raw.get("content") if raw.get("content") is not None else "")
+    content = content.replace("\x00", " ").strip()
+    if not content:
+        return None
+    item = {"role": role, "content": content[:MAX_MESSAGE_CHARS]}
+    if role == "assistant":
+        srcs = raw.get("sources") if isinstance(raw.get("sources"), list) else []
+        out_src = []
+        for x in srcs[:4]:
+            if not isinstance(x, dict):
+                continue
+            url = str(x.get("url") or "").strip()[:260]
+            if not re.match(r"^https?://", url, re.I):
+                continue
+            out_src.append({"title": _s(x.get("title"), 90), "url": url,
+                            "snippet": _s(x.get("snippet"), 140), "site": _s(x.get("site"), 40)})
+        if out_src:
+            item["sources"] = out_src
+        sr = raw.get("search") if isinstance(raw.get("search"), dict) else None
+        if sr is not None:
+            item["search"] = {"mode": _s(sr.get("mode"), 8), "enabled": bool(sr.get("enabled")),
+                              "used": bool(sr.get("used")), "query": _s(sr.get("query"), 120),
+                              "error": _s(sr.get("error"), 120), "count": max(0, _i(sr.get("count"), 0))}
+        act = str(raw.get("action") or "").strip().lower()[:20]
+        if act in ("goto-ai", "plan"):
+            item["action"] = act
+    return item
+
+
+def _session_messages_norm(raw):
+    if not isinstance(raw, list):
+        return []
+    msgs = []
+    for x in raw:
+        m = _session_msg_norm(x)
+        if m:
+            msgs.append(m)
+    return msgs[-MAX_SESSION_MESSAGES:]
+
+
+def _session_preview(messages):
+    msgs = messages if isinstance(messages, list) else []
+    for m in reversed(msgs):
+        if m.get("role") == "user" and m.get("content"):
+            return _s(m.get("content"), 90)
+    for m in reversed(msgs):
+        if m.get("content"):
+            return _s(m.get("content"), 90)
+    return "还没有消息"
+
+
+def _session_norm(raw):
+    if not isinstance(raw, dict):
+        return None
+    sid = str(raw.get("id") or "").strip()
+    if not _session_id_ok(sid):
+        sid = _new_session_id()
+    msgs = _session_messages_norm(raw.get("messages"))
+    title = _session_title(raw.get("title"))
+    if not title:
+        first_user = next((m.get("content") for m in msgs if m.get("role") == "user" and m.get("content")), "")
+        title = _session_title_from_text(first_user)
+    now = time.time()
+    created = _f(raw.get("created_at"), now)
+    updated = _f(raw.get("updated_at"), created) or created
+    return {"id": sid, "title": title[:40], "created_at": round(created, 3),
+            "updated_at": round(max(created, updated), 3), "pinned": bool(raw.get("pinned")),
+            "messages": msgs}
+
+
+def _sessions_sort(sessions):
+    out = list(sessions or [])
+    out.sort(key=lambda s: (0 if s.get("pinned") else 1, -float(s.get("updated_at") or 0)))
+    return out
+
+
+def _sessions_default():
+    return {"version": 1, "active_id": "", "updated_at": 0.0, "sessions": []}
+
+
+def _sessions_norm(raw):
+    data = _sessions_default()
+    if isinstance(raw, dict):
+        raw_list = raw.get("sessions") if isinstance(raw.get("sessions"), list) else []
+        seen = set()
+        sessions = []
+        for item in raw_list:
+            sess = _session_norm(item)
+            if not sess or sess["id"] in seen:
+                continue
+            seen.add(sess["id"])
+            sessions.append(sess)
+        sessions = _sessions_sort(sessions)[:MAX_SESSIONS]
+        active = str(raw.get("active_id") or "").strip()
+        if active not in seen:
+            active = sessions[0]["id"] if sessions else ""
+        data.update({"active_id": active, "sessions": sessions,
+                     "updated_at": round(_f(raw.get("updated_at"), 0.0), 3)})
+    return data
+
+
+def _sessions_write(data):
+    """原子写入多会话文件（0600）；失败返回 False，不抛出。"""
+    path = sessions_path()
+    try:
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".ai-sessions.", suffix=".tmp", dir=folder or ".")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "active_id": data.get("active_id") or "",
+                           "updated_at": round(time.time(), 3),
+                           "sessions": list(data.get("sessions") or [])[:MAX_SESSIONS]},
+                          f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            try:
+                os.chmod(path, 0o600)
+            except Exception:
+                pass
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+            raise
+        return True
+    except Exception as e:
+        print("[plox_ai] ai sessions write failed:", str(e)[:160], file=sys.stderr)
+        return False
+
+
+def _sessions_load():
+    """读取多会话存储；缺失或损坏返回空结构（损坏文件会被重置为空）。"""
+    path = sessions_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return _sessions_default()
+    except Exception as e:
+        print("[plox_ai] ai sessions corrupted, reset empty:", str(e)[:160], file=sys.stderr)
+        try:
+            _sessions_write(_sessions_default())
+        except Exception:
+            pass
+        return _sessions_default()
+    return _sessions_norm(raw)
+
+
+def _session_full(sess):
+    if not sess:
+        return None
+    out = {k: sess.get(k) for k in ("id", "title", "created_at", "updated_at", "pinned")}
+    out["messages"] = list(sess.get("messages") or [])
+    out["message_count"] = len(out["messages"])
+    return out
+
+
+def _session_summary(sess):
+    if not sess:
+        return None
+    msgs = sess.get("messages") or []
+    return {"id": sess.get("id"), "title": sess.get("title") or "新对话",
+            "created_at": sess.get("created_at", 0), "updated_at": sess.get("updated_at", 0),
+            "pinned": bool(sess.get("pinned")), "message_count": len(msgs),
+            "preview": _session_preview(msgs),
+            "last_role": (msgs[-1].get("role") if msgs else "")}
+
+
+def _sessions_find(data, sid):
+    sid = str(sid or "").strip()
+    for s in data.get("sessions") or []:
+        if s.get("id") == sid:
+            return s
+    return None
+
+
+def _sessions_public(data, active_full=False, q=""):
+    sessions = _sessions_sort(data.get("sessions") or [])
+    active = _sessions_find(data, data.get("active_id"))
+    if active is None and sessions:
+        active = sessions[0]
+        data["active_id"] = active.get("id")
+    needle = " ".join(str(q or "").strip().split()).lower()[:120]
+    matched = []
+    for s in sessions:
+        if needle:
+            hay = " ".join([str(s.get("title") or ""), _session_preview(s.get("messages") or [])] +
+                           [str(m.get("content") or "") for m in (s.get("messages") or [])]).lower()
+            if needle not in hay:
+                continue
+        matched.append(_session_summary(s))
+    out = {"ok": True, "active_id": data.get("active_id") or "",
+           "sessions": matched, "total": len(sessions), "matched": len(matched),
+           "active": _session_full(active) if active_full else None}
+    return out
+
+
+def ai_sessions_list(q=""):
+    """列出全部对话摘要（置顶优先、最近更新优先），可带 q 关键词筛选。"""
+    with _SESS_LOCK:
+        data = _sessions_load()
+        return _sessions_public(data, active_full=True, q=q)
+
+
+def ai_sessions_action(data):
+    """v4.64：对话增删改查动作。actions: create/save/append/rename/pin/activate/delete/clear。"""
+    data = data if isinstance(data, dict) else {}
+    act = str(data.get("action") or "").strip().lower()
+    if act not in ("create", "save", "append", "rename", "pin", "activate", "delete", "clear"):
+        return {"ok": False, "error": "无效的对话操作"}
+    now = time.time()
+    with _SESS_LOCK:
+        store = _sessions_load()
+        sessions = store.get("sessions") or []
+        active_id = store.get("active_id") or ""
+        result_extra = {}
+        if act == "create":
+            msgs = _session_messages_norm(data.get("messages"))
+            title = _session_title(data.get("title"))
+            if not title:
+                first_user = next((m.get("content") for m in msgs if m.get("role") == "user" and m.get("content")), "")
+                title = _session_title_from_text(first_user)
+            sess = {"id": _new_session_id(), "title": title[:40] or "新对话",
+                    "created_at": round(now, 3), "updated_at": round(now, 3),
+                    "pinned": bool(data.get("pinned")), "messages": msgs}
+            sessions.append(sess)
+            if len(sessions) > MAX_SESSIONS:
+                ordered = _sessions_sort(sessions)
+                # 超出上限时淘汰最旧的未置顶会话；全部置顶时淘汰最旧会话
+                keep = ordered[:MAX_SESSIONS]
+                keep_ids = {x["id"] for x in keep}
+                sessions[:] = [x for x in sessions if x["id"] in keep_ids]
+                if sess["id"] not in keep_ids:
+                    # 极端情况：新会话本身最旧？时间最新不会；保底确保新会话存在
+                    sessions = ordered[:MAX_SESSIONS - 1] + [sess]
+            active_id = sess["id"]
+            store["sessions"] = sessions
+            store["active_id"] = active_id
+            result_extra["session"] = _session_full(sess)
+            result_extra["active"] = _session_full(sess)
+        elif act == "save":
+            sid = str(data.get("id") or active_id).strip()
+            sess = _sessions_find(store, sid)
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            if "messages" in data:
+                sess["messages"] = _session_messages_norm(data.get("messages"))
+            if "title" in data and _session_title(data.get("title")):
+                sess["title"] = _session_title(data.get("title"))
+            elif sess.get("title") == "新对话":
+                first_user = next((m.get("content") for m in sess.get("messages") or []
+                                   if m.get("role") == "user" and m.get("content")), "")
+                if first_user:
+                    sess["title"] = _session_title_from_text(first_user)
+            sess["updated_at"] = round(now, 3)
+            result_extra["session"] = _session_full(sess)
+        elif act == "append":
+            sid = str(data.get("id") or active_id).strip()
+            sess = _sessions_find(store, sid)
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            raw_msgs = data.get("messages")
+            if isinstance(raw_msgs, dict):
+                raw_msgs = [raw_msgs]
+            add = _session_messages_norm(raw_msgs)
+            if not add:
+                return {"ok": False, "error": "没有可追加的有效消息"}
+            existing = list(sess.get("messages") or [])
+            sess["messages"] = (existing + add)[-MAX_SESSION_MESSAGES:]
+            if sess.get("title") == "新对话":
+                first_user = next((m.get("content") for m in sess.get("messages") or []
+                                   if m.get("role") == "user" and m.get("content")), "")
+                if first_user:
+                    sess["title"] = _session_title_from_text(first_user)
+            sess["updated_at"] = round(now, 3)
+            result_extra["session"] = _session_full(sess)
+        elif act == "rename":
+            sess = _sessions_find(store, data.get("id"))
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            title = _session_title(data.get("title"))
+            if not title:
+                return {"ok": False, "error": "标题不能为空"}
+            sess["title"] = title[:40]
+            result_extra["session"] = _session_full(sess)
+        elif act == "pin":
+            sess = _sessions_find(store, data.get("id"))
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            if "pinned" in data:
+                sess["pinned"] = bool(data.get("pinned"))
+            else:
+                sess["pinned"] = not bool(sess.get("pinned"))
+            result_extra["session"] = _session_full(sess)
+        elif act == "activate":
+            sess = _sessions_find(store, data.get("id"))
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            active_id = sess["id"]
+            store["active_id"] = active_id
+            result_extra["session"] = _session_full(sess)
+            result_extra["active"] = _session_full(sess)
+        elif act == "delete":
+            sid = str(data.get("id") or "").strip()
+            sess = _sessions_find(store, sid)
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            was_active = (sid == active_id)
+            store["sessions"] = [x for x in sessions if x.get("id") != sid]
+            if was_active:
+                rest = _sessions_sort(store["sessions"])
+                active_id = rest[0]["id"] if rest else ""
+                store["active_id"] = active_id
+                result_extra["active"] = _session_full(rest[0]) if rest else None
+                result_extra["active_changed"] = True
+            else:
+                result_extra["active_changed"] = False
+                result_extra["active"] = _session_full(_sessions_find(store, active_id))
+            result_extra["deleted_id"] = sid
+        elif act == "clear":
+            sid = str(data.get("id") or active_id).strip()
+            sess = _sessions_find(store, sid)
+            if not sess:
+                return {"ok": False, "error": "对话不存在或已被删除"}
+            sess["messages"] = []
+            title = _session_title(data.get("title"))
+            sess["title"] = title[:40] if title else "新对话"
+            sess["updated_at"] = round(now, 3)
+            result_extra["session"] = _session_full(sess)
+            if sid == active_id or not active_id:
+                active_id = sess["id"]
+                store["active_id"] = active_id
+                result_extra["active"] = _session_full(sess)
+        store["sessions"] = _sessions_sort(store.get("sessions") or [])
+        store["active_id"] = active_id
+        if not _sessions_write(store):
+            return {"ok": False, "error": "无法写入对话记录文件"}
+        out = _sessions_public(store, active_full=False)
+        out.update(result_extra)
+        out["action"] = act
+        return out
 
 
 # ---------------- UI 语义地图 ----------------

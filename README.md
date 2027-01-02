@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.63 · Zora**
+- 桌面版本：**v4.64 · Juno**
+- v4.64 更新：AI 提问窗口升级为本地多会话对话中心——新增 `GET/POST /api/ai/sessions`（`create/save/append/rename/pin/activate/delete/clear`），会话原子写入 `~/.config/ploxos/ai-sessions.json`（0600，最多 30 个对话 / 每对话 100 条消息 / 单条 8000 字符），置顶优先、最近更新排序、关键词搜索标题与全部消息；AI 提问窗口新增「对话 N」按钮与当前对话标签，面板支持新建对话、切换（加载该会话历史并清空待确认计划卡片）、置顶/取消置顶、内联重命名、删除（删当前自动回退到下一会话，删空自动新建）、搜索过滤与导出当前对话 Markdown；旧版单会话 `nova.ai.history` 首次打开自动迁移，单会话消息保留上限 20 → 40（发送模型仍取最近 20 条）；后台任务完成/取消/失败通知按任务发起会话投递（非当前会话用 `append` 不切走当前对话）；`ai_capabilities.endpoints` 增至 **32 项**，新增 `agent.sessions` / `agent.session_persistence`；173 项单测与最终 ISO QEMU/OVMF 真机 81/81 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.63 更新：AI 操作层新增「先计划、再确认、可取消」闭环——新增只读 `POST /api/ai/plan`（规则命中走 PloxIR 确定性展开 4 步，未命中回退 3 步模型动态计划；返回 `plan_id`、来源、步骤、写入数、预计影响与风险，不加载模型、不创建任务、不写历史、不改文件）；AI 提问窗口操作模式新增「先预览计划」开关，发送后展示执行计划卡片（逐步只读/写入 · 中风险标签、目标路径、预计影响），点击「确认执行」才用一次性 `plan_id` 进入隔离 AI 工作台（任务来源 `plan -> 计划确认`），点击「取消计划」仅清空本地待确认计划且零副作用；新增 `POST /api/ai/operate/cancel`，主桌面任务卡、AI 提问窗口与 AI 工作台可取消运行中任务（终止代理进程、状态 `cancelled`、写入历史、未落盘文件不会继续写入）；`ai_capabilities.endpoints` 增至 **31 项**；169 项单测与最终 ISO QEMU/OVMF 真机 70/70 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.62 更新：文件管理器补齐「多标签页 + 批量重命名」——支持 Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab / Shift+Ctrl+Tab 切换、点击标签切换与「复制标签」把当前路径打开为新标签；每个标签独立保存当前路径、后退/前进历史、搜索关键字（含递归）、排序与隐藏文件视图，关闭非活动标签保持当前路径，关闭最后一个标签保留当前目录并重置为单标签空态；多选后可通过工具栏或右键打开批量重命名弹窗，支持「查找替换 / 前缀后缀 / 连续编号（起始值 1–8 位/保留扩展名）」三种模式与实时旧名→新名预览，空名/非法字符/重复目标名/目录内已存在同名项目即时提示并禁用应用；新增 `POST /api/fs/batch-rename`（显式 `items` 或 `mode+paths+preview`，单批 200 项，全量预检非法名/重名/软链/受保护路径/父目录不可写/同名冲突，同批交换与链式改名允许，先同目录临时名两阶段 rename、失败回滚并逐项返回结果），`ai_capabilities.endpoints` 增至 **29 项**；164 项单测与最终 ISO QEMU/OVMF 真机 52/52 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.61 更新：文件管理器升级为「批量操作 + 剪贴板 + 拖拽 + 快捷键」——支持 Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除，工具栏/右键/批量栏可批量复制、剪切、复制路径、移入回收站，侧栏回收站支持多选、批量恢复与批量永久删除；新增剪贴板 Ctrl+C/Ctrl+X/Ctrl+V 跨目录/跨卷复制与移动（同卷 rename，跨卷先复制到 `.ploxos-stage-<hex>` 校验成功再删除源），拖拽行到文件夹、侧栏快速访问或已挂载磁盘完成移动，按住 Ctrl 拖拽复制；目标同名时弹出冲突选择（保留两者自动重命名 / 跳过 / 覆盖确认 / 取消），批量接口逐项汇报成功失败；快捷键 ↑↓/Shift+↑↓、Enter、F2、Delete、Ctrl+C/X/V、Ctrl+A、Esc、Backspace；新增 `POST /api/fs/batch`（trash/copy/move，`conflict` 策略）与 `POST /api/fs/trash/batch`（restore/delete），严格拒绝软链源、受保护路径、自身子目录与覆盖源；修复自动锁屏「永不」被桌面外壳过期偏好写回、AI 语义组合键 `ctrl+x/c/v` 不解析与 WebKitGTK 原生拖拽不稳定问题；159 项单测与最终 ISO QEMU/OVMF 真机 43/43 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
@@ -104,13 +105,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.63-amd64.iso -boot d
+  -cdrom ploxOS-v4.64-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.63-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.64-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -146,6 +147,19 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## AI 多会话对话中心与本地持久化（v4.64）
+
+### 会话 API 与持久化
+- 新增 `GET /api/ai/sessions?q=`：返回 `active_id`、`total`、`matched`、`sessions` 摘要（id/title/preview/message_count/pinned/created_at/updated_at）与 `active` 完整消息；按置顶优先、`updated_at` 降序排序；`q` 不区分大小写匹配标题、预览与全部消息。
+- 新增 `POST /api/ai/sessions`：`{action:"create"}`（新建并设为 active）、`save`（更新当前会话消息）、`append`（向指定会话追加消息但不切换 active）、`rename`（非空 ≤40 字）、`pin`（显式 `pinned` 或取反）、`activate`（切换 active）、`delete`（删除当前会话自动回退到排序首个剩余会话；删空后 `active_id=""`）、`clear`（清空消息并重置标题「新对话」）。
+- 持久化文件 `~/.config/ploxos/ai-sessions.json`（测试用 `PLOXOS_AI_SESSIONS_FILE` 覆盖）采用临时文件 + fsync + `os.replace` 原子写入与 `chmod 0600`；最多 30 个对话、每对话 100 条消息、单条 8000 字符；角色仅 `user/assistant`、来源仅 http/https 最多 4 条、动作仅 `goto-ai/plan`；自动标题取首条用户消息（28 字截断）；损坏文件重置为空、写失败返回错误不抛异常。
+
+### 多会话界面与投递
+- AI 提问窗口 header 新增 `#aiSessionsBtn`「对话 N」按钮，modebar 新增当前对话 chip `#aiSessionCurrent`；面板 `#aiSessionsPanel` 含 `#aiSessionNew`（＋ 新对话）、`#aiSessionExport`（导出 Markdown）、`#aiSessionClose`（收起）、`#aiSessionSearch`（搜索对话）、内联重命名输入/保存/取消与 `#aiSessionList`；行内提供切换、置顶/取消置顶、重命名、删除，带完整 ARIA 标签与键盘支持（Esc 清空搜索、Enter 保存/Esc 取消重命名）。
+- 旧版单会话 localStorage `nova.ai.history` 在服务器无会话时自动迁移为第一个持久化会话；单会话消息上限 40 条，发送给模型的上下文仍取最近 20 条；回答进行中禁止切换/新建/删除。
+- `aiWatchOperate` 记录任务发起会话 `sessionId`，任务结束经 `aiDeliverTaskMessage` 投递：非当前会话调用 `append`，不打断用户当前对话。
+- 全量 **173 tests OK**（新增 `tests/test_v464_ai_sessions.py` 4 项）；QEMU/OVMF 真机 `verify_v464.py` **81/81 通过**：v4.59–v4.63 全量回归 + 面板打开、`ai-sessions.json` 权限 0600、新建第二对话并取消计划、置顶、重命名、搜索过滤、切换加载历史、删除非活动/删除活动自动回退、切工作区重开 AI 窗口后会话恢复。详见 `docs/REPORT-v4.64.md`。
 
 ## AI 任务计划预览、执行确认与取消（v4.63）
 
@@ -314,5 +328,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.63.md](docs/CHANGELOG-v4.63.md) · [docs/CHANGELOG-v4.62.md](docs/CHANGELOG-v4.62.md) · [docs/CHANGELOG-v4.61.md](docs/CHANGELOG-v4.61.md) · [docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.64.md](docs/CHANGELOG-v4.64.md) · [docs/CHANGELOG-v4.63.md](docs/CHANGELOG-v4.63.md) · [docs/CHANGELOG-v4.62.md](docs/CHANGELOG-v4.62.md) · [docs/CHANGELOG-v4.61.md](docs/CHANGELOG-v4.61.md) · [docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

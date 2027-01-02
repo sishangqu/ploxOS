@@ -17,4 +17,4 @@
 - [x] zip 单文件 + .001/.002 分卷 + SHA256 清单
 - [x] 双备份（ploxOS-backup/v4.63 + workplace_backup）与 LATEST
 - [x] main/tag/gh-pages/Release v4.63 发布与资产核查
-- [ ] present_files 交付 ISO / REPORT / site.zip
+- [x] present_files 交付 ISO / REPORT / site.zip（已交付 3 项并回写勾选）

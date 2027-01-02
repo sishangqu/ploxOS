@@ -1161,7 +1161,16 @@ function openAppLocal(id, opts) {
 
 /* ---------------- v4.51：AI 提问窗口（对话/操作模式、模型库、API） ---------------- */
 const AI_KEY = 'nova.ai.history';
+const AI_MSG_LIMIT = 40;
 let aiHistory = [];
+let aiSessions = [];
+let aiSessionsActive = '';
+let aiSessionsLoaded = false;
+let aiSessionPanelOpen = false;
+let aiSessionSearch = '';
+let aiSessionRenameId = '';
+let aiSessionSaveTimer = null;
+let aiSessionActionBusy = false;
 let aiBusy = false;
 let aiLoadWatch = null;
 const AI_LOAD = { active: false, progress: 0, stage: '' };
@@ -1180,11 +1189,332 @@ let aiTaskHistoryAt = 0;
 let aiRerunBusy = false;
 try {
   const saved = JSON.parse(localStorage.getItem(AI_KEY) || '[]');
-  if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20);
+  if (Array.isArray(saved)) aiHistory = saved.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content).slice(-AI_MSG_LIMIT);
 } catch (e) { aiHistory = []; }
 
+function aiCacheActive() {
+  try { localStorage.setItem(AI_KEY, JSON.stringify(aiHistory.slice(-AI_MSG_LIMIT))); } catch (e) {}
+}
+function aiSessionTitleFrom(msgs) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  const u = list.find(m => m && m.role === 'user' && String(m.content || '').trim());
+  if (!u) return '新对话';
+  const raw = String(u.content || '').replace(/\s+/g, ' ').trim();
+  return raw ? (raw.slice(0, 28) + (raw.length > 28 ? '…' : '')) : '新对话';
+}
+function aiSessionPreviewFrom(msgs) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m && m.role === 'user' && String(m.content || '').trim()) return String(m.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  }
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m && String(m.content || '').trim()) return String(m.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  }
+  return '还没有消息';
+}
+function aiFindSession(id) {
+  return (aiSessions || []).find(s => s && s.id === id) || null;
+}
+function aiSortSessions() {
+  aiSessions.sort((a, b) => (Number(!!a.pinned) === Number(!!b.pinned) ? 0 : (a.pinned ? -1 : 1)) ||
+    (Number(b.updated_at || 0) - Number(a.updated_at || 0)));
+}
+function aiUpdateSessionBadge() {
+  const count = document.getElementById('aiSessionCount');
+  if (count) count.textContent = String((aiSessions || []).length);
+  const cur = document.getElementById('aiSessionCurrent');
+  if (cur) {
+    const s = aiFindSession(aiSessionsActive);
+    const title = (s && s.title) || '新对话';
+    cur.textContent = '💬 ' + title;
+    cur.title = '当前对话：' + title;
+    cur.setAttribute('aria-label', '当前对话：' + title);
+  }
+}
+async function aiSessionPost(payload) {
+  try {
+    return await api('/api/ai/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}) });
+  } catch (e) { return null; }
+}
+async function aiPersistActiveNow() {
+  if (!aiSessionsActive) return null;
+  const id = aiSessionsActive;
+  const r = await aiSessionPost({ action: 'save', id, messages: aiHistory.slice(-AI_MSG_LIMIT) });
+  if (r && r.ok && r.session) {
+    const sm = aiFindSession(id);
+    if (sm) {
+      sm.title = r.session.title || sm.title;
+      sm.updated_at = r.session.updated_at || sm.updated_at;
+      sm.message_count = r.session.message_count;
+      sm.preview = r.session.preview;
+      sm.pinned = !!r.session.pinned;
+      aiSortSessions();
+    }
+    aiUpdateSessionBadge();
+    if (aiSessionPanelOpen) aiRenderSessionList();
+  }
+  return r;
+}
+async function aiFlushSessionSave() {
+  if (aiSessionSaveTimer) { clearTimeout(aiSessionSaveTimer); aiSessionSaveTimer = null; }
+  if (!aiSessionsActive) return null;
+  return await aiPersistActiveNow();
+}
 function aiSave() {
-  try { localStorage.setItem(AI_KEY, JSON.stringify(aiHistory.slice(-20))); } catch (e) {}
+  aiCacheActive();
+  if (!aiSessionsActive) return;
+  const sm = aiFindSession(aiSessionsActive);
+  if (sm) {
+    sm.message_count = aiHistory.length;
+    sm.preview = aiSessionPreviewFrom(aiHistory);
+    sm.updated_at = Date.now() / 1000;
+    if (!sm.title || sm.title === '新对话') {
+      const t = aiSessionTitleFrom(aiHistory);
+      if (t && t !== '新对话') sm.title = t;
+    }
+    aiSortSessions();
+  }
+  if (aiSessionSaveTimer) clearTimeout(aiSessionSaveTimer);
+  aiSessionSaveTimer = setTimeout(() => { aiSessionSaveTimer = null; aiPersistActiveNow(); }, 180);
+  aiUpdateSessionBadge();
+}
+async function aiEnsureSessions(force) {
+  if (aiSessionsLoaded && !force) return true;
+  let r = null;
+  try { r = await api('/api/ai/sessions'); } catch (e) { r = null; }
+  if (!r || !r.ok) { aiSessionsLoaded = true; return false; }
+  aiSessions = Array.isArray(r.sessions) ? r.sessions : [];
+  aiSessionsActive = r.active_id || '';
+  if (r.active && Array.isArray(r.active.messages)) {
+    aiHistory = r.active.messages.slice(-AI_MSG_LIMIT);
+    aiCacheActive();
+  } else if (!aiSessions.length) {
+    // 首次运行：把旧版单会话 localStorage 历史迁移为第一个持久化对话
+    const legacy = aiHistory.slice(-AI_MSG_LIMIT);
+    const created = await aiSessionPost({ action: 'create', title: aiSessionTitleFrom(legacy), messages: legacy });
+    if (created && created.ok) {
+      aiSessions = created.sessions || aiSessions;
+      aiSessionsActive = created.active_id || (created.session && created.session.id) || '';
+      aiHistory = legacy;
+      aiCacheActive();
+    }
+  }
+  aiSessionsLoaded = true;
+  aiSortSessions();
+  aiUpdateSessionBadge();
+  if (aiSessionPanelOpen) aiRenderSessionList();
+  return true;
+}
+function aiRenderSessionList() {
+  const list = document.getElementById('aiSessionList');
+  const total = document.getElementById('aiSessionTotal');
+  aiSortSessions();
+  const q = String(aiSessionSearch || '').trim().toLowerCase();
+  const shown = (aiSessions || []).filter(s => !q || ((String(s.title || '') + ' ' + String(s.preview || '')).toLowerCase().includes(q)));
+  if (total) total.textContent = q ? (shown.length + ' / ' + aiSessions.length) : String(aiSessions.length);
+  if (list) {
+    list.innerHTML = shown.length ? shown.map(s => {
+      const id = escapeHtml(s.id || '');
+      const title = escapeHtml(s.title || '新对话');
+      const pinned = !!s.pinned;
+      const cur = s.id === aiSessionsActive;
+      const cnt = Number(s.message_count) || 0;
+      const prev = escapeHtml(String(s.preview || '').replace(/\s+/g, ' ').slice(0, 64));
+      const pinLabel = pinned ? '取消置顶' : '置顶对话';
+      return '<div class="ai-sess-row' + (cur ? ' on' : '') + (pinned ? ' pinned' : '') + '" role="listitem" data-sess-id="' + id + '">' +
+        '<button type="button" class="ai-sess-main" data-ai-session-open="' + id + '" aria-label="切换对话：' + title + '">' +
+          '<b>' + (pinned ? '📌 ' : '') + title + (cur ? ' <em>当前</em>' : '') + '</b><span>' + cnt + ' 条消息 · ' + prev + '</span></button>' +
+        '<div class="ai-sess-acts">' +
+          '<button type="button" data-ai-session-pin="' + id + '" aria-label="' + pinLabel + '：' + title + '">' + (pinned ? '取消置顶' : '置顶') + '</button>' +
+          '<button type="button" data-ai-session-rename="' + id + '" aria-label="重命名对话：' + title + '">重命名</button>' +
+          '<button type="button" data-ai-session-del="' + id + '" aria-label="删除对话：' + title + '">删除</button>' +
+        '</div></div>';
+    }).join('') : '<div class="ai-sess-empty">' + (q ? '没有匹配的对话' : '暂无对话，点击「新对话」开始') + '</div>';
+  }
+  aiUpdateSessionBadge();
+}
+function aiSessionRenameCancel() {
+  aiSessionRenameId = '';
+  const wrap = document.getElementById('aiSessionRenameWrap');
+  if (wrap) wrap.hidden = true;
+}
+function aiSessionRenameStart(id) {
+  const sm = aiFindSession(id);
+  if (!sm) return;
+  aiSessionRenameId = id;
+  const wrap = document.getElementById('aiSessionRenameWrap');
+  const inp = document.getElementById('aiSessionRenameInput');
+  if (wrap) wrap.hidden = false;
+  if (inp) { inp.value = sm.title || ''; setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 40); }
+}
+async function aiSessionRenameSave() {
+  const id = aiSessionRenameId;
+  if (!id || aiSessionActionBusy) return;
+  const inp = document.getElementById('aiSessionRenameInput');
+  const title = String((inp && inp.value) || '').trim();
+  if (!title) { if (typeof toast === 'function') toast('标题不能为空'); return; }
+  aiSessionActionBusy = true;
+  try {
+    const r = await aiSessionPost({ action: 'rename', id, title });
+    if (r && r.ok) {
+      aiSessions = r.sessions || aiSessions;
+      aiSessionRenameCancel();
+      aiRenderSessionList();
+      if (typeof toast === 'function') toast('已重命名对话');
+    } else if (typeof toast === 'function') toast('重命名失败：' + ((r && r.error) || '未知错误'));
+  } finally { aiSessionActionBusy = false; }
+}
+async function aiSessionPin(id) {
+  if (!id || aiSessionActionBusy) return;
+  const sm = aiFindSession(id);
+  if (!sm) return;
+  aiSessionActionBusy = true;
+  try {
+    const r = await aiSessionPost({ action: 'pin', id, pinned: !sm.pinned });
+    if (r && r.ok) {
+      aiSessions = r.sessions || aiSessions;
+      aiRenderSessionList();
+      if (typeof toast === 'function') toast(sm.pinned ? '已取消置顶' : '已置顶对话');
+    } else if (typeof toast === 'function') toast('置顶失败：' + ((r && r.error) || '未知错误'));
+  } finally { aiSessionActionBusy = false; }
+}
+async function aiSessionSwitch(id) {
+  if (!id || id === aiSessionsActive || aiSessionActionBusy) return;
+  if (aiBusy) { if (typeof toast === 'function') toast('当前回答进行中，请稍后再切换对话'); return; }
+  aiSessionActionBusy = true;
+  try {
+    await aiFlushSessionSave();
+    const r = await aiSessionPost({ action: 'activate', id });
+    if (!r || !r.ok) { if (typeof toast === 'function') toast('切换对话失败：' + ((r && r.error) || '未知错误')); return; }
+    aiSessions = r.sessions || aiSessions;
+    aiSessionsActive = r.active_id || id;
+    aiHistory = ((r.active && r.active.messages) || []).slice(-AI_MSG_LIMIT);
+    aiCacheActive();
+    aiPendingPlan = null;
+    aiRenderPlanCard();
+    aiRender();
+    aiRenderSessionList();
+    aiUpdateSessionBadge();
+    if (typeof toast === 'function') toast('已切换到对话：' + ((r.session && r.session.title) || '新对话'));
+  } finally { aiSessionActionBusy = false; }
+}
+async function aiSessionNew() {
+  if (aiBusy) { if (typeof toast === 'function') toast('当前回答进行中，请稍后再新建对话'); return; }
+  if (aiSessionActionBusy) return;
+  if (!aiHistory.length && aiSessionsActive) { if (typeof toast === 'function') toast('当前已是新对话'); return; }
+  aiSessionActionBusy = true;
+  try {
+    await aiFlushSessionSave();
+    const r = await aiSessionPost({ action: 'create', title: '新对话', messages: [] });
+    if (r && r.ok) {
+      aiSessions = r.sessions || aiSessions;
+      aiSessionsActive = r.active_id || (r.session && r.session.id) || '';
+      aiHistory = [];
+      aiCacheActive();
+      aiPendingPlan = null;
+      aiRenderPlanCard();
+      aiRender();
+      aiRenderSessionList();
+      aiUpdateSessionBadge();
+      if (typeof toast === 'function') toast('已新建对话');
+    } else if (typeof toast === 'function') toast('新建对话失败：' + ((r && r.error) || '未知错误'));
+  } finally { aiSessionActionBusy = false; }
+}
+async function aiSessionDelete(id) {
+  if (!id || aiSessionActionBusy) return;
+  const wasActive = id === aiSessionsActive;
+  if (aiBusy && wasActive) { if (typeof toast === 'function') toast('当前回答进行中，暂不能删除该对话'); return; }
+  aiSessionActionBusy = true;
+  try {
+    await aiFlushSessionSave();
+    const r = await aiSessionPost({ action: 'delete', id });
+    if (!r || !r.ok) { if (typeof toast === 'function') toast('删除对话失败：' + ((r && r.error) || '未知错误')); return; }
+    aiSessions = r.sessions || [];
+    if (wasActive) {
+      aiSessionsActive = r.active_id || '';
+      aiHistory = ((r.active && r.active.messages) || []).slice(-AI_MSG_LIMIT);
+      aiCacheActive();
+      aiPendingPlan = null;
+      aiRenderPlanCard();
+    }
+    if (!aiSessions.length) {
+      aiSessionsActive = '';
+      aiHistory = [];
+      aiCacheActive();
+      aiSessionActionBusy = false;
+      await aiSessionNew();
+      return;
+    }
+    aiRender();
+    aiRenderSessionList();
+    aiUpdateSessionBadge();
+    if (typeof toast === 'function') toast('已删除对话');
+  } finally { aiSessionActionBusy = false; }
+}
+async function aiToggleSessionsPanel(force) {
+  const next = typeof force === 'boolean' ? force : !aiSessionPanelOpen;
+  const panel = document.getElementById('aiSessionsPanel');
+  const btn = document.getElementById('aiSessionsBtn');
+  if (!next) {
+    aiSessionPanelOpen = false;
+    if (panel) panel.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    aiSessionRenameCancel();
+    return;
+  }
+  await aiFlushSessionSave();
+  await aiEnsureSessions(true);
+  aiSessionPanelOpen = true;
+  if (panel) panel.hidden = false;
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  aiRenderSessionList();
+}
+function aiExportSession() {
+  const sm = aiFindSession(aiSessionsActive);
+  const title = (sm && sm.title) || 'ploxOS 对话';
+  const lines = ['# ploxOS AI 对话 · ' + title, '', '导出时间：' + new Date().toLocaleString('zh-CN'), ''];
+  aiHistory.forEach(m => {
+    lines.push(m.role === 'user' ? '## 你' : '## ploxOS');
+    lines.push('');
+    lines.push(String(m.content || ''));
+    lines.push('');
+    if (Array.isArray(m.sources) && m.sources.length) {
+      m.sources.forEach((x, i) => lines.push((i + 1) + '. [' + (x.title || x.url || '来源') + '](' + (x.url || '') + ')'));
+      lines.push('');
+    }
+  });
+  const fname = 'ploxOS-对话-' + title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 30) + '.md';
+  try {
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 600);
+    if (typeof toast === 'function') toast('已导出当前对话：' + fname);
+  } catch (e) { if (typeof toast === 'function') toast('导出失败：' + ((e && e.message) || '未知错误')); }
+}
+async function aiClearActiveConversation() {
+  if (aiBusy) return;
+  aiHistory = [];
+  aiCacheActive();
+  aiPendingPlan = null;
+  aiRenderPlanCard();
+  if (aiSessionSaveTimer) { clearTimeout(aiSessionSaveTimer); aiSessionSaveTimer = null; }
+  let r = null;
+  if (aiSessionsActive) r = await aiSessionPost({ action: 'clear', id: aiSessionsActive });
+  if (r && r.ok) {
+    aiSessions = r.sessions || aiSessions;
+    const sm = aiFindSession(aiSessionsActive);
+    if (sm && r.session) { sm.title = r.session.title || '新对话'; sm.preview = '还没有消息'; sm.message_count = 0; }
+  }
+  aiRender();
+  aiRenderSessionList();
+  aiUpdateSessionBadge();
+  if (typeof toast === 'function') toast('当前对话已清空');
 }
 function aiMode() { return aiCfg && aiCfg.mode === 'operate' ? 'operate' : 'chat'; }
 function aiWebMode() {
@@ -1447,7 +1777,7 @@ async function aiSendChat(value) {
   try {
     const r = await api('/api/ai/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ messages: aiHistory, mode: 'chat', web_search: webMode, think: thinkMode })
+      body: JSON.stringify({ messages: aiHistory.slice(-20), mode: 'chat', web_search: webMode, think: thinkMode })
     });
     aiBusy = false;
     if (r && r.ok) {
@@ -1464,7 +1794,7 @@ async function aiSendChat(value) {
         count: Number(r.search.count) || 0
       };
       aiHistory.push(item);
-      aiHistory = aiHistory.slice(-20);
+      aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
       aiSave();
       if (r.search && r.search.used) aiSetState('已联网 · ' + (r.backend === 'api' ? 'API' : '本地') + '就绪', 'on');
       else if (r.backend === 'api') aiSetState('API 就绪', 'on');
@@ -1478,7 +1808,7 @@ async function aiSendChat(value) {
     aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 服务，请稍后重试。' });
     aiSetState('连接失败', 'off');
   }
-  aiHistory = aiHistory.slice(-20);
+  aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
   aiSave();
   aiRender();
   aiUsing = false;
@@ -1559,7 +1889,7 @@ async function aiRequestPlan(value) {
     aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 操作层服务。' });
     aiSetState('连接失败', 'off');
   }
-  aiHistory = aiHistory.slice(-20);
+  aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
   aiSave();
   aiRender();
   aiRenderPlanCard();
@@ -1568,10 +1898,28 @@ async function aiRequestPlan(value) {
   if (input) input.focus();
 }
 
+async function aiDeliverTaskMessage(sessionId, msg) {
+  if (sessionId && sessionId !== aiSessionsActive && aiSessionsActive) {
+    const r = await aiSessionPost({ action: 'append', id: sessionId, messages: [msg] });
+    if (r && r.ok) {
+      aiSessions = r.sessions || aiSessions;
+      aiRenderSessionList();
+      aiUpdateSessionBadge();
+      return true;
+    }
+  }
+  aiHistory.push(msg);
+  aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
+  aiSave();
+  aiRender();
+  aiRenderSessionList();
+  return true;
+}
+
 function aiWatchOperate(jobId) {
   if (!jobId) return;
   if (aiOperateWatch && aiOperateWatch.timer) clearTimeout(aiOperateWatch.timer);
-  const token = { id: jobId, timer: null, done: false };
+  const token = { id: jobId, timer: null, done: false, sessionId: aiSessionsActive };
   aiOperateWatch = token;
   const tick = async () => {
     if (aiOperateWatch !== token || token.done) return;
@@ -1586,19 +1934,18 @@ function aiWatchOperate(jobId) {
         return;
       }
       token.done = true;
+      let msg = null;
       if (job.status === 'done') {
-        aiHistory.push({ role: 'assistant', content: '操作任务完成：' + (job.summary || '已完成'), action: 'goto-ai' });
+        msg = { role: 'assistant', content: '操作任务完成：' + (job.summary || '已完成'), action: 'goto-ai' };
         aiSetState('操作完成', 'on');
       } else if (job.status === 'cancelled') {
-        aiHistory.push({ role: 'assistant', content: '操作任务已取消：' + (job.summary || '任务已取消'), action: 'goto-ai' });
+        msg = { role: 'assistant', content: '操作任务已取消：' + (job.summary || '任务已取消'), action: 'goto-ai' };
         aiSetState('已取消', 'off');
       } else {
-        aiHistory.push({ role: 'assistant', content: '⚠️ 操作任务未完成：' + (job.error || job.summary || '未知错误'), action: 'goto-ai' });
+        msg = { role: 'assistant', content: '⚠️ 操作任务未完成：' + (job.error || job.summary || '未知错误'), action: 'goto-ai' };
         aiSetState('操作失败', 'off');
       }
-      aiHistory = aiHistory.slice(-20);
-      aiSave();
-      aiRender();
+      await aiDeliverTaskMessage(token.sessionId, msg);
       aiRenderSheet();
       return;
     }
@@ -1640,7 +1987,7 @@ async function aiSendOperate(value) {
     aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 操作层服务。' });
     aiSetState('连接失败', 'off');
   }
-  aiHistory = aiHistory.slice(-20);
+  aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
   aiSave();
   aiRender();
   updateIsland();
@@ -1652,7 +1999,7 @@ async function aiSend(text) {
   const value = String(text || '').trim();
   if (!value || aiBusy) return;
   aiHistory.push({ role: 'user', content: value });
-  aiHistory = aiHistory.slice(-20);
+  aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
   aiSave();
   if (aiMode() === 'operate') return aiSendOperate(value);
   return aiSendChat(value);
@@ -2050,7 +2397,7 @@ function bindAIAssistant() {
       aiRenderPlanCard();
       if (p) {
         aiHistory.push({ role: 'assistant', content: '已取消执行计划：' + (p.goal || '') + '（未执行任何操作）。' });
-        aiHistory = aiHistory.slice(-20);
+        aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
         aiSave();
         aiRender();
       }
@@ -2075,7 +2422,7 @@ function bindAIAssistant() {
         aiPendingPlan = null;
         aiRenderPlanCard();
         aiHistory.push({ role: 'assistant', content: '已确认执行计划：' + (p.goal || '') + '\n' + (r.reply || 'AI 会在隔离的 AI 工作台里执行；可在本窗口和灵动岛查看进度与当前步骤。'), action: 'goto-ai' });
-        aiHistory = aiHistory.slice(-20);
+        aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
         aiSave();
         aiRender();
         aiSetState('任务已启动', 'busy');
@@ -2096,13 +2443,35 @@ function bindAIAssistant() {
       aiSetState('连接失败', 'off');
     }
   });
-  const clear = document.getElementById('aiClear');
-  if (clear) clear.addEventListener('click', () => {
-    aiHistory = [];
-    aiSave();
-    aiRender();
-    toast('对话已清空');
+  const sessionsBtn = document.getElementById('aiSessionsBtn');
+  if (sessionsBtn) sessionsBtn.addEventListener('click', () => aiToggleSessionsPanel());
+  const sessionCurrent = document.getElementById('aiSessionCurrent');
+  if (sessionCurrent) sessionCurrent.addEventListener('click', () => aiToggleSessionsPanel());
+  const sessionsPanel = document.getElementById('aiSessionsPanel');
+  if (sessionsPanel) sessionsPanel.addEventListener('click', async e => {
+    if (e.target.closest('#aiSessionNew')) { await aiSessionNew(); return; }
+    if (e.target.closest('#aiSessionExport')) { aiExportSession(); return; }
+    if (e.target.closest('#aiSessionClose')) { await aiToggleSessionsPanel(false); return; }
+    if (e.target.closest('#aiSessionRenameSave')) { await aiSessionRenameSave(); return; }
+    if (e.target.closest('#aiSessionRenameCancel')) { aiSessionRenameCancel(); return; }
+    const openB = e.target.closest('[data-ai-session-open]');
+    if (openB) { await aiSessionSwitch(openB.dataset.aiSessionOpen); return; }
+    const pinB = e.target.closest('[data-ai-session-pin]');
+    if (pinB) { await aiSessionPin(pinB.dataset.aiSessionPin); return; }
+    const renB = e.target.closest('[data-ai-session-rename]');
+    if (renB) { aiSessionRenameStart(renB.dataset.aiSessionRename); return; }
+    const delB = e.target.closest('[data-ai-session-del]');
+    if (delB) { await aiSessionDelete(delB.dataset.aiSessionDel); return; }
   });
+  const sessSearch = document.getElementById('aiSessionSearch');
+  if (sessSearch) sessSearch.addEventListener('input', e => { aiSessionSearch = e.target.value || ''; aiRenderSessionList(); });
+  const sessRenameInput = document.getElementById('aiSessionRenameInput');
+  if (sessRenameInput) sessRenameInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); aiSessionRenameSave(); }
+    else if (e.key === 'Escape') { aiSessionRenameCancel(); }
+  });
+  const clear = document.getElementById('aiClear');
+  if (clear) clear.addEventListener('click', () => { aiClearActiveConversation(); });
   const sheetBtn = document.getElementById('aiOpenSheet');
   if (sheetBtn) sheetBtn.addEventListener('click', () => {
     const s = document.getElementById('aiSheet');
@@ -2245,7 +2614,7 @@ async function aiRerunTask(goal) {
     });
     if (r && r.ok) {
       aiHistory.push({ role: 'assistant', content: '已重跑历史任务：' + g + '\n' + (r.reply || 'AI 会在隔离的 AI 工作台里执行；可在本窗口和灵动岛查看进度与当前步骤。'), action: 'goto-ai' });
-      aiHistory = aiHistory.slice(-20);
+      aiHistory = aiHistory.slice(-AI_MSG_LIMIT);
       aiSave();
       aiRender();
       aiSetState('任务已启动', 'busy');
@@ -2280,8 +2649,9 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.63</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.64</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
+        <button type="button" class="ai-toolbtn" id="aiSessionsBtn" aria-expanded="false" aria-label="对话记录" title="对话记录（多会话）">${icon('note')}<span>对话</span><b class="ai-sess-count" id="aiSessionCount">0</b></button>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
       </div>
@@ -2293,7 +2663,25 @@ async function openAssistant() {
         <button type="button" class="ai-chip" id="aiWebToggle" data-mode="auto" title="联网搜索：自动">🌐 <span>联网·自动</span></button>
         <button type="button" class="ai-chip" id="aiThinkToggle" data-mode="auto" title="深度思考：自动">⚡ <span>思考·自动</span></button>
         <button type="button" class="ai-chip" id="aiPlanToggle" data-mode="off" title="先预览计划：已关闭" style="display:none">🧭 <span>先预览计划</span></button>
+        <button type="button" class="ai-chip ai-session-chip" id="aiSessionCurrent" aria-label="当前对话：新对话" title="当前对话">💬 新对话</button>
         <span class="ai-mode-hint" id="aiModeHint"></span>
+      </div>
+      <div class="ai-sessions" id="aiSessionsPanel" hidden>
+        <div class="ai-sess-head">
+          <b>对话记录 <em id="aiSessionTotal">0</em></b>
+          <span class="ai-sess-head-acts">
+            <button type="button" id="aiSessionNew" aria-label="新建对话">＋ 新对话</button>
+            <button type="button" id="aiSessionExport" aria-label="导出当前对话">导出</button>
+            <button type="button" id="aiSessionClose" aria-label="收起对话列表">收起</button>
+          </span>
+        </div>
+        <div class="ai-sess-search"><input id="aiSessionSearch" type="search" maxlength="80" placeholder="搜索对话标题或内容…" aria-label="搜索对话" autocomplete="off"></div>
+        <div class="ai-sess-rename" id="aiSessionRenameWrap" hidden>
+          <input id="aiSessionRenameInput" type="text" maxlength="40" placeholder="输入新的对话标题" aria-label="对话新标题" autocomplete="off">
+          <button type="button" id="aiSessionRenameSave" aria-label="保存对话标题">保存</button>
+          <button type="button" id="aiSessionRenameCancel" aria-label="取消重命名">取消</button>
+        </div>
+        <div class="ai-sess-list" id="aiSessionList" role="list" aria-label="对话列表"></div>
       </div>
       <div class="ai-plan-card" id="aiPlanCard" hidden></div>
       <div class="ai-task-card" id="aiTaskCard" hidden></div>
@@ -2310,9 +2698,14 @@ async function openAssistant() {
   aiUsing = false;
   aiModelReady = false;
   if (aiLoadWatch) stopAiLoadWatch();
+  aiSessionPanelOpen = false;
+  aiSessionSearch = '';
+  aiSessionRenameId = '';
   bindAIAssistant();
   aiStartTaskCardWatch();
+  await aiEnsureSessions();
   aiRender();
+  aiRenderSessionList();
   await aiRefreshConfig();
   aiUpdateModeUI();
   aiRender();
@@ -5628,7 +6021,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.63 · Zora</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.64 · Juno</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -5641,7 +6034,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.63'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.64'}</span>`, noArrow: true });
   },
 };
 
@@ -6990,7 +7383,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.63 · Zora</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.64 · Juno</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -10263,7 +10656,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.63')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.64')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

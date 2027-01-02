@@ -99,7 +99,7 @@
 - **截图与官网**：`screenshots/v4.62/` 16 张真实 QEMU 1920×1080 PNG；官网 9 张 `v462-*.webp`；site/index.html、SITE.md、_redirects 已切到 v4.62 Release。
 - **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.62 （latest，资产 `.zip.001` 1,468,006,400 B digest `0527710692bdd4f82bb1b7016601ca13776ca188b6fa01f7c3606b668e684432`、`.zip.002` 1,077,036,536 B digest `cf5341f6cf9e18de813752f336c7411ef77f6a76e7ea1f302dc36e5076d99926`、`SHA256.txt` 456 B digest `ac479024568476a74b67ec7ec30339ddc39ce783e4b28966384d458f04c2c9c7`，均与本地一致）；main `af2062e` + 收尾提交，tag `v4.62`，gh-pages `5ca0b81`；双备份 `/home/user/Doubao/ploxOS-backup/v4.62/` 与 `/home/user/workplace_backup/ploxOS-v4.62-20270102/` 及 LATEST 完成；site.zip 2,797,613 B SHA256 `d76464802c5379ba150f0bc47916e5872b0bf10f7825dafa0daa5a975c1bb783`；Cloudflare Pages 仍需 Dashboard 手动上传 v4.62 site.zip。
 
-## 当前版本：v4.63（Zora · AI 任务计划预览与执行确认 · 已验收并发布）
+## 上一版本：v4.63（Zora · AI 任务计划预览与执行确认 · 已验收并发布）
 
 目标：回到 AI 桌面操作层主线，为 AI 操作任务增加「先预览计划、再确认执行」与运行中取消能力，提升自动化透明度与可控性，同时不破坏规则快路径与既有五阶段流程。
 
@@ -118,6 +118,44 @@
 - **产物**：ISO `ploxOS-v4.63-amd64.iso` 2,558,547,968 B SHA256 `e84677f9c31b8b5d82554745b64304e396158e149a379e531f291bf310436a08`（BIOS+UEFI 双入口，卷标 `NOVAOS_V4`）；squashfs 2,449,514,496 B SHA256 `40b31804e01ae508b5851735152d17aae96b0518be9db3a0ffd4c2057523985f`；zip 2,545,623,069 B SHA256 `18d88b77611c6d15cd99ebbb4a5f2de1f309b80df59076c9bea775cad0f4e05e`；`.001` 1,468,006,400 B SHA256 `a6ce1122587f59a9ccf533362b0947e01decfe72ad2dc902d3e89766b9dd7b92`、`.002` 1,077,616,669 B SHA256 `1c3779a1a4e705a5a721d90da2be986104227228f504b10c5be2277fd0894e21`；site.zip 3,012,514 B SHA256 `6f73f3ddddf69fc6a3fde512f80c863d42886b0644316990d4de5a16ea0e83de`；docs.zip（重新归档最终 docs/，校验见 LATEST）；src.zip 3,652,662 B SHA256 `88388667bcb56db86a5655eab0fc5c7ed1a9c51ec0649a7e450d48f5df0e458e`。
 - **截图与官网**：`screenshots/v4.63/` 21 张真实 QEMU 1920×1080 PNG（含 16/17 干净重拍）；官网新增 5 张 `v463-*.webp`，site/index.html、SITE.md、_redirects、sitemap 已切到 v4.63 Zora Release。
 - **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.63 （id `507268251`，latest，2027-01-02T05:18:54Z；资产 `.zip.001` 1,468,006,400 B digest `a6ce1122...`、`.zip.002` 1,077,616,669 B digest `1c3779a1...`、`SHA256.txt` 456 B digest `a6935322...`，均与本地一致）；main `5ee532c` + docs 收尾提交，tag `v4.63`（tag object `3a7f7aad...`），gh-pages `accf330`；双备份 `/home/user/Doubao/ploxOS-backup/v4.63/` 与 `/home/user/workplace_backup/ploxOS-v4.63-20270102/` 及 LATEST 完成；site.zip 3,012,514 B SHA256 `6f73f3ddddf69fc6a3fde512f80c863d42886b0644316990d4de5a16ea0e83de`；Cloudflare Pages 仍需 Dashboard 手动上传 v4.63 site.zip。
+
+## 上一版本：v4.64（Juno · AI 多会话对话中心与本地持久化 · 已验收并发布）
+
+目标：在 v4.63「先计划、再确认、可取消」基础上，把 AI 提问窗口从单一会话流升级为完整的本地多会话对话中心：用户可并行保留多个对话、随时切换与回顾，重启后仍在；为后续 AI 桌面操作层与知识问答提供会话基础。
+
+功能范围：
+1. **本地持久化会话 API**：`plox_ai.py` 新增 `ai_sessions_list(q)` / `ai_sessions_action(data)`，持久化到 `~/.config/ploxos/ai-sessions.json`（原子写入、0600，`PLOXOS_AI_SESSIONS_FILE` 可覆盖测试）；支持 `create/save/append/rename/pin/activate/delete/clear` 动作；最多 30 个会话、每个 100 条消息，单条消息上限 8000 字符；清洗角色/来源（仅 http/https）/搜索状态；自动标题取首条用户消息（28 字截断），首次用户消息到来时自动命名；置顶优先、最近更新排序；`q` 关键词搜索标题/预览/全部消息内容；删除当前会话自动切到下一个置顶/最近会话，无会话时返回 `active_id=""`；`append` 用于后台任务完成通知追加到发起会话而不切换当前会话。
+2. **API 路由与能力发现**：新增 `GET /api/ai/sessions`（列出摘要 + `active` 完整消息 + `active_id`）与 `POST /api/ai/sessions`（动作）；`ai_capabilities.endpoints` 31 → 32，新增 `agent.sessions=true`、`agent.session_persistence=true`。
+3. **AI 提问窗口多会话 UI**：header 新增「对话」按钮与计数；modebar 新增当前对话标签（`当前对话：标题`，点击也可展开）；面板 `#aiSessionsPanel` 提供「＋ 新对话」「导出」（当前对话导出 Markdown）「收起」、搜索框、内联重命名输入与保存/取消、会话列表（置顶优先、当前高亮、消息数+预览）；每行按钮「切换对话」「置顶/取消置顶」「重命名」「删除」。
+4. **会话状态与兼容**：每个会话独立保留消息、联网来源、搜索元信息、`goto-ai`/`plan` 动作；旧版 `nova.ai.history` 单会话 localStorage 首次打开自动迁移为第一个持久化会话；单会话保留消息上限 20 → 40，发送模型上下文仍取最近 20 条；任务完成通知按任务发起会话投递（`aiDeliverTaskMessage` + `append`）；切换会话清空待确认计划卡片；回答进行中禁止切换/新建/删除当前会话；清空按钮改为清空当前会话并重置标题，不影响其他会话。
+5. **测试与验证**：新增 `tests/test_v464_ai_sessions.py` 覆盖创建/保存/追加/置顶/搜索/重命名/激活/删除/清空/上限淘汰/净化/损坏恢复/写入失败/路由与能力/UI 标记/版本 4.64 Juno；既有版本断言更新为 4.64 / Juno / 32 endpoints；全量单测通过；rootfs 同步、zstd-12 squashfs 与 ISO 重建并校验 BIOS+UEFI；`ploxOS-hosttest/verify_v464.py` 在 QEMU/OVMF 真实镜像回归 v4.59–v4.63 并新增多会话 UI 验证：打开面板、新建对话、第二对话发送计划预览并取消、置顶、重命名、搜索过滤、切换加载历史、删除非活动、删除活动自动回退、切桌面重开窗口后持久化恢复、配置文件 0600；保存真实截图。
+- 验收标准：单测全过 + 真机 0 失败；生成 CHANGELOG/REPORT/AUTO-PROGRESS-v4.64、zip/分卷/SHA256、双备份、GitHub Release v4.64 与官网同步。
+- 验证方法：`verify_v464.py`（在 v4.63 脚本 70 项基础上扩展会话测试）；检查 `/home/nova/.config/ploxos/ai-sessions.json` 权限 600 与 API 状态。
+- 风险与回滚：会话文件采用临时文件 + fsync + `os.replace` 原子写入，损坏时重置为空不阻塞 AI 功能；删除当前会话自动回退到剩余会话；任务完成通知投递到发起会话避免串话；若真机失败保留已发布 v4.63 并记录证据，不得虚报；跨轮未完成时在 AUTO-PROGRESS-v4.64 记录检查点与下一轮最小动作。
+
+### 本轮启动记录（2027-01-02 15:34）
+
+- 版本：v4.64（Juno · AI 多会话对话中心与本地持久化）
+- 假设：v4.63（Zora）已验收发布并双备份；新版本代号 Juno 未在历史版本使用；`plox_ai.py` 历史持久化与 `plox_ai.ai_history` 模式可复用。
+- 目标：实现后端 `ai_sessions_*` + `/api/ai/sessions`、AI 提问窗口多会话面板（新建/切换/置顶/重命名/搜索/删除/导出/清空当前）与旧单会话迁移；完成单测、rootfs、ISO、QEMU 真机验证与截图后打包、双备份、GitHub Release v4.64 与官网同步。
+- 验收：`verify_v464.py` 在最终 ISO 上 0 失败并保存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
+- 风险：会话持久化写入失败不得影响对话；旧 localStorage 迁移只执行一次；删除活动会话与后台任务完成通知不得串话或丢失；若真机失败保留 v4.63 已发布版本并记录证据。
+
+### v4.64 验收结果（2027-01-02）
+
+- **单测**：新增 `tests/test_v464_ai_sessions.py` 4 项；既有测试版本断言更新 4.64 / Juno / 32 endpoints；全量 **173 tests OK**（`/tmp/v464-unittest-pre.log`、`/tmp/v464-unittest-pre2.log`、回填 zip_bytes 后 `/tmp/v464-unittest-final.log`）。
+- **真机**：`verify_v464.py` 在最终 ISO 上 **81/81 PASS，VERIFY_RC=0**（`/tmp/v464-verify.log`、`/tmp/v464-verify/report.json`）：`SHELL_READY after 85 s`；version=4.64、endpoints=32（含 `/api/ai/sessions`）、`/etc/issue` 为 `ploxOS v4.64 (Juno) — x86_64`；v4.59–v4.63 全套回归（存储卡片轮播、此电脑多卷、多标签、批量重命名三模式与冲突、剪贴板/拖拽/快捷键、计划预览/取消/确认/取消任务/直接规则任务）全部通过；多会话：面板 1 个会话 11 条消息、`ai-sessions.json` 权限 `600 2199`、新建第二对话并取消「打开计算器」计划（3 条 / A 11 条无串话）、置顶、重命名「计算器计划」、搜索「自我介绍」过滤 1/2、切换回 A 加载 11 条历史并显示当前对话 chip、删除非活动 B、新建 C 后删除活动 C 自动回退 A、切到 AI 工作台再切回并重开 AI 提问窗口后面板仍恢复 1 个置顶会话 11 条消息。
+- **产物**：ISO `ploxOS-v4.64-amd64.iso` **2,558,560,256 B** SHA256 `bd7bbe129bd296385af576ffd958a9b7035a5347ca41c5339d130711d5dccd5f`（BIOS+UEFI 双入口）；squashfs **2,449,526,784 B** SHA256 `51efd7fd9d09b86846ba17d730f077f1c986a3bdb63e064f622e5d9aa85ab705`；zip **2,545,633,684 B** SHA256 `99fab1cbb809301913302723cc105f282f4a6488a17022fcbe4c5e33a0c50288`；`.001` 1,468,006,400 B SHA256 `edbe37003b0604450dd03a2ed4ad37340fcd5d882b04c9a186c989581c183f1c`、`.002` 1,077,627,284 B SHA256 `c858d184cedfb9a70d1fef456da79310a380ec67ebba5d965072cc625e131a7f`（拼接 SHA256 与完整 zip 一致）。
+- **截图**：`screenshots/v4.64/` 26 张 1920×1080 PNG；官网 5 张 `v464-*.webp`。
+- **已知说明**：环境初始缺少 QEMU/OVMF，已通过 Aliyun 镜像源安装；ISO 内嵌 `update.json` zip_bytes=0，磁盘 rootfs 与仓库回填 2545633684；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.64-site.zip`。
+
+## 计划下一版本：v4.65（Kestrel · AI 对话中心增强：服务端全文搜索、会话备份与消息操作 · 规划中）
+
+目标：在 v4.64 多会话对话中心基础上，让历史会话真正可检索、可迁移、可复用：
+- **服务端全文搜索**：AI 提问窗口搜索改用 `GET /api/ai/sessions?q=`，对标题、预览与全部消息内容检索，返回每条会话匹配片段与命中数；面板展示命中片段并高亮关键词，支持清空/防抖与 0 结果提示。
+- **会话备份与恢复**：新增会话全量导出（JSON 文件下载，携带版本/时间/会话列表）与导入接口（`POST /api/ai/sessions` 新动作 `import`，校验结构、按上限截断并净化），面板提供「导出全部 / 导入备份」入口；导入不破坏当前会话或明确确认覆盖策略。
+- **消息级操作**：每条助手消息提供「复制」按钮；用户消息提供「重新发送」或「编辑后重发」；支持删除单条消息或清空当前会话的确认交互，保持会话持久化一致。
+- **验收**：新增 `tests/test_v465_search_backup.py`；全量单测通过；`verify_v465.py` 在 QEMU/OVMF 真实 ISO 上回归 v4.64 多会话并验证服务端全文搜索命中、导出/导入备份往返、消息复制/删除/重发；截图、zstd-12 squashfs/ISO、zip 分卷、双备份、Release v4.65 与官网同步。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 
@@ -156,3 +194,4 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 验收：`verify_v463.py` 在最终 ISO 上 0 失败并存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
 - 风险：计划预览必须零副作用；取消需终止代理进程并让前端轮询收敛；若真机失败保留 v4.62 已发布版本并记录证据，不虚报。
 - 2027-01-02 13:15：v4.63（Zora）完成 AI 任务计划预览与执行确认、运行中任务取消；169 项单测与 QEMU/OVMF 真机 70/70 通过（首轮验证脚本计划行匹配遗漏已修复，代号由 Zephyr 改为 Zora 避开 v4.24）；完成 squashfs/ISO/zip/分卷/site.zip/docs.zip/src.zip、官网更新与双备份，进入 GitHub Release v4.63 发布。
+- 2027-01-02：v4.64（Juno）完成 AI 多会话对话中心与本地持久化，173 项单测与 QEMU/OVMF 真机 81/81 通过，完成打包、双备份、GitHub Release v4.64 与官网同步；规划下一版本 v4.65「AI 对话中心增强：服务端全文搜索、会话备份与消息操作」。

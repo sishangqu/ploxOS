@@ -1,14 +1,14 @@
 {
-  "version": "4.63",
-  "name": "Zora",
+  "version": "4.64",
+  "name": "Juno",
   "date": "2027-01-02",
-  "notes": "v4.63（Zora）：AI 任务计划预览与执行确认、任务取消——新增只读 POST /api/ai/plan（规则计划/模型动态计划，步骤含应用、目标路径、写入/只读与风险等级），AI 提问窗口操作模式可开启「先预览计划」，先展示计划卡片再确认执行或取消，计划预览不创建任务、不写历史、不改文件；确认后经 /api/ai/operate plan_id 进入隔离 AI 工作台执行；主桌面任务卡、AI 提问窗口与 AI 工作台支持取消运行中任务（POST /api/ai/operate/cancel，终止代理进程、状态 cancelled 并记录历史）；保留 v4.62 文件管理器多标签页、批量重命名（查找替换/前缀/后缀/连续编号/保留扩展名/实时预览）、v4.61 批量/复制/移动/拖拽/冲突保留两者/回收站、v4.60 搜索排序/新建/重命名/属性/回收站、v4.59 Windows 风格此电脑多磁盘与桌面存储卡片轮播，以及主桌面 AI 窗口、任务历史、灵动岛与 /home/user 路径归一化。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.63",
+  "notes": "v4.64（Juno）：AI 多会话对话中心——新增本地持久化会话 API GET/POST /api/ai/sessions（创建、保存、切换、重命名、置顶、删除、清空，列表置顶优先与最近更新排序、关键词搜索、最多 30 个对话/每个 100 条消息，原 v4.63 单会话历史首次打开自动迁移）；主桌面 AI 提问窗口新增「对话」按钮与当前对话标签，面板内可新建对话、切换历史对话、置顶/取消置顶、重命名、删除、搜索与导出 Markdown；每个对话独立保留消息、联网来源与搜索状态，关闭重开窗口或重启系统后仍在；单会话保留消息上限从 20 提升到 40，发送模型上下文仍取最近 20 条；保留 v4.63 计划预览/执行确认/任务取消、v4.62 文件管理器多标签与批量重命名（查找替换/前缀/后缀/连续编号/保留扩展名/实时预览）、v4.61 批量/复制/移动/拖拽/冲突保留两者/回收站、v4.60 搜索排序/新建/重命名/属性/回收站、v4.59 此电脑多磁盘与桌面存储卡片轮播，以及任务历史、灵动岛与 /home/user 路径归一化。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.64",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.63"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.64"
   },
-  "zip_bytes": 2545623069
+  "zip_bytes": 2545633684
 }
