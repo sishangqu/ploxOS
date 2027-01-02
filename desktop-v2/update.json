@@ -1,14 +1,14 @@
 {
-  "version": "4.61",
-  "name": "Xenia",
+  "version": "4.62",
+  "name": "Yuki",
   "date": "2027-01-02",
-  "notes": "v4.61（Xenia）：文件管理器批量操作与拖拽复制/移动——支持 Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除，工具栏/右键/批量栏支持批量复制、剪切、复制路径、移入回收站，以及回收站批量恢复与永久删除所选；新增剪贴板 Ctrl+C/Ctrl+X/Ctrl+V 跨目录/跨卷复制与移动（同卷直接 rename，跨卷先复制校验成功再删除源），拖拽行到文件夹、侧栏快速访问或已挂载磁盘完成移动，按住 Ctrl 拖拽复制；目标同名时弹出冲突选择（保留两者自动重命名 / 跳过 / 覆盖确认），批量接口逐项汇报成功失败；键盘快捷键 ↑↓ 选择、Enter 打开、F2 重命名、Delete 移入回收站、Ctrl+C/X/V、Ctrl+A、Esc、Backspace 上一级；新增 POST /api/fs/batch（trash/copy/move）与 /api/fs/trash/batch（restore/delete），严格校验路径、符号链接与自身子目录；保留 v4.60 文件管理器搜索排序/新建/重命名/属性/回收站，v4.59 Windows 风格此电脑多磁盘逐层浏览与桌面存储卡片轮播，以及任务历史、主桌面任务卡、灵动岛与 /home/user 路径归一化。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.61",
+  "notes": "v4.62（Yuki）：文件管理器多标签页与批量重命名——支持 Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab/Shift+Ctrl+Tab 切换标签、点击标签切换、复制当前路径为新标签；每个标签独立保存当前路径、后退/前进历史、搜索/排序/隐藏文件/递归视图状态；关闭最后一个标签保留当前目录并回到单标签空态；批量重命名支持查找替换、前缀/后缀、连续编号（起始值/位数/保留扩展名），实时旧名→新名预览，非法名/重复名/已存在同名项目即时提示；新增 POST /api/fs/batch-rename，全量预检后两阶段落盘，拒绝符号链接、受保护路径与覆盖既有目标，支持同批交换/链式改名与失败回滚并逐项返回结果；保留 v4.61 文件管理器多选/剪贴板/复制/剪切/粘贴/移动/拖拽/冲突策略/保留两者/快捷键，v4.60 搜索排序/新建/重命名/属性/回收站，v4.59 Windows 风格此电脑多磁盘与桌面存储卡片轮播，以及主桌面 AI 窗口、任务历史、灵动岛与 /home/user 路径归一化。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.62",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.61/ploxOS-v4.61-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.61/ploxOS-v4.61-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.61/ploxOS-v4.61-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.61"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.62"
   },
-  "zip_bytes": 2545046065
+  "zip_bytes": 2545042936
 }

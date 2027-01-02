@@ -1,4 +1,4 @@
-/* ploxOS v4.61 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
+/* ploxOS v4.62 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;
@@ -1633,7 +1633,7 @@
       return;
     }
     if (d.type === 'prefs-patch' && d.patch && typeof d.patch === 'object') {
-      // v4.61：设置 iframe 只提交变更的偏好键；主壳合并写入 localStorage 并重载 SET_PREFS、重置自动锁屏计时器。
+      // v4.62：设置 iframe 只提交变更的偏好键；主壳合并写入 localStorage 并重载 SET_PREFS、重置自动锁屏计时器。
       try {
         const cur = JSON.parse(localStorage.getItem('nova.prefs') || '{}') || {};
         Object.assign(cur, d.patch);

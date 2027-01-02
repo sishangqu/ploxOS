@@ -2885,7 +2885,7 @@ html[data-theme="dark"] .aitc-src{color:#b8c5ff}
 .fm-prop-row span{flex:none;width:74px;color:var(--ink3)}
 .fm-prop-row b{flex:1;min-width:0;font-weight:500;color:var(--ink);word-break:break-all}
 
-/* ---------- v4.61 Xenia：文件管理器批量操作、剪贴板、冲突选择与拖拽 ---------- */
+/* ---------- v4.62 Yuki：文件管理器批量操作、剪贴板、冲突选择与拖拽 ---------- */
 .fm-batchbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:none;border:1px solid var(--stroke);border-radius:12px;background:var(--card2);padding:6px 10px;font-size:11px;color:var(--ink2)}
 .fm-batch-main{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 260px}
 .fm-batch-main svg{width:13px;height:13px;color:#5b6cff;flex:none}
@@ -2913,7 +2913,52 @@ html[data-theme="dark"] .fm-choice:hover{background:rgba(255,255,255,.08)}
 html[data-theme="dark"] .fm-choice.primary{background:linear-gradient(135deg,rgba(91,139,255,.20),rgba(124,92,255,.14))}
 html[data-theme="dark"] .fm-choice.danger b{color:#ff8a8a}
 
-/* v4.61 指针拖拽（自定义 pointer 事件，WebKitGTK/QEMU 与语义 drag 均稳定） */
+/* v4.62 指针拖拽（自定义 pointer 事件，WebKitGTK/QEMU 与语义 drag 均稳定） */
 .frow[data-fm-drag] { -webkit-user-select: none; user-select: none; }
 .frow[data-fm-drag].dragging { opacity: .55; }
 body.fm-dragging, body.fm-dragging * { cursor: grabbing !important; }
+
+/* ---------- v4.62 Yuki：文件管理器多标签页与批量重命名 ---------- */
+.fm-tabs{display:flex;align-items:center;gap:6px;flex:none;min-width:0;padding:1px 1px 0}
+.fm-tabstrip{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;padding-bottom:1px}
+.fm-tabstrip::-webkit-scrollbar{display:none}
+.fm-tab{display:inline-flex;align-items:center;min-width:0;max-width:190px;flex:none;border:1px solid var(--stroke);border-radius:11px 11px 8px 8px;background:var(--card2);color:var(--ink2);transition:.15s}
+.fm-tab:hover{border-color:rgba(91,108,255,.38);color:var(--ink)}
+.fm-tab.on{background:linear-gradient(135deg,rgba(91,139,255,.15),rgba(124,92,255,.10));border-color:rgba(91,108,255,.46);color:var(--ink);box-shadow:0 3px 10px rgba(91,108,255,.10)}
+.fm-tab-main{border:0;background:transparent;color:inherit;font:inherit;font-size:11.5px;font-weight:600;padding:6px 4px 6px 10px;min-width:0;cursor:pointer;display:flex;align-items:center;gap:5px}
+.fm-tab-main::before{content:"";width:7px;height:7px;border-radius:50%;background:rgba(120,140,175,.5);flex:none}
+.fm-tab.on .fm-tab-main::before{background:linear-gradient(135deg,#5b8bff,#7c5cff);box-shadow:0 0 0 2px rgba(91,108,255,.14)}
+.fm-tab-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-tab-close{border:0;background:transparent;color:var(--ink3);font:inherit;font-size:14px;line-height:1;width:22px;height:26px;border-radius:7px;cursor:pointer;flex:none;display:grid;place-items:center;padding:0}
+.fm-tab-close:hover{background:rgba(214,69,69,.12);color:#c53030}
+.fm-tabs-actions{display:inline-flex;align-items:center;gap:4px;flex:none}
+.fm-tab-add{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--stroke);background:transparent;color:var(--ink2);border-radius:9px;padding:5px 8px;font:inherit;font-size:10.5px;cursor:pointer;white-space:nowrap}
+.fm-tab-add:hover{color:var(--ink);border-color:rgba(91,108,255,.45);background:var(--card2)}
+.fm-tab-add svg{width:12px;height:12px}
+.fm-rename-dialog{width:min(560px,100%);max-height:calc(100vh - 40px);overflow:auto}
+.fm-rename-modes{display:flex;gap:5px;flex-wrap:wrap}
+.fm-rename-mode{border:1px solid var(--stroke);background:var(--card2);color:var(--ink2);border-radius:10px;padding:6px 10px;font:inherit;font-size:11.5px;cursor:pointer}
+.fm-rename-mode:hover{color:var(--ink);border-color:rgba(91,108,255,.35)}
+.fm-rename-mode.on{background:rgba(91,108,255,.14);border-color:rgba(91,108,255,.48);color:var(--ink);font-weight:650}
+.fm-rename-fields{display:flex;flex-direction:column;gap:8px}
+.fm-rename-pane{display:flex;flex-direction:column;gap:8px}
+.fm-rename-pane[hidden]{display:none}
+.fm-rename-numrow{display:flex;gap:8px}
+.fm-rename-numrow .fm-dialog-field{flex:1;min-width:0}
+.fm-rename-preview-wrap{border:1px solid var(--stroke);border-radius:12px;background:var(--card2);overflow:hidden}
+.fm-rename-summary{font-size:10.5px;color:var(--ink3);padding:6px 10px;border-bottom:1px solid rgba(120,140,175,.14)}
+.fm-rename-preview{display:flex;flex-direction:column;max-height:150px;overflow:auto}
+.fm-rename-row{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:11px;line-height:1.45;border-bottom:1px solid rgba(120,140,175,.09);min-width:0}
+.fm-rename-row:last-child{border-bottom:0}
+.fm-rename-old,.fm-rename-new{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-rename-old{flex:1 1 40%;color:var(--ink3);text-decoration:line-through;text-decoration-color:rgba(120,140,175,.45)}
+.fm-rename-new{flex:1.2 1 45%;color:var(--ink);font-weight:600}
+.fm-rename-arrow{color:var(--ink3);flex:none;font-size:10px}
+.fm-rename-bad{font-style:normal;font-size:9.5px;color:#c23b3b;background:rgba(214,69,69,.10);border-radius:999px;padding:1px 6px;flex:none;white-space:nowrap}
+.fm-rename-row.bad .fm-rename-new{color:#c23b3b}
+.fm-rename-error{min-height:15px;font-size:10.5px;line-height:1.45;color:#c23b3b}
+.fm-rename-error:empty{display:none}
+html[data-theme="dark"] .fm-tab.on{background:linear-gradient(135deg,rgba(91,139,255,.22),rgba(124,92,255,.16))}
+html[data-theme="dark"] .fm-rename-preview-wrap,html[data-theme="dark"] .fm-rename-mode{background:rgba(255,255,255,.05)}
+html[data-theme="dark"] .fm-rename-row.bad .fm-rename-new,html[data-theme="dark"] .fm-rename-bad,html[data-theme="dark"] .fm-rename-error{color:#ff8a8a}
+@media (max-width:600px){.fm-tabs-actions .fm-tab-add span{display:none}}

@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.61 · Xenia**
+- 桌面版本：**v4.62 · Yuki**
+- v4.62 更新：文件管理器补齐「多标签页 + 批量重命名」——支持 Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab / Shift+Ctrl+Tab 切换、点击标签切换与「复制标签」把当前路径打开为新标签；每个标签独立保存当前路径、后退/前进历史、搜索关键字（含递归）、排序与隐藏文件视图，关闭非活动标签保持当前路径，关闭最后一个标签保留当前目录并重置为单标签空态；多选后可通过工具栏或右键打开批量重命名弹窗，支持「查找替换 / 前缀后缀 / 连续编号（起始值 1–8 位/保留扩展名）」三种模式与实时旧名→新名预览，空名/非法字符/重复目标名/目录内已存在同名项目即时提示并禁用应用；新增 `POST /api/fs/batch-rename`（显式 `items` 或 `mode+paths+preview`，单批 200 项，全量预检非法名/重名/软链/受保护路径/父目录不可写/同名冲突，同批交换与链式改名允许，先同目录临时名两阶段 rename、失败回滚并逐项返回结果），`ai_capabilities.endpoints` 增至 **29 项**；164 项单测与最终 ISO QEMU/OVMF 真机 52/52 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.61 更新：文件管理器升级为「批量操作 + 剪贴板 + 拖拽 + 快捷键」——支持 Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除，工具栏/右键/批量栏可批量复制、剪切、复制路径、移入回收站，侧栏回收站支持多选、批量恢复与批量永久删除；新增剪贴板 Ctrl+C/Ctrl+X/Ctrl+V 跨目录/跨卷复制与移动（同卷 rename，跨卷先复制到 `.ploxos-stage-<hex>` 校验成功再删除源），拖拽行到文件夹、侧栏快速访问或已挂载磁盘完成移动，按住 Ctrl 拖拽复制；目标同名时弹出冲突选择（保留两者自动重命名 / 跳过 / 覆盖确认 / 取消），批量接口逐项汇报成功失败；快捷键 ↑↓/Shift+↑↓、Enter、F2、Delete、Ctrl+C/X/V、Ctrl+A、Esc、Backspace；新增 `POST /api/fs/batch`（trash/copy/move，`conflict` 策略）与 `POST /api/fs/trash/batch`（restore/delete），严格拒绝软链源、受保护路径、自身子目录与覆盖源；修复自动锁屏「永不」被桌面外壳过期偏好写回、AI 语义组合键 `ctrl+x/c/v` 不解析与 WebKitGTK 原生拖拽不稳定问题；159 项单测与最终 ISO QEMU/OVMF 真机 43/43 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.60 更新：文件管理器升级为「文件操作与目录搜索」——在「此电脑」多磁盘视图与逐层深入目录的基础上，新增目录内即时搜索（300ms 防抖、Esc 清空、可切换含子文件夹递归搜索）、按名称/大小/修改时间/类型升降序排序与显示隐藏文件开关；工具栏/右键菜单支持新建文件夹、新建文本文件、重命名（拒绝非法名、同名冲突不覆盖）、复制路径与属性弹窗（名称/类型/大小/修改时间/权限/所有者/挂载卷/完整路径）；删除改为移入回收站 `~/.local/share/ploxOS/Trash`（`items/<id>/<原文件名>` + 0600 原子 `index.json` 记录原路径/时间/大小），侧栏「回收站」支持列表、恢复（不覆盖原位置）、单条永久删除与清空；后端新增 `GET /api/fs/properties`、`GET /api/fs/trash/list`、`POST /api/fs/trash`、`/api/fs/trash/restore`、`/api/fs/trash/delete`、`/api/fs/trash/empty`、`POST /api/fs/properties`，扩展 `/api/fs/list` 支持 `hidden/q/sort/order/recursive/limit`，`/api/fs/mkdir`/`touch`/`rename` 加入严格路径校验（`/home/user`→`/home/nova` 归一化、拒绝 `..`/NUL/非法名/受保护目录、realpath 防软链逃逸、不覆盖已有目标）；旧 `/api/fs/delete` 保持 AI 适配器永久删除语义；`ai_bridge.js` 增加 DOM 变更观察加速语义目标刷新；154 项单测与最终 ISO QEMU/OVMF 真机 37/37 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷；修复 `/etc/os-release` 等系统版本标识统一到 4.60 / Wisp。
 - v4.59 更新：文件管理器升级为 **Windows 风格「此电脑」磁盘视图**——新增 `GET /api/storage/volumes`（别名 `/api/fs/volumes`）列出系统盘、数据盘、可移动盘、Live 卷与未挂载分区/整盘，提供真实容量/已用/剩余/百分比、文件系统、设备、只读与挂载状态（过滤 zram/swap 伪磁盘）；文件管理器默认打开「此电脑」，左侧快速访问 + 磁盘卷导航，右侧设备与驱动器卡片，支持后退/前进/上一级/此电脑/刷新与可点击面包屑，双击文件夹逐层深入（`此电脑 › 系统盘 › home › nova › Desktop`、`此电脑 › DATA › 文档 › ploxOS资料`），未挂载卷点击调用 `/api/disk/mount` 挂载后自动打开；桌面「存储」卡片改为 6 秒轮播全部磁盘卷（圆点/←→ 切换，不再固定根盘），点击打开当前卷或挂载未挂载卷；`GET /api/ai/history` 支持 `q/status/limit` 筛选与全量统计，新增 `POST /api/ai/history/delete` 单条删除，历史记录新增唯一 `history_id` 修复重复任务 id 串条，AI 工作台历史面板支持搜索/状态筛选/统计/详情展开/重跑/删除；148 项单测与最终 ISO QEMU/OVMF 真机 34/34 检查通过，重建 zstd squashfs、ISO、zip 与分卷。
@@ -102,13 +103,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.61-amd64.iso -boot d
+  -cdrom ploxOS-v4.62-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.61-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.62-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。
@@ -144,6 +145,18 @@ cd desktop-v2/ai
 ```
 
 `fetch-model.sh` 只下载模型，不包含 llama.cpp 运行时。发布 ISO 已内置两者，最终用户无需联网。
+
+## 文件管理器多标签页与批量重命名（v4.62）
+
+### 多标签页
+- 文件管理器顶部标签栏：`Ctrl+T` 新建（默认 `/home/nova`）、`Ctrl+W` 关闭、`Ctrl+Tab` / `Shift+Ctrl+Tab` 循环切换；支持鼠标点击标签与关闭按钮 `×`、`复制当前路径为新标签`。
+- 每个标签独立保存当前路径、后退/前进历史与搜索关键字/递归/排序/隐藏文件视图；切换标签恢复完整视图；关闭非活动标签保持当前目录与历史；关闭最后一个标签保留当前目录并重置为单标签空态（清空历史/前进栈、默认搜索排序视图）；状态仅在当前窗口会话内存中，不写磁盘。
+
+### 批量重命名
+- 多选后工具栏「批量重命名」或右键菜单打开 `.fm-rename-dialog`，支持查找替换（可取消「包含扩展名」）、前缀/后缀（默认保留扩展名）、连续编号（编号前缀/起始值/位数 1–8/默认保留扩展名）。
+- 弹窗内实时展示逐项「旧名 → 新名」预览；空名、路径分隔符、重复目标名、目录中已存在同名项目等即时红色提示并禁用「确认批量重命名」；成功后关闭弹窗、刷新当前目录并选中新路径。
+- 后端 `POST /api/fs/batch-rename` 支持显式 `items` 或 `mode+paths`（`preview:true` 只读预览）；上限 200 项，全量预检非法名/软链/受保护路径/父目录不可写/重复目标/同名冲突，任一错误整批拒绝不落盘；允许同批交换/链式改名；执行采用同目录临时名 `.plox-batchrename-<hex>-<i>.tmp` 两阶段落盘，失败先回退目标再恢复临时名并返回逐项结果与 `mapping`。
+- 全量 **164 tests OK**（新增 `tests/test_v462_tabs_batchrename.py` 5 项）；QEMU/OVMF 真机 `verify_v462.py` **52/52 通过**：版本 4.62、29 个端点、v4.59/v4.60/v4.61 回归、多标签新建/切换/复制/搜索独立/关闭非活动标签与最后标签重置、批量重命名三种模式预览与真实落盘、冲突阻止与不覆盖、F2/Enter/Backspace/Ctrl+C/V/Ctrl+X/V、QMP 真实拖拽与 AI 规则任务 32.7s done 生成 496 字节 `自我介绍.txt`。详见 `docs/REPORT-v4.62.md`。
 
 ## 文件管理器批量操作与拖拽（v4.61）
 
@@ -289,5 +302,5 @@ v4.51 在以上基础上增加提问窗口、模型库与 API 后端；v4.52 扩
 ## 链接
 
 - GitHub：<https://github.com/sishangqu/ploxOS>
-- 版本记录：[docs/CHANGELOG-v4.61.md](docs/CHANGELOG-v4.61.md) · [docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
+- 版本记录：[docs/CHANGELOG-v4.62.md](docs/CHANGELOG-v4.62.md) · [docs/CHANGELOG-v4.61.md](docs/CHANGELOG-v4.61.md) · [docs/CHANGELOG-v4.60.md](docs/CHANGELOG-v4.60.md) · [docs/CHANGELOG-v4.59.md](docs/CHANGELOG-v4.59.md) · [docs/CHANGELOG-v4.58.md](docs/CHANGELOG-v4.58.md) · [docs/CHANGELOG-v4.57.md](docs/CHANGELOG-v4.57.md) · [docs/CHANGELOG-v4.56.md](docs/CHANGELOG-v4.56.md) · [docs/CHANGELOG-v4.55.md](docs/CHANGELOG-v4.55.md) · [docs/CHANGELOG-v4.54.md](docs/CHANGELOG-v4.54.md) · [docs/CHANGELOG-v4.52.md](docs/CHANGELOG-v4.52.md)
 - 上一版：[docs/CHANGELOG-v4.10.md](docs/CHANGELOG-v4.10.md)

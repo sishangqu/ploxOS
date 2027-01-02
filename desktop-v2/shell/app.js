@@ -2114,7 +2114,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.61</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.62</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
@@ -2388,14 +2388,18 @@ function openDefaultApps() {
   });
 }
 
-/* ---------------- files（v4.61 Xenia：此电脑磁盘视图 + 搜索排序 + 批量操作 + 复制/剪切/粘贴/拖拽 + 回收站 + 属性） ---------------- */
+/* ---------------- files（v4.62 Yuki：此电脑磁盘视图 + 搜索排序 + 批量操作 + 复制/剪切/粘贴/拖拽 + 回收站 + 属性） ---------------- */
 let FM_VOLUMES = [];
 let FM_VOL_STATS = null;
 let FM_VOLUMES_AT = 0;
 let FM_HIST = [];
 let FM_FUT = [];
 let FM_LAST_LOC = '__volumes__';
-let FM_VIEW = { q: '', sort: 'name', order: 'asc', hidden: false, recursive: false };
+function fmDefaultView() { return { q: '', sort: 'name', order: 'asc', hidden: false, recursive: false }; }
+let FM_VIEW = fmDefaultView();
+let FM_TABS = [];
+let FM_TAB_ACTIVE = -1;
+let FM_RENAME = null;
 let FM_TRASH = { items: [], total: 0, total_size_h: '0 B' };
 let FM_TRASH_AT = 0;
 let FM_TRASH_LOADED = false;
@@ -2417,6 +2421,150 @@ const FM_QUICK = [
   { name: '视频', path: '/home/nova/Videos', icon: 'video' },
 ];
 const FM_SORT_LABELS = { name: '名称', size: '大小', mtime: '修改时间', type: '类型' };
+
+
+/* ---------- v4.62 Yuki：文件管理器多标签页（会话内内存状态，不写磁盘） ---------- */
+function fmTabLabel(loc) {
+  if (!loc || loc === '__volumes__') return '此电脑';
+  if (loc === '__trash__') return '回收站';
+  if (loc === '/') return '根目录';
+  const segs = String(loc).split('/').filter(Boolean);
+  return segs.length ? segs[segs.length - 1] : String(loc);
+}
+function fmEnsureTabs() {
+  if (!FM_TABS.length) {
+    FM_TABS = [{ loc: FM_LAST_LOC || '__volumes__', hist: [], fut: [], view: Object.assign(fmDefaultView(), FM_VIEW || {}) }];
+    FM_TAB_ACTIVE = 0;
+  }
+  if (FM_TAB_ACTIVE < 0 || FM_TAB_ACTIVE >= FM_TABS.length) FM_TAB_ACTIVE = 0;
+}
+function fmSaveActiveTab() {
+  if (!FM_TABS.length) return;
+  if (FM_TAB_ACTIVE < 0 || FM_TAB_ACTIVE >= FM_TABS.length) FM_TAB_ACTIVE = 0;
+  const t = FM_TABS[FM_TAB_ACTIVE];
+  if (!t) return;
+  t.loc = FM_LAST_LOC;
+  t.hist = FM_HIST.slice();
+  t.fut = FM_FUT.slice();
+  t.view = Object.assign({}, FM_VIEW);
+}
+function fmLoadActiveTab() {
+  if (!FM_TABS.length) return;
+  if (FM_TAB_ACTIVE < 0 || FM_TAB_ACTIVE >= FM_TABS.length) FM_TAB_ACTIVE = 0;
+  const t = FM_TABS[FM_TAB_ACTIVE] || {};
+  FM_LAST_LOC = t.loc || '__volumes__';
+  FM_HIST = Array.isArray(t.hist) ? t.hist.slice() : [];
+  FM_FUT = Array.isArray(t.fut) ? t.fut.slice() : [];
+  FM_VIEW = Object.assign(fmDefaultView(), t.view || {});
+}
+function fmClearTabSelection() {
+  FM_SELECTION.clear();
+  FM_TRASH_SELECTION.clear();
+  FM_SEL_ANCHOR = '';
+  FM_TRASH_ANCHOR = '';
+  FM_DRAG_PATHS = [];
+}
+function fmTabsBarHtml() {
+  fmEnsureTabs();
+  const tabs = FM_TABS.map((t, i) => {
+    const on = i === FM_TAB_ACTIVE;
+    const label = fmTabLabel(t.loc);
+    const full = t.loc && t.loc !== '__volumes__' && t.loc !== '__trash__' ? (t.loc + ' · ' + label) : label;
+    return `<div class="fm-tab ${on ? 'on' : ''}" data-fm-tab-index="${i}" data-fm-tab-loc="${escapeHtml(t.loc || '')}">
+      <button type="button" role="tab" class="fm-tab-main" data-fm-tab-open="${i}" aria-selected="${on ? 'true' : 'false'}" aria-label="标签页 ${i + 1} · ${escapeHtml(label)}" title="${escapeHtml(full)}"><span class="fm-tab-label">${escapeHtml(label)}</span></button>
+      <button type="button" class="fm-tab-close" data-fm-tab-close="${i}" aria-label="关闭标签页 ${i + 1}" title="关闭标签页（Ctrl+W）">×</button>
+    </div>`;
+  }).join('');
+  return `<div class="fm-tabs" id="fmTabs" role="tablist" aria-label="文件管理器标签页">
+    <div class="fm-tabstrip">${tabs}</div>
+    <div class="fm-tabs-actions">
+      <button type="button" class="fm-tab-add" id="fmTabDup" title="复制当前路径为新标签" aria-label="复制当前路径为新标签">${icon('copy')}<span>复制标签</span></button>
+      <button type="button" class="fm-tab-add" id="fmTabNew" title="新建标签页（Ctrl+T）" aria-label="新建标签页">${icon('plus')}<span>新建标签</span></button>
+    </div>
+  </div>`;
+}
+function fmBindTabs() {
+  $$('[data-fm-tab-open]', $('#panelBody')).forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    fmSwitchTab(Number(b.dataset.fmTabOpen));
+  }));
+  $$('[data-fm-tab-close]', $('#panelBody')).forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    fmCloseTab(Number(b.dataset.fmTabClose));
+  }));
+  const nw = $('#fmTabNew'); if (nw) nw.addEventListener('click', () => fmNewTab());
+  const dup = $('#fmTabDup'); if (dup) dup.addEventListener('click', () => fmDuplicateTab());
+}
+function fmNewTab(path) {
+  fmEnsureTabs();
+  fmSaveActiveTab();
+  FM_TABS.push({ loc: path || '/home/nova', hist: [], fut: [], view: fmDefaultView() });
+  FM_TAB_ACTIVE = FM_TABS.length - 1;
+  fmLoadActiveTab();
+  fmClearTabSelection();
+  FM_PASTE_BUSY = false;
+  const loc = FM_LAST_LOC;
+  return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+}
+function fmDuplicateTab() {
+  fmEnsureTabs();
+  fmSaveActiveTab();
+  const cur = FM_TABS[FM_TAB_ACTIVE] || { loc: FM_LAST_LOC, view: FM_VIEW };
+  FM_TABS.push({ loc: cur.loc || FM_LAST_LOC || '__volumes__', hist: [], fut: [], view: Object.assign(fmDefaultView(), cur.view || {}) });
+  FM_TAB_ACTIVE = FM_TABS.length - 1;
+  fmLoadActiveTab();
+  fmClearTabSelection();
+  const loc = FM_LAST_LOC;
+  toast('已复制当前路径为新标签');
+  return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+}
+function fmSwitchTab(i) {
+  fmEnsureTabs();
+  if (i < 0 || i >= FM_TABS.length || i === FM_TAB_ACTIVE) return;
+  fmSaveActiveTab();
+  FM_TAB_ACTIVE = i;
+  fmLoadActiveTab();
+  fmClearTabSelection();
+  FM_PASTE_BUSY = false;
+  const loc = FM_LAST_LOC;
+  return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+}
+function fmCloseTab(i) {
+  fmEnsureTabs();
+  if (i < 0 || i >= FM_TABS.length) return;
+  fmSaveActiveTab();
+  if (FM_TABS.length <= 1) {
+    const loc = FM_LAST_LOC;
+    FM_TABS = [{ loc, hist: [], fut: [], view: fmDefaultView() }];
+    FM_TAB_ACTIVE = 0;
+    fmLoadActiveTab();
+    FM_HIST = [];
+    FM_FUT = [];
+    fmClearTabSelection();
+    toast('已重置当前标签页');
+    return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+  }
+  const closingActive = (i === FM_TAB_ACTIVE);
+  FM_TABS.splice(i, 1);
+  if (closingActive) {
+    FM_TAB_ACTIVE = Math.min(i, FM_TABS.length - 1);
+    fmLoadActiveTab();
+    fmClearTabSelection();
+    const loc = FM_LAST_LOC;
+    return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+  }
+  if (i < FM_TAB_ACTIVE) FM_TAB_ACTIVE -= 1;
+  const loc = FM_LAST_LOC;
+  return openFiles(loc === '__volumes__' ? '' : loc, { noPush: true, fromTab: true });
+}
+function fmCycleTab(delta) {
+  fmEnsureTabs();
+  if (FM_TABS.length < 2) return;
+  const n = FM_TABS.length;
+  const d = delta || 1;
+  const next = ((FM_TAB_ACTIVE + d) % n + n) % n;
+  fmSwitchTab(next);
+}
 
 async function fmFetchVolumes(force) {
   if (!force && FM_VOLUMES.length && Date.now() - FM_VOLUMES_AT < 8000) return FM_VOLUMES;
@@ -2587,6 +2735,7 @@ function fmVolumesHtml(vols) {
     <span class="fm-folder-ico">${icon(q.icon)}</span>
     <span class="fm-folder-main"><b>${escapeHtml(q.name)}</b><em>${escapeHtml(q.path)}</em></span></button>`).join('');
   return `<div class="fm-main" id="fmMain">
+    ${fmTabsBarHtml()}
     ${fmToolbarHtml('__volumes__', vols)}
     <div class="fm-view-head">
       <div><h4>此电脑</h4><span>${(vols || []).length} 个卷 · ${mounted} 个已挂载 · 点击磁盘进入根目录，双击文件夹逐层深入</span></div>
@@ -2657,6 +2806,7 @@ function fmDirHtml(data, vols) {
   const vol = (vols || []).find(v => v.mounted && v.path && (v.path === '/' ? path.startsWith('/') : (path === v.path || path.startsWith(v.path.replace(/\/+$/, '') + '/'))));
   const title = path === '/' ? '根目录' : ((data && data.name) || path.split('/').pop() || path);
   return `<div class="fm-main" id="fmMain">
+    ${fmTabsBarHtml()}
     ${fmToolbarHtml(path, vols)}
     ${fmSearchbarHtml()}
     ${fmBatchBarHtml()}
@@ -2665,6 +2815,7 @@ function fmDirHtml(data, vols) {
       <div class="fm-view-actions">
         <button type="button" class="fm-mini" id="fmMkdir">${icon('plus')}<span>新建文件夹</span></button>
         <button type="button" class="fm-mini" id="fmNewFile">${icon('file')}<span>新建文本</span></button>
+        <button type="button" class="fm-mini" id="fmBatchRename" title="批量重命名所选（查找替换 / 前缀后缀 / 连续编号）" disabled>${icon('edit')}<span>批量重命名</span></button>
         <button type="button" class="fm-mini" id="fmCopySel" title="复制所选（Ctrl+C）" disabled>${icon('copy')}<span>复制</span></button>
         <button type="button" class="fm-mini" id="fmCutSel" title="剪切所选（Ctrl+X）" disabled>${icon('edit')}<span>剪切</span></button>
         <button type="button" class="fm-mini" id="fmPasteBtn" title="粘贴（Ctrl+V）">${icon('folder')}<span>粘贴</span></button>
@@ -2677,7 +2828,7 @@ function fmDirHtml(data, vols) {
     </div>
     ${vol && data && data.mount ? `<div class="fm-mountline">${icon('disk')}<span>${escapeHtml(vol.name)} · ${escapeHtml(data.mount)} · ${escapeHtml(data.fstype || vol.fstype || '')} · 剩余 ${escapeHtml(vol.free_h || '')}</span><button type="button" class="fm-link" data-fm-path="__volumes__">查看所有磁盘</button></div>` : ''}
     <div class="filelist" id="fmFileList" data-path="${escapeHtml(path)}">${fmRowsHtml(data || {})}</div>
-    <div class="fm-note">${icon('info')}<span>双击打开；Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除；Ctrl+C/X/V 复制/剪切/粘贴；拖拽到文件夹或侧栏移动（按住 Ctrl 拖拽复制）；F2 重命名、Delete 移入回收站、↑↓ 选择、Enter 打开、Backspace 上一级。</span></div>
+    <div class="fm-note">${icon('info')}<span>双击打开；Ctrl/Shift 多选、Ctrl+A 全选、Esc 清除；Ctrl+C/X/V 复制/剪切/粘贴；拖拽到文件夹或侧栏移动（按住 Ctrl 拖拽复制）；F2 重命名、Delete 移入回收站、↑↓ 选择、Enter 打开、Backspace 上一级；Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab 切换标签；多选后可用「批量重命名」。</span></div>
   </div>`;
 }
 
@@ -2692,6 +2843,7 @@ function fmTrashHtml() {
       <button type="button" class="fbtn" data-trash-delete="${escapeHtml(it.id)}" title="永久删除" aria-label="永久删除 ${escapeHtml(it.name)}">${icon('trash')}</button>
     </div>`).join('') || '<div class="fm-empty">回收站是空的</div>';
   return `<div class="fm-main" id="fmMain">
+    ${fmTabsBarHtml()}
     ${fmToolbarHtml('__trash__', FM_VOLUMES)}
     ${fmBatchBarHtml()}
     <div class="fm-view-head">
@@ -2973,7 +3125,7 @@ function fmCloseCtx() {
   if (m) m.remove();
 }
 
-/* ---------- v4.61 Xenia：多选、批量操作、剪贴板、冲突选择与拖拽 ---------- */
+/* ---------- v4.62 Yuki：多选、批量操作、剪贴板、冲突选择与拖拽 ---------- */
 function fmGetSelSet() {
   return FM_LAST_LOC === '__trash__' ? FM_TRASH_SELECTION : FM_SELECTION;
 }
@@ -3003,6 +3155,7 @@ function fmUpdateSelButtons() {
   const isTrash = FM_LAST_LOC === '__trash__';
   const count = isTrash ? FM_TRASH_SELECTION.size : FM_SELECTION.size;
   const setDis = (id, dis) => { const b = document.getElementById(id); if (b) b.disabled = !!dis; };
+  setDis('fmBatchRename', count < 1 || isTrash);
   setDis('fmCopySel', count < 1);
   setDis('fmCutSel', count < 1);
   setDis('fmCopyPath', count < 1);
@@ -3225,7 +3378,7 @@ async function fmPasteClipboard(dest) {
     return;
   }
   if (!dest || dest === '__trash__' || dest === '__volumes__') return;
-  // v4.61：剪贴板保存 cut/copy（用于展示与拖拽样式），/api/fs/batch 需要 move/copy。
+  // v4.62：剪贴板保存 cut/copy（用于展示与拖拽样式），/api/fs/batch 需要 move/copy。
   const action = FM_CLIPBOARD.mode === 'cut' ? 'move' : 'copy';
   await fmPastePaths(FM_CLIPBOARD.paths, dest, action, 'ask');
 }
@@ -3283,13 +3436,226 @@ async function fmTrashDeleteSelection() {
   FM_TRASH_LOADED = false;
   await fmRefreshAfterChange();
 }
+/* ---------- v4.62 Yuki：批量重命名弹窗（查找替换 / 前缀后缀 / 连续编号 + 实时预览） ---------- */
+function fmRenameExtOf(name, isDir) {
+  if (isDir) return '';
+  const n = String(name || '');
+  const i = n.lastIndexOf('.');
+  return i > 0 ? n.slice(i) : '';
+}
+function fmRenameSelectedEntries() {
+  const rows = $$('#fmFileList .frow[data-path]');
+  return rows.filter(r => FM_SELECTION.has(r.dataset.path)).map(r => ({
+    path: r.dataset.path,
+    name: r.dataset.name || String(r.dataset.path || '').split('/').pop() || '',
+    isDir: r.dataset.type === 'dir',
+  }));
+}
+function fmBatchRenamePlan() {
+  if (!FM_RENAME || !Array.isArray(FM_RENAME.entries)) return [];
+  const mode = FM_RENAME.mode || 'replace';
+  const val = id => { const el = document.getElementById(id); return el ? String(el.value == null ? '' : el.value) : ''; };
+  const checked = (id, dflt) => { const el = document.getElementById(id); return el ? !!el.checked : dflt; };
+  const find = val('fmRenameFind'), repl = val('fmRenameReplace');
+  const includeExt = checked('fmRenameIncludeExt', true);
+  const prefix = val('fmRenamePrefix'), suffix = val('fmRenameSuffix');
+  const keepExt = checked('fmRenameKeepExt', true);
+  const numPrefix = val('fmRenameNumPrefix');
+  const startRaw = parseInt(val('fmRenameStart'), 10);
+  const digitsRaw = parseInt(val('fmRenameDigits'), 10);
+  const numKeepExt = checked('fmRenameNumKeepExt', true);
+  const existing = new Set($$('#fmFileList .frow[data-path]').map(r => r.dataset.name || String(r.dataset.path || '').split('/').pop()));
+  const selectedOld = new Set(FM_RENAME.entries.map(e => e.name));
+  const out = FM_RENAME.entries.map((e, idx) => {
+    let nn = e.name;
+    let localErr = '';
+    const ext = fmRenameExtOf(e.name, e.isDir);
+    const stem = ext ? e.name.slice(0, e.name.length - ext.length) : e.name;
+    if (mode === 'replace') {
+      if (!find) localErr = '请输入查找内容';
+      else if (includeExt || e.isDir) nn = e.name.split(find).join(repl);
+      else nn = stem.split(find).join(repl) + ext;
+    } else if (mode === 'affix') {
+      if (!prefix && !suffix) localErr = '前缀和后缀不能同时为空';
+      else {
+        const useExt = e.isDir ? '' : (keepExt ? ext : '');
+        const base = useExt ? stem : e.name;
+        nn = prefix + base + suffix + useExt;
+      }
+    } else if (mode === 'number') {
+      if (!Number.isFinite(startRaw) || startRaw < 0 || startRaw > 99999999) localErr = '起始值无效';
+      else if (!Number.isFinite(digitsRaw) || digitsRaw < 1 || digitsRaw > 8) localErr = '位数必须为 1–8';
+      else {
+        const num = String(startRaw + idx).padStart(digitsRaw, '0');
+        const useExt = e.isDir ? '' : (numKeepExt ? ext : '');
+        const base = useExt ? stem : e.name;
+        nn = numPrefix + num + useExt;
+      }
+    }
+    return { path: e.path, oldName: e.name, newName: nn, isDir: e.isDir, valid: true, reason: localErr };
+  });
+  const seen = {};
+  out.forEach((o, i) => {
+    if (o.reason) { o.valid = false; return; }
+    if (!o.newName || !o.newName.trim()) { o.valid = false; o.reason = '名称为空'; return; }
+    if (o.newName === '.' || o.newName === '..' || o.newName.includes('/') || o.newName.includes('\\')
+        || /[\x00-\x1f]/.test(o.newName)) { o.valid = false; o.reason = '名称非法'; return; }
+    if (o.newName.length > 120) { o.valid = false; o.reason = '名称过长'; return; }
+    if (seen[o.newName] != null) {
+      o.valid = false; o.reason = '重复名称';
+      const j = seen[o.newName];
+      if (out[j]) { out[j].valid = false; out[j].reason = '重复名称'; }
+    } else seen[o.newName] = i;
+    if (o.newName !== o.oldName && existing.has(o.newName) && !selectedOld.has(o.newName)) {
+      o.valid = false; o.reason = '已存在同名项目';
+    }
+  });
+  return out;
+}
+function fmBatchRenameUpdatePreview() {
+  if (!FM_RENAME) return;
+  const plan = fmBatchRenamePlan();
+  const box = document.getElementById('fmRenamePreview');
+  if (box) {
+    box.innerHTML = plan.map(p => `<div class="fm-rename-row ${p.valid ? '' : 'bad'}" role="listitem" data-rename-old="${escapeHtml(p.oldName)}" data-rename-new="${escapeHtml(p.newName)}" aria-label="${escapeHtml(p.oldName + ' → ' + (p.newName || '（空）') + (p.valid ? '' : '（' + p.reason + '）'))}"><span class="fm-rename-old">${escapeHtml(p.oldName)}</span><span class="fm-rename-arrow">→</span><span class="fm-rename-new">${escapeHtml(p.newName || '（空）')}</span>${p.valid ? '' : `<em class="fm-rename-bad">${escapeHtml(p.reason)}</em>`}</div>`).join('');
+  }
+  const errEl = document.getElementById('fmRenameError');
+  const sum = document.getElementById('fmRenameSummary');
+  const btn = document.getElementById('fmRenameApply');
+  const firstBad = plan.find(p => !p.valid);
+  const changed = plan.filter(p => p.valid && p.newName !== p.oldName).length;
+  let err = '';
+  if (!plan.length) err = '没有可重命名的项目';
+  else if (firstBad) err = firstBad.reason || '存在无效名称';
+  else if (!plan.some(p => p.newName !== p.oldName)) err = '没有名称发生变化';
+  if (errEl) errEl.textContent = err ? ('提示：' + err) : '';
+  if (sum) sum.textContent = plan.length ? `将重命名 ${changed} 项 · 共 ${plan.length} 项` : '';
+  if (btn) btn.disabled = !!err || !plan.length || FM_PASTE_BUSY;
+}
+function fmBatchRenameOpen() {
+  if (FM_LAST_LOC === '__trash__' || FM_LAST_LOC === '__volumes__') { toast('请先在文件夹中选择要批量重命名的项目'); return; }
+  const entries = fmRenameSelectedEntries();
+  if (!entries.length) { toast('请先选择要重命名的项目'); return; }
+  const old = document.getElementById('fmOverlay');
+  if (old) old.remove();
+  FM_RENAME = { entries, mode: 'replace', _close: null };
+  const ov = document.createElement('div');
+  ov.id = 'fmOverlay';
+  ov.className = 'fm-overlay';
+  ov.innerHTML = `<div class="fm-dialog fm-rename-dialog" role="dialog" aria-modal="true" aria-label="批量重命名">
+    <h4>批量重命名 · ${entries.length} 项</h4>
+    <div class="fm-rename-modes" role="group" aria-label="重命名方式">
+      <button type="button" class="fm-rename-mode on" data-rename-mode="replace" aria-label="查找替换" aria-selected="true">查找替换</button>
+      <button type="button" class="fm-rename-mode" data-rename-mode="affix" aria-label="前缀/后缀" aria-selected="false">前缀/后缀</button>
+      <button type="button" class="fm-rename-mode" data-rename-mode="number" aria-label="连续编号" aria-selected="false">连续编号</button>
+    </div>
+    <div class="fm-rename-fields" id="fmRenameFields">
+      <div class="fm-rename-pane" data-rename-pane="replace">
+        <label class="fm-dialog-field"><span>查找内容</span><input id="fmRenameFind" type="text" aria-label="查找内容" placeholder="例如：旧名称" autocomplete="off"></label>
+        <label class="fm-dialog-field"><span>替换为</span><input id="fmRenameReplace" type="text" aria-label="替换为" placeholder="留空表示删除匹配文字" autocomplete="off"></label>
+        <label class="fm-check"><input type="checkbox" id="fmRenameIncludeExt" checked><span>包含扩展名</span></label>
+      </div>
+      <div class="fm-rename-pane" data-rename-pane="affix" hidden>
+        <label class="fm-dialog-field"><span>前缀</span><input id="fmRenamePrefix" type="text" aria-label="前缀" placeholder="加在名称开头" autocomplete="off"></label>
+        <label class="fm-dialog-field"><span>后缀</span><input id="fmRenameSuffix" type="text" aria-label="后缀" placeholder="加在名称末尾" autocomplete="off"></label>
+        <label class="fm-check"><input type="checkbox" id="fmRenameKeepExt" checked><span>保留扩展名</span></label>
+      </div>
+      <div class="fm-rename-pane" data-rename-pane="number" hidden>
+        <label class="fm-dialog-field"><span>编号前缀</span><input id="fmRenameNumPrefix" type="text" aria-label="编号前缀" value="文件_" autocomplete="off"></label>
+        <div class="fm-rename-numrow">
+          <label class="fm-dialog-field"><span>起始值</span><input id="fmRenameStart" type="number" min="0" max="99999999" value="1" aria-label="起始值"></label>
+          <label class="fm-dialog-field"><span>位数</span><input id="fmRenameDigits" type="number" min="1" max="8" value="3" aria-label="位数"></label>
+        </div>
+        <label class="fm-check"><input type="checkbox" id="fmRenameNumKeepExt" checked><span>保留扩展名</span></label>
+      </div>
+    </div>
+    <div class="fm-rename-preview-wrap">
+      <div class="fm-rename-summary" id="fmRenameSummary">预览</div>
+      <div class="fm-rename-preview" id="fmRenamePreview" aria-label="重命名预览"></div>
+    </div>
+    <div class="fm-rename-error" id="fmRenameError" role="alert"></div>
+    <div class="fm-dialog-actions">
+      <button type="button" class="fm-mini" id="fmRenameCancel" aria-label="取消"><span>取消</span></button>
+      <button type="button" class="fm-mini primary" id="fmRenameApply" aria-label="确认批量重命名" disabled><span>应用重命名</span></button>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    ov.remove();
+    FM_RENAME = null;
+  };
+  FM_RENAME._close = close;
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  document.getElementById('fmRenameCancel').addEventListener('click', close);
+  $$('.fm-rename-mode', ov).forEach(b => b.addEventListener('click', () => {
+    if (!FM_RENAME) return;
+    FM_RENAME.mode = b.dataset.renameMode;
+    $$('.fm-rename-mode', ov).forEach(x => {
+      const on = x === b;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('.fm-rename-pane', ov).forEach(p => { p.hidden = p.dataset.renamePane !== FM_RENAME.mode; });
+    fmBatchRenameUpdatePreview();
+    const first = ov.querySelector('.fm-rename-pane:not([hidden]) input');
+    if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 30);
+  }));
+  $$('.fm-rename-pane input', ov).forEach(inp => {
+    inp.addEventListener('input', fmBatchRenameUpdatePreview);
+    inp.addEventListener('change', fmBatchRenameUpdatePreview);
+  });
+  document.getElementById('fmRenameApply').addEventListener('click', fmBatchRenameApply);
+  fmBatchRenameUpdatePreview();
+  setTimeout(() => { const f = document.getElementById('fmRenameFind'); if (f) { try { f.focus(); } catch (e) {} } }, 30);
+}
+async function fmBatchRenameApply() {
+  if (!FM_RENAME || FM_PASTE_BUSY) return;
+  const plan = fmBatchRenamePlan();
+  const errEl = document.getElementById('fmRenameError');
+  if (!plan.length || plan.some(p => !p.valid)) {
+    if (errEl) errEl.textContent = '提示：' + ((plan.find(p => !p.valid) || {}).reason || '存在无效名称');
+    return;
+  }
+  if (!plan.some(p => p.newName !== p.oldName)) { toast('没有名称发生变化'); return; }
+  const btn = document.getElementById('fmRenameApply');
+  if (btn) btn.disabled = true;
+  FM_PASTE_BUSY = true;
+  try {
+    const r = await fmPost('/api/fs/batch-rename', { items: plan.map(p => ({ path: p.path, name: p.newName })) });
+    if (!r || !r.ok) {
+      const msg = (r && (r.error || (r.errors && r.errors[0]))) || '未知错误';
+      if (errEl) errEl.textContent = '重命名失败：' + msg;
+      toast('批量重命名失败：' + msg);
+      if (btn) btn.disabled = false;
+      return;
+    }
+    const newSel = new Set((r.items || []).filter(it => it.ok && it.path).map(it => it.path));
+    const newAnchor = (r.items || []).map(it => it.path).find(Boolean) || '';
+    const cl = FM_RENAME && FM_RENAME._close;
+    if (cl) cl(); else { const ov = document.getElementById('fmOverlay'); if (ov) ov.remove(); FM_RENAME = null; }
+    FM_SELECTION = newSel;
+    FM_SEL_ANCHOR = newAnchor;
+    toast('已批量重命名 ' + (r.renamed || 0) + ' 项' + (r.unchanged ? ('，' + r.unchanged + ' 项未变化') : ''));
+    const loc = FM_LAST_LOC;
+    await openFiles(loc === '__volumes__' ? '' : loc, { noPush: true });
+  } finally {
+    FM_PASTE_BUSY = false;
+    fmUpdateSelButtons();
+  }
+}
 function fmKeydown(e) {
   if (!document.getElementById('fmFileList') && !document.getElementById('fmTrashList')) return;
   if (document.getElementById('fmOverlay')) return;
-  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
   const loc = FM_LAST_LOC;
   const key = e.key || '';
   const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey && (key === 't' || key === 'T')) { e.preventDefault(); fmNewTab(); return; }
+  if (mod && !e.altKey && (key === 'w' || key === 'W')) { e.preventDefault(); fmCloseTab(FM_TAB_ACTIVE); return; }
+  if (mod && !e.altKey && (key === 'Tab' || key === 'tab')) { e.preventDefault(); fmCycleTab(e.shiftKey ? -1 : 1); return; }
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
   if (key === 'Escape') {
     if (document.getElementById('fmCtx')) fmCloseCtx();
     else fmClearSelection();
@@ -3349,6 +3715,7 @@ function fmShowCtx(ev, row, anchor) {
     <button type="button" data-ctx="clipcut" aria-label="剪切 ${escapeHtml(multi ? count + ' 项' : name)}">剪切${multi ? ' ' + count + ' 项' : ''}</button>
     ${type === 'dir' && hasClip ? `<button type="button" data-ctx="pastehere" aria-label="粘贴到此处 ${escapeHtml(name)}">粘贴到此处</button>` : ''}
     ${!multi ? `<button type="button" data-ctx="rename" data-rename-path="${escapeHtml(path)}" aria-label="重命名 ${escapeHtml(name)}">重命名</button>` : ''}
+    ${multi ? `<button type="button" data-ctx="batchrename" aria-label="批量重命名 ${count} 项">批量重命名 ${count} 项…</button>` : ''}
     <button type="button" data-ctx="copy" aria-label="复制路径 ${escapeHtml(name)}">复制路径${multi ? ' ' + count + ' 项' : ''}</button>
     ${!multi ? `<button type="button" data-ctx="props" data-props-path="${escapeHtml(path)}" aria-label="属性 ${escapeHtml(name)}">属性</button>` : ''}
     ${!multi && type !== 'dir' ? `<button type="button" data-ctx="send" aria-label="文件互传 ${escapeHtml(name)}">文件互传</button>` : ''}
@@ -3383,6 +3750,7 @@ function fmShowCtx(ev, row, anchor) {
     else if (act === 'clipcut') fmSetClipboard('cut');
     else if (act === 'pastehere') { if (FM_CLIPBOARD) fmPastePaths(FM_CLIPBOARD.paths, path, FM_CLIPBOARD.mode === 'cut' ? 'move' : 'copy', 'ask'); }
     else if (act === 'rename') fmRename(path, name);
+    else if (act === 'batchrename') fmBatchRenameOpen();
     else if (act === 'copy') {
       const text = multi ? [...FM_SELECTION].join('\n') : path;
       const ok = await fmCopyText(text);
@@ -3459,7 +3827,7 @@ function fmBindDropTargets(loc, vols) {
     });
   }
 }
-/* v4.61 指针拖拽：WebKitGTK 原生 HTML5 DnD 在 QEMU 指针/触控板下不稳定，
+/* v4.62 指针拖拽：WebKitGTK 原生 HTML5 DnD 在 QEMU 指针/触控板下不稳定，
    改为用 pointerdown/move/up 实现跨目录/跨卷拖拽，同时让 AI 语义 drag 动作可直接驱动。 */
 let FM_PTR_DRAG = null;
 let FM_PTR_BOUND = false;
@@ -3581,6 +3949,7 @@ function fmBindRowEvents(loc) {
 }
 async function fmRefreshDirList(loc) {
   if (!loc || loc === '__volumes__' || loc === '__trash__') return;
+  fmSaveActiveTab();
   let data;
   try { data = await api(fmListUrl(loc)); }
   catch (e) { toast('读取目录失败：' + String((e && e.message) || e)); return; }
@@ -3648,6 +4017,24 @@ function fmBindSearch(loc) {
 
 async function openFiles(path, opts) {
   opts = opts || {};
+  const raw0 = (!path || path === '__volumes__') ? '__volumes__' : (path === '__trash__' ? '__trash__' : String(path));
+  if (embedRedirect('files', raw0 === '__volumes__' ? '' : raw0)) return;
+  fmEnsureTabs();
+  if (opts.newTab) {
+    fmSaveActiveTab();
+    FM_TABS.push({ loc: raw0, hist: [], fut: [], view: fmDefaultView() });
+    FM_TAB_ACTIVE = FM_TABS.length - 1;
+    fmLoadActiveTab();
+    fmClearTabSelection();
+    opts = Object.assign({}, opts, { noPush: true, fromTab: true, newTab: false });
+  } else if (!opts.fromTab) {
+    fmSaveActiveTab();
+  }
+  return await fmOpenFilesCore(path, opts);
+}
+
+async function fmOpenFilesCore(path, opts) {
+  opts = opts || {};
   const rawTarget = (!path || path === '__volumes__') ? '__volumes__' : (path === '__trash__' ? '__trash__' : String(path));
   if (embedRedirect('files', rawTarget === '__volumes__' ? '' : rawTarget)) return;
   if (!opts.noPush && FM_LAST_LOC !== rawTarget) {
@@ -3685,6 +4072,7 @@ async function openFiles(path, opts) {
   }
   const loc = isVol ? '__volumes__' : (isTrash ? '__trash__' : ((data && data.path) || rawTarget));
   FM_LAST_LOC = loc;
+  fmSaveActiveTab();
   let mainHtml;
   if (isVol) mainHtml = fmVolumesHtml(vols);
   else if (isTrash) mainHtml = fmTrashHtml();
@@ -3693,6 +4081,7 @@ async function openFiles(path, opts) {
   $('#panelBody').innerHTML = body;
   hydrate($('#panelBody'));
   hydrate($('#panelTools'));
+  fmBindTabs();
   $('#btnMkdir').style.display = (isVol || isTrash) ? 'none' : '';
   $('#btnRefresh').addEventListener('click', () => openFiles(isVol ? '' : loc, { noPush: true, forceVolumes: true }));
   $('#btnDevices').addEventListener('click', openDevices);
@@ -3729,6 +4118,7 @@ async function openFiles(path, opts) {
   const openUp = $('#fmOpenUp'); if (openUp) openUp.addEventListener('click', fmGoUp);
   const fmMkdir = $('#fmMkdir'); if (fmMkdir) fmMkdir.addEventListener('click', () => fmNewFolder(loc));
   const fmNewFile = $('#fmNewFile'); if (fmNewFile) fmNewFile.addEventListener('click', () => fmNewText(loc));
+  const fmBatchRenameBtn = $('#fmBatchRename'); if (fmBatchRenameBtn) fmBatchRenameBtn.addEventListener('click', fmBatchRenameOpen);
   const copySel = $('#fmCopySel'); if (copySel) copySel.addEventListener('click', () => fmSetClipboard('copy'));
   const cutSel = $('#fmCutSel'); if (cutSel) cutSel.addEventListener('click', () => fmSetClipboard('cut'));
   const pasteBtn = $('#fmPasteBtn'); if (pasteBtn) pasteBtn.addEventListener('click', () => fmPasteClipboard(loc));
@@ -4183,7 +4573,7 @@ function applyUiPrefs() {
 let SET_PREFS = Object.assign({}, SET_PREF_DEFAULT);
 try { SET_PREFS = Object.assign(SET_PREFS, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
 function saveSetPrefs() { try { localStorage.setItem(SET_PREF_KEY, JSON.stringify(SET_PREFS)); } catch (e) {} }
-// v4.61：仅合并写入单个偏好项，避免长期运行的桌面外壳用过期的内存 SET_PREFS 覆盖设置 iframe 刚保存的值。
+// v4.62：仅合并写入单个偏好项，避免长期运行的桌面外壳用过期的内存 SET_PREFS 覆盖设置 iframe 刚保存的值。
 function patchStoredPrefs(patch) {
   try {
     let cur = {};
@@ -5070,7 +5460,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.61 · Xenia</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.62 · Yuki</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -5083,7 +5473,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.61'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.62'}</span>`, noArrow: true });
   },
 };
 
@@ -6432,7 +6822,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.61 · Xenia</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.62 · Yuki</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -6918,7 +7308,7 @@ window.ploxRefreshAppearance = function(d) {
     loadWallpaper();
   }
 };
-// v4.61：设置 iframe 通过 prefs-patch 通知后，主壳只重载偏好并重新安排空闲锁定计时器。
+// v4.62：设置 iframe 通过 prefs-patch 通知后，主壳只重载偏好并重新安排空闲锁定计时器。
 window.ploxReloadPrefs = function() {
   if (IS_EMBED) return;
   try { SET_PREFS = Object.assign({}, SET_PREF_DEFAULT, JSON.parse(localStorage.getItem(SET_PREF_KEY) || '{}')); } catch (e) {}
@@ -9151,7 +9541,7 @@ async function refreshLockLook() {
     if (lw && lw.ok) {
       const nw = lw.wallpaper || '', nt = lw.type || 'default';
       LOCK_LOOK = { wallpaper: nw, type: nt };
-      // v4.61：只更新 lockWallpaper，不把桌面外壳启动时的旧 screenTimeout 等偏好整包写回 localStorage。
+      // v4.62：只更新 lockWallpaper，不把桌面外壳启动时的旧 screenTimeout 等偏好整包写回 localStorage。
       if (String(SET_PREFS.lockWallpaper || '') !== String(nw)) patchStoredPrefs({ lockWallpaper: nw });
       applyLockLook();
     }
@@ -9705,7 +10095,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.61')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.62')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

@@ -564,7 +564,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.61 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.62 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -791,7 +791,7 @@ def ai_capabilities():
                       "/api/fs/mkdir", "/api/fs/touch", "/api/fs/rename", "/api/fs/properties",
                       "/api/fs/trash", "/api/fs/trash/list", "/api/fs/trash/restore",
                       "/api/fs/trash/delete", "/api/fs/trash/empty",
-                      "/api/fs/batch", "/api/fs/trash/batch"],
+                      "/api/fs/batch", "/api/fs/trash/batch", "/api/fs/batch-rename"],
     }
 
 
@@ -884,7 +884,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.61"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.62"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1238,7 +1238,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.61")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.62")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2204,7 +2204,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.61",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.62",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4025,7 +4025,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.61", "pretty": "ploxOS v4.61 (Xenia)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.62", "pretty": "ploxOS v4.62 (Yuki)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6174,7 +6174,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.61"),
+        "version": current_version().get("version", "4.62"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7423,7 +7423,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.61")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.62")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7528,7 +7528,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.61")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.62")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -8131,6 +8131,9 @@ class Handler(BaseHTTPRequestHandler):
                 r = fs_batch_paste(data.get("paths"), data.get("dest", ""), act, data.get("conflict", "ask"))
             else:
                 r = {"ok": False, "error": "未知批量操作（支持 trash/copy/move）"}
+            return self._json(r, 200 if r.get("ok") else 400)
+        if path == "/api/fs/batch-rename":
+            r = fs_batch_rename(data)
             return self._json(r, 200 if r.get("ok") else 400)
         if path == "/api/fs/rename_sequence":
             return self._json(fs_rename_sequence(data))
@@ -9075,7 +9078,7 @@ def fs_trash_empty():
     return {"ok": True, "cleared": cleared, "total": 0, "errors": []}
 
 
-# ---------------- v4.61 (Xenia)：批量操作、复制/剪切/粘贴与冲突处理 ----------------
+# ---------------- v4.62 (Yuki)：批量操作、复制/剪切/粘贴与冲突处理 ----------------
 _FS_BATCH_MAX = 200
 
 
@@ -9345,6 +9348,303 @@ def fs_trash_batch(ids, action="delete"):
     return {"ok": failed == 0, "action": action, "items": items, "total": len(ids),
             "succeeded": succeeded, "failed": failed,
             "errors": [x.get("error") for x in items if not x.get("ok")]}
+
+
+# ---------------- v4.62 (Yuki)：文件管理器批量重命名（模式生成 + 全量预检 + 两阶段落盘） ----------------
+_FS_RENAME_MODES = ("replace", "affix", "number")
+
+
+def _fs_batch_rename_gen(name, is_dir, index, mode, spec):
+    """按规则生成单个新名称：replace 查找替换 / affix 前后缀 / number 连续编号。"""
+    name = str(name or "")
+    spec = spec if isinstance(spec, dict) else {}
+    if mode == "replace":
+        find = spec.get("find")
+        find = "" if find is None else str(find)
+        if not find:
+            return None, "查找内容不能为空"
+        if len(find) > 200:
+            return None, "查找内容过长"
+        repl = spec.get("replace")
+        repl = "" if repl is None else str(repl)
+        if len(repl) > 200:
+            return None, "替换内容过长"
+        include_ext = spec.get("include_ext", True)
+        if is_dir or include_ext:
+            return name.replace(find, repl), ""
+        stem, ext = os.path.splitext(name)
+        return stem.replace(find, repl) + ext, ""
+    if mode == "affix":
+        prefix = spec.get("prefix")
+        prefix = "" if prefix is None else str(prefix)
+        suffix = spec.get("suffix")
+        suffix = "" if suffix is None else str(suffix)
+        if len(prefix) > 120 or len(suffix) > 120:
+            return None, "前缀或后缀过长"
+        if not prefix and not suffix:
+            return None, "前缀和后缀不能同时为空"
+        keep_ext = spec.get("keep_ext", True)
+        if is_dir or not keep_ext:
+            return prefix + name + suffix, ""
+        stem, ext = os.path.splitext(name)
+        return prefix + stem + suffix + ext, ""
+    if mode == "number":
+        prefix = spec.get("prefix")
+        prefix = "" if prefix is None else str(prefix)
+        if len(prefix) > 120:
+            return None, "编号前缀过长"
+        try:
+            start = int(spec.get("start") if spec.get("start") is not None else 1)
+        except Exception:
+            return None, "起始值必须是整数"
+        if start < 0 or start > 99999999:
+            return None, "起始值范围 0–99999999"
+        try:
+            digits = int(spec.get("digits") if spec.get("digits") is not None else 3)
+        except Exception:
+            return None, "位数必须是整数"
+        if digits < 1 or digits > 8:
+            return None, "位数必须在 1–8 之间"
+        keep_ext = spec.get("keep_ext", True)
+        num = str(start + index).zfill(digits)
+        if is_dir or not keep_ext:
+            return prefix + num, ""
+        stem, ext = os.path.splitext(name)
+        return prefix + num + ext, ""
+    return None, "未知批量重命名模式（支持 replace/affix/number）"
+
+
+def fs_batch_rename(data):
+    """批量重命名：支持显式 items:[{path,name}] 或 mode+paths 规则生成；先全量预检，任何非法/冲突整批不落盘。"""
+    data = data if isinstance(data, dict) else {}
+    preview = bool(data.get("preview"))
+    pre_errors = []
+    cand = []
+    raw_items = data.get("items")
+    if raw_items is not None:
+        if not isinstance(raw_items, list):
+            return {"ok": False, "error": "items 必须是数组"}
+        if not raw_items:
+            return {"ok": False, "error": "没有选择任何项目"}
+        if len(raw_items) > _FS_BATCH_MAX:
+            return {"ok": False, "error": "单次最多重命名 %d 个项目" % _FS_BATCH_MAX}
+        for idx, it in enumerate(raw_items):
+            if not isinstance(it, dict):
+                pre_errors.append({"index": idx, "path": "", "new_name": "", "ok": False, "error": "项目参数不合法"})
+                continue
+            nm = it.get("name", it.get("new_name"))
+            cand.append({"index": idx, "raw_path": it.get("path"), "new_name": nm})
+    else:
+        mode = str(data.get("mode") or "").strip().lower()
+        if mode not in _FS_RENAME_MODES:
+            return {"ok": False, "error": "未知批量重命名模式（支持 replace/affix/number）"}
+        paths = data.get("paths")
+        if not isinstance(paths, list):
+            return {"ok": False, "error": "paths 必须是数组"}
+        if not paths:
+            return {"ok": False, "error": "没有选择任何项目"}
+        if len(paths) > _FS_BATCH_MAX:
+            return {"ok": False, "error": "单次最多重命名 %d 个项目" % _FS_BATCH_MAX}
+        # 先校验规则参数本身（即使没有路径也能给出明确错误）
+        _probe_name, probe_err = _fs_batch_rename_gen("x.txt", False, 0, mode, data)
+        if probe_err:
+            return {"ok": False, "error": probe_err}
+        for idx, raw in enumerate(paths):
+            p0, e0 = _fs_norm_path(raw) if isinstance(raw, str) else (None, "路径参数不合法")
+            nm_base = os.path.basename((p0 or str(raw)).rstrip("/")) if raw else ""
+            is_dir = bool(p0 and not e0 and os.path.lexists(p0) and not os.path.islink(p0) and os.path.isdir(p0))
+            gen_name, gerr = _fs_batch_rename_gen(nm_base, is_dir, idx, mode, data)
+            cand.append({"index": idx, "raw_path": raw, "new_name": gen_name, "_gen_error": gerr})
+    # 全量预检
+    items = []
+    for pe in pre_errors:
+        items.append({"index": pe["index"], "path": "", "name": "", "new_name": "", "ok": False,
+                      "error": pe["error"]})
+    seen_sources = {}
+    for c in cand:
+        idx = c["index"]
+        raw_path = c.get("raw_path")
+        new_name = c.get("new_name")
+        item = {"index": idx, "path": raw_path if isinstance(raw_path, str) else "",
+                "name": os.path.basename(str(raw_path).rstrip("/")) if isinstance(raw_path, str) else "",
+                "new_name": new_name if isinstance(new_name, str) else "", "ok": False}
+        err = c.get("_gen_error") or ""
+        p = None
+        target = None
+        if not err:
+            if not isinstance(raw_path, str):
+                err = "路径参数不合法"
+            else:
+                p, err = _fs_guard_write(raw_path, reject_common=True)
+        if not err and not os.path.lexists(p):
+            err = "文件或文件夹不存在"
+        if not err and os.path.islink(p):
+            err = "不允许重命名符号链接"
+        if not err and p in seen_sources:
+            err = "同一次批量重命名中重复选择了同一路径"
+        if not err:
+            ok, nm = _fs_name_ok(new_name)
+            if not ok:
+                err = nm
+            else:
+                new_name = nm
+                parent = os.path.dirname(p)
+                target = os.path.normpath(os.path.join(parent, new_name))
+                if os.path.dirname(target) != parent or target == parent:
+                    err = "名称不合法"
+                elif not os.path.isdir(parent):
+                    err = "上级目录不存在"
+                elif not os.access(parent, os.W_OK):
+                    err = "没有权限：目标位置是只读卷或当前用户不可写"
+        if err:
+            item["error"] = err
+            items.append(item)
+            continue
+        seen_sources[p] = idx
+        item.update({"path": p, "name": os.path.basename(p), "new_name": new_name,
+                     "parent": os.path.dirname(p), "target": target})
+        items.append(item)
+    # 重复目标名检测（含未改动项）
+    target_claims = {}
+    for item in items:
+        if "target" not in item:
+            continue
+        t = item["target"]
+        if t in target_claims:
+            err = "批量重命名后存在重复名称：" + os.path.basename(t)
+            if not item.get("_dup_err"):
+                item["error"] = err
+                item["_dup_err"] = True
+            other = target_claims[t]
+            if other is not item and not other.get("error"):
+                other["error"] = err
+                other["_dup_err"] = True
+        else:
+            target_claims[t] = item
+    # 与磁盘已有文件/文件夹冲突检测；允许目标为同批源路径（交换/链式改名由两阶段 rename 安全处理）
+    selected_sources = set(seen_sources.keys())
+    for item in items:
+        if item.get("error") or "target" not in item:
+            continue
+        t = item["target"]
+        if t == item["path"]:
+            continue
+        if os.path.lexists(t) and t not in selected_sources:
+            item["error"] = "已存在同名文件或文件夹，不能覆盖：" + os.path.basename(t)
+            item["conflict"] = True
+    errors = []
+    conflicts = []
+    for item in items:
+        for k in ("_dup_err",):
+            item.pop(k, None)
+        if item.get("error"):
+            errors.append(item["error"])
+            if item.get("conflict") or "重复名称" in item["error"]:
+                item["conflict"] = True
+                conflicts.append({"path": item.get("path", ""), "name": item.get("name", ""),
+                                  "new_name": item.get("new_name", ""), "target": item.get("target", ""),
+                                  "error": item["error"]})
+    if errors:
+        for item in items:
+            if not item.get("error"):
+                item["error"] = "整批预检未通过，未修改"
+                item["blocked"] = True
+            if "parent" in item:
+                item.pop("parent", None)
+        msg = errors[0] if len(errors) == 1 else ("批量重命名预检失败（%d 项问题）" % len(errors))
+        return {"ok": False, "preview": preview, "error": msg, "conflict": bool(conflicts),
+                "conflicts": conflicts, "errors": errors, "items": items, "total": len(items),
+                "renamed": 0, "unchanged": 0, "failed": len(items)}
+    changed = [it for it in items if it["target"] != it["path"]]
+    unchanged = [it for it in items if it["target"] == it["path"]]
+    if preview:
+        for it in items:
+            it.pop("parent", None)
+            it["ok"] = True
+            it["unchanged"] = (it["target"] == it["path"])
+        return {"ok": True, "preview": True, "items": items, "total": len(items),
+                "renamed": 0, "would_rename": len(changed), "unchanged": len(unchanged),
+                "mapping": [{"from": it["path"], "to": it["target"]} for it in changed]}
+    if not changed:
+        for it in items:
+            it.pop("parent", None)
+            it["ok"] = True
+            it["unchanged"] = True
+        return {"ok": True, "preview": False, "items": items, "total": len(items),
+                "renamed": 0, "unchanged": len(unchanged), "mapping": []}
+    # 两阶段 rename：先全部改为同目录临时名，再改到目标名；任何失败尝试回滚。
+    token = secrets.token_hex(6)
+    temps = []
+    try:
+        for i, it in enumerate(changed):
+            tmp = os.path.join(it["parent"], ".plox-batchrename-%s-%d.tmp" % (token, i))
+            while os.path.lexists(tmp):
+                tmp = os.path.join(it["parent"], ".plox-batchrename-%s-%d-%s.tmp" % (token, i, secrets.token_hex(2)))
+            os.rename(it["path"], tmp)
+            it["_tmp"] = tmp
+            temps.append(it)
+        for it in changed:
+            os.rename(it["_tmp"], it["target"])
+            it["_done"] = True
+    except Exception as e:
+        # 已改到目标名的先退回临时名，再把所有临时名恢复为原路径
+        for it in reversed(changed):
+            if it.get("_done"):
+                try:
+                    if os.path.lexists(it["target"]):
+                        os.rename(it["target"], it["_tmp"])
+                    it.pop("_done", None)
+                except Exception:
+                    pass
+        for it in reversed(temps):
+            try:
+                if os.path.lexists(it["_tmp"]):
+                    os.rename(it["_tmp"], it["path"])
+            except Exception:
+                pass
+        err_msg = "批量重命名执行失败，已尝试回滚：" + _fs_err(e)
+        for it in items:
+            it.pop("parent", None)
+            it.pop("_tmp", None)
+            it.pop("_done", None)
+            if it.get("target") != it.get("path") and it.get("_was_changed") is not None:
+                pass
+        for it in changed:
+            it["ok"] = False
+            it["error"] = err_msg
+        for it in unchanged:
+            it["ok"] = False
+            it["blocked"] = True
+            it["error"] = "整批执行失败，未修改"
+        for it in items:
+            it["ok"] = False
+            if not it.get("error"):
+                it["error"] = err_msg
+        return {"ok": False, "preview": False, "error": err_msg, "conflict": False, "conflicts": [],
+                "errors": [err_msg], "items": items, "total": len(items), "renamed": 0,
+                "unchanged": 0, "failed": len(items)}
+    mapping = []
+    for it in changed:
+        it.pop("parent", None)
+        it.pop("_tmp", None)
+        it.pop("_done", None)
+        old_path = it["path"]
+        it["old_path"] = old_path
+        it["path"] = it["target"]
+        it["name"] = os.path.basename(it["target"])
+        it["new_name"] = it["name"]
+        it["ok"] = True
+        it["renamed"] = True
+        it["unchanged"] = False
+        mapping.append({"from": old_path, "to": it["target"]})
+    for it in unchanged:
+        it.pop("parent", None)
+        it["ok"] = True
+        it["renamed"] = False
+        it["unchanged"] = True
+    return {"ok": True, "preview": False, "items": items, "total": len(items),
+            "renamed": len(changed), "unchanged": len(unchanged), "failed": 0, "mapping": mapping,
+            "errors": []}
 
 
 def read_file(path):

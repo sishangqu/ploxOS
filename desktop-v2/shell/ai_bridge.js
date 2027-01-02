@@ -21,7 +21,7 @@
     '[data-mount]', '[data-umount]', '[data-fmt]', '[data-fsck]', '[data-label]', '[data-wipe]',
     '[data-mklabel]', '[data-smart]', '[data-eject]', '[data-ico-app]', '[data-ico-color]',
     '[data-scale]', '[data-lock-min]', '[data-scheme]', '[data-kind]',
-    '.appcard', '.frow[data-type]', '.market-card', '.ppt-thumb', '.track', '.tr-peer', '.crumb[data-path]',
+    '.appcard', '.frow[data-type]', '.market-card', '.ppt-thumb', '.track', '.tr-peer', '.crumb[data-path]', '.fm-rename-row',
     '[draggable="true"]', '[contenteditable="true"]'
   ].join(',');
   var MAX_TARGETS = 240;
@@ -833,7 +833,7 @@
     var key = normalizeKeyName(cmd.key || cmd.keys || '');
     var mods = normMods(cmd.modifiers);
     if (!key) throw new Error('key 不能为空');
-    // v4.61 修复：plox_ai 总是附带 modifiers 对象（默认全 false），组合键必须始终解析 "ctrl+x" 这类 key 字符串。
+    // v4.62 修复：plox_ai 总是附带 modifiers 对象（默认全 false），组合键必须始终解析 "ctrl+x" 这类 key 字符串。
     if (key.indexOf('+') > 0) {
       var parts = key.split('+');
       key = normalizeKeyName(parts.pop());
