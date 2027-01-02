@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ploxOS · v4.64 Juno — 轻巧、顺滑的 Linux 桌面系统</title>
-<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.64 Juno 已发布：AI 提问窗口升级为本地多会话对话中心——新增 GET/POST /api/ai/sessions，会话原子持久化到 ~/.config/ploxos/ai-sessions.json（0600，最多 30 个对话 / 每对话 100 条消息），支持新建、切换、置顶、重命名、搜索、删除、导出 Markdown 与旧单会话迁移，后台任务通知按发起会话投递；保留 v4.63 任务计划预览与执行确认/取消、v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘与桌面存储卡片轮播、默认双工作区、实时任务卡与灵动岛。">
+<title>ploxOS · v4.65 Kestrel — 轻巧、顺滑的 Linux 桌面系统</title>
+<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.65 Kestrel 已发布：新增鸿蒙 / OpenHarmony HAP 兼容层 Phase 1——安全解析并校验 .hap（Stage module.json / FA config.json），原子安装/卸载与桌面入口、GET/POST /api/ohos 与 /api/ohos/icon、应用中心「鸿蒙兼容层」面板；WebAbility 包经内置浏览器真实运行本地页面，ArkTS/ArkUI 与原生库包明确标记待接入并打开离线兼容性说明页；保留 v4.64 多会话对话中心、v4.63 计划预览与任务取消、v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘与存储卡片轮播、默认双工作区与灵动岛。">
 <meta name="theme-color" content="#eef4ff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ploxOS — 轻巧、顺滑的 Linux 桌面操作系统">
-<meta property="og:description" content="ploxOS v4.64 Juno 正式发布：AI 提问窗口本地多会话对话中心——30 个对话 / 每对话 100 条消息原子持久化，置顶、重命名、搜索、切换、删除、导出 Markdown，后台任务按会话投递。">
+<meta property="og:description" content="ploxOS v4.65 Kestrel 正式发布：鸿蒙 / OpenHarmony HAP 兼容层 Phase 1——安全 HAP 解析与安装、Ability/权限/图标/桌面入口、WebAbility 兼容运行、ArkTS/native 诚实兼容性说明，应用中心新增「鸿蒙兼容层」面板。">
 <meta property="og:image" content="https://ploxos.pages.dev/assets/og-cover.jpg">
 <meta property="og:url" content="https://ploxos.pages.dev/">
 <link rel="canonical" href="https://ploxos.pages.dev/">
@@ -355,12 +355,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="island" id="heroIsland" aria-live="off">
         <i class="island-dot"></i><span id="islandText">ploxOS 桌面已就绪</span>
       </div>
-      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.64 · Juno 正式发布</span></div>
+      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.65 · Kestrel 正式发布</span></div>
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
-      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.64「Juno」把 AI 提问窗口升级为本地多会话对话中心：新增 <code>GET/POST /api/ai/sessions</code>，会话以原子写入持久化到 <code>~/.config/ploxos/ai-sessions.json</code>（0600，最多 30 个对话、每对话 100 条消息），支持新建、切换、置顶/取消置顶、内联重命名、关键词搜索、删除与导出 Markdown；旧版单会话历史首次打开自动迁移，后台任务完成/取消/失败通知按任务发起会话投递而不打断当前对话。继续保留 v4.63 任务计划预览与执行确认/取消、v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘逐层浏览与存储卡片轮播，以及「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。</p>
+      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.65「Kestrel」新增鸿蒙 / OpenHarmony HAP 兼容层 Phase 1：安全解析与校验 <code>.hap</code>（Stage <code>module.json</code> / FA <code>config.json</code>，bundleName / 版本 / API / Ability / 权限 / 图标 / 签名标记 / ArkTS 字节码与原生库 ABI），原子安装、覆盖与卸载到应用目录并生成 <code>X-PloxOS-Ohos</code> 桌面入口与图标接口；新增 <code>GET/POST /api/ohos</code> 与 <code>/api/ohos/icon</code>，能力端点增至 <b>33 项</b>。带 <code>resources/rawfile</code> 页面资源的 WebAbility 包通过内置浏览器真实运行本地 HAP 页面；仅含 <code>ets/modules.abc</code> 的 ArkTS/ArkUI 包与含 ARM64（<code>arm64-v8a</code>）等任意 ABI 原生库的 HAP 可被安全解析、安装并保留原始 <code>.so</code>，检测结果卡与已安装卡标注「原生库 ABI … 已安装未执行」，启动打开离线兼容性说明页说明运行时尚未接入，不伪装原生运行。应用中心新增「鸿蒙兼容层」面板（检测 / 安装 / 启动 / 卸载），继续保留 v4.64 多会话对话中心、v4.63 计划预览与任务取消、v4.62 文件管理器多标签页与批量重命名，以及「桌面 1 + AI 工作台」双工作区、主桌面 AI 窗口、实时任务卡与灵动岛。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.64" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.64 镜像 · 分卷 2.37 GiB</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.65" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.65 镜像 · 分卷 2.37 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
@@ -374,12 +374,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     <div class="wrap showcase-zone">
       <div class="showcase-glow" aria-hidden="true"></div>
       <div class="showcase">
-        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.64 · 1920 × 1080</span></div>
-        <img src="assets/v464-sessions-panel.webp" width="1920" height="1080" alt="ploxOS v4.64 AI 提问窗口：对话记录面板显示 1 个持久化会话（在文本编辑器里写一段自我介绍，11 条消息）与当前对话标签" fetchpriority="high">
+        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.65 · 1920 × 1080</span></div>
+        <img src="assets/v465-webability-running.webp" width="1920" height="1080" alt="ploxOS v4.65 鸿蒙 HAP 兼容层：点击启动后内置浏览器真实加载 WebAbility 页面 Kestrel WebAbility 演示" fetchpriority="high">
       </div>
       <div class="float-chip chip-a" aria-hidden="true">
         <span class="ico g-purple"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
-        <span>多窗口分屏铺屏<small>左右 / 上下 / 四分 / 自动铺屏</small></span>
+        <span>鸿蒙 HAP 兼容层<small>安全解析 · WebAbility 容器 · 诚实预览</small></span>
       </div>
       <div class="float-chip chip-b" aria-hidden="true">
         <span class="ico g-mint"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-cpu"/></svg></span>
@@ -392,11 +392,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
 
     <div class="wrap">
-      <div class="stats reveal" aria-label="v4.64 核心数据">
+      <div class="stats reveal" aria-label="v4.65 核心数据">
         <div class="stat"><strong><span>≈30</span><em>%</em></strong><span class="lbl">冷启动提速</span><span class="sub">同环境 QEMU TCG 实测</span></div>
         <div class="stat"><strong><span>154.6</span><em>s</em></strong><span class="lbl">桌面首帧</span><span class="sub">v4.23 为 214–224s</span></div>
         <div class="stat"><strong><span>0–6</span><em>%</em></strong><span class="lbl">空闲 WebKit CPU</span><span class="sub">优化前 36%–55%</span></div>
-        <div class="stat"><strong><span>25</span><em>个</em></strong><span class="lbl">内置应用语义接口</span><span class="sub">226 语义动作 · 五阶段流程 + PloxIR v2</span></div>
+        <div class="stat"><strong><span>25</span><em>个</em></strong><span class="lbl">内置应用语义接口</span><span class="sub">33 项能力端点 · 226 语义动作 · PloxIR v2</span></div>
       </div>
     </div>
   </section>
@@ -420,9 +420,16 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <div class="mock-dots"><i class="g-blue"></i><i class="g-amber"></i><i class="g-mint"></i><i class="g-slate"></i></div>
             </div>
           </div>
-          <div class="tags"><span class="tag">v4.64 多会话对话中心</span><span class="tag">本地持久化（0600）</span><span class="tag">置顶 / 重命名 / 搜索 / 导出</span><span class="tag">32 项能力端点</span><span class="tag">旧单会话自动迁移</span></div>
+          <div class="tags"><span class="tag">v4.65 鸿蒙 HAP 兼容层</span><span class="tag">安全 HAP 解析 / 安装 / 卸载</span><span class="tag">WebAbility 兼容运行</span><span class="tag">ArkTS / 原生诚实预览</span><span class="tag">33 项能力端点</span></div>
         </article>
 
+
+        <article class="fcard span5 reveal">
+          <div class="fico g-mint"><svg><use href="#i-window"/></svg></div>
+          <h3><span>鸿蒙 HAP 兼容层 Phase 1</span></h3>
+          <p><span>v4.65 新增鸿蒙 / OpenHarmony 应用包支持：按「不可信压缩包」安全解析 Stage <code>module.json</code> / FA <code>config.json</code>，读取 bundleName、版本、API、Ability、权限、图标与签名标记；拒绝路径穿越、符号链接、重复/加密条目与超限压缩包。支持检测、原子安装/覆盖/卸载与图标接口，自动登记到应用中心与桌面入口（来源标签「鸿蒙」）。支持安装含 ARM64（<code>arm64-v8a</code>）等任意 ABI 原生库的 HAP（解析并保留 <code>.so</code>，检测/已安装卡显示「原生库 ABI … 已安装未执行」）。带本地页面资源的 WebAbility 包由内置浏览器真实运行；ArkTS/ArkUI 与原生库包明确显示待接入并打开离线兼容性说明页。应用中心新增「鸿蒙兼容层」面板，能力端点增至 33 项。</span></p>
+          <div class="tags"><span class="tag">HAP 安全解析</span><span class="tag">Ability / 权限 / 图标</span><span class="tag">WebAbility 容器</span><span class="tag">离线兼容性说明</span><span class="tag">33 项能力端点</span></div>
+        </article>
 
         <article class="fcard span7 reveal">
           <div class="fico g-blue"><svg><use href="#i-window"/></svg></div>
@@ -526,32 +533,32 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <p>以下画面均来自真实 QEMU 虚拟机运行截图，点击任意画面可放大查看。</p>
       </div>
       <div class="gallery reveal">
-        <figure class="shot wide" data-cap="v4.64 多会话对话中心 · AI 提问窗口完成计划确认与直接规则任务后，点击「对话 1」展开对话记录面板：显示 1 个持久化会话「在文本编辑器里写一段自我介绍」，11 条消息，行内提供置顶 / 重命名 / 删除，头部提供 ＋ 新对话 / 导出 / 收起与搜索框（真实 QEMU 截图）">
-          <img src="assets/v464-sessions-panel.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：对话记录面板显示 1 个持久化会话、11 条消息与当前高亮">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 对话记录面板 · 本地持久化多会话</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.65 鸿蒙兼容层 WebAbility 真实运行 · 在应用中心「鸿蒙兼容层」面板检测并安装带 resources/rawfile/index.html 的 HAP 后点击「启动」，内置浏览器 plox-browser 真实打开 HAP 内本地页面的 Kestrel WebAbility 演示，窗口标题更新为页面标题（真实 QEMU 截图）">
+          <img src="assets/v465-webability-running.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 鸿蒙 HAP 兼容层：WebAbility 页面在真实浏览器窗口加载">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.65 WebAbility · 真实浏览器运行 HAP 页面</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.64 新建第二对话并取消计划 · 点击「＋ 新对话」后会话总数变为 2，active 切到新会话（0 条消息）；发送「打开计算器」生成只读计划卡片并点击「取消计划」，第二对话累积 3 条消息、自动标题更新为「打开计算器」，第一对话仍保留 11 条消息且互不串话（真实 QEMU 截图）">
-          <img src="assets/v464-second-conversation.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：第二对话「打开计算器」取消计划后的消息与对话记录列表">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 第二对话 · 独立消息与自动标题</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.65 检测 WebAbility HAP · 在应用中心「鸿蒙兼容层」面板输入 HAP 路径并点击「检测 HAP」，结果卡展示 Kestrel 演示、Bundle com.example.kestrelweb、v1.0.0 (1)、Stage module.json · API 12 → 14、入口 Ability EntryAbility、权限 ohos.permission.INTERNET 与「WebAbility · 可兼容运行」徽标；检测只在内存解析，零落盘零安装（真实 QEMU 截图）">
+          <img src="assets/v465-inspect-web.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 鸿蒙兼容层面板检测 WebAbility HAP 的元数据、Ability 与兼容徽标">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.65 检测 HAP · WebAbility 可兼容运行</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.64 对话搜索与置顶 · 在第一对话置顶后，搜索关键词「自我介绍」实时过滤：只保留匹配的置顶会话「在文本编辑器里写一段自我介绍」（11 条消息，取消置顶按钮），第二对话「计算器计划」隐藏，计数显示 1 / 2；清空搜索后恢复两行（真实 QEMU 截图）">
-          <img src="assets/v464-session-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：搜索「自我介绍」后对话记录面板过滤为 1 / 2">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 对话搜索 · 置顶与实时过滤</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.65 已安装鸿蒙应用列表 · 依次安装 WebAbility 包（Kestrel 演示）与 ArkTS 包（ArkTS 演示）后，「已安装的鸿蒙应用」显示 2 个 HAP：前者绿色徽标「WebAbility · 可兼容运行」，后者黄色徽标「ArkTS / ArkUI · 待接入原生运行时」与原因说明；每项提供「启动」「卸载」按钮（真实 QEMU 截图）">
+          <img src="assets/v465-two-apps.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 鸿蒙兼容层已安装列表：WebAbility 与 ArkTS 两个 HAP 的徽标与启动卸载按钮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.65 已安装列表 · WebAbility 与 ArkTS 徽标</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.64 切换对话加载历史 · 点击会话行切回「在文本编辑器里写一段自我介绍」，当前对话标签更新为「当前对话：在文本编辑器里写一段自我介绍」，面板中该行高亮为当前并恢复全部任务卡与 11 条历史消息；第二对话「计算器计划」保留 3 条消息（真实 QEMU 截图）">
-          <img src="assets/v464-switch-history.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：切换到在文本编辑器里写一段自我介绍的会话并恢复历史任务卡">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 切换对话 · 恢复 11 条历史消息</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.65 检测 ArkTS HAP · 对含 ets/modules.abc 的 com.example.kestrelark 点击「检测 HAP」，结果卡显示「ArkTS / ArkUI · 待接入原生运行时」，原因说明「检测到 ArkTS 字节码 (ets/modules.abc)；Phase 1 尚未接入 ArkTS/ArkUI 运行时，仅提供包管理、元数据解析与兼容性说明」（真实 QEMU 截图）">
+          <img src="assets/v465-arkts-inspect.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 鸿蒙兼容层检测 ArkTS HAP：徽标显示 ArkTS / ArkUI 待接入原生运行时">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.65 ArkTS 检测 · 诚实标记待接入</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.64 跨工作区重开恢复 · 删除临时活动会话后自动回退到原会话，切到 AI 工作台再切回主桌面并重新打开 AI 提问窗口，对话记录面板仍从服务器恢复 1 个置顶会话（11 条消息），证明会话持久化到 ~/.config/ploxos/ai-sessions.json（0600）而非内存（真实 QEMU 截图）">
-          <img src="assets/v464-reopened.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 重开 AI 提问窗口后对话记录面板仍显示 1 个持久化会话 11 条消息">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 重开窗口 · 服务器持久化恢复</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.65 ArkTS 离线兼容性说明页 · 点击 ArkTS 应用「启动」不会假装运行原生应用，而是由内置浏览器打开离线 preview.html：紫色渐变页面显示 ArkTS 演示、com.example.kestrelark · v1.0.0、ploxOS v4.65 Kestrel、清单 module.json、入口 Ability、醒目的「兼容性提示」与 Ability/权限声明（真实 QEMU 截图）">
+          <img src="assets/v465-arkts-preview.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 ArkTS 应用启动后打开离线兼容性说明页，显示兼容性提示与包信息">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.65 ArkTS 预览 · 离线兼容性说明页</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="v4.62 多标签页回归 · 三个标签页分别保留 v463验证 / Desktop / v463验证 路径，搜索「报告」实时过滤 3 项，切换标签恢复各自搜索与排序状态（真实 QEMU 截图）">
-          <img src="assets/v462-tabs-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 回归：文件管理器三个标签页与搜索过滤 报告A.txt 报告B.txt 报告C.txt">
+          <img src="assets/v462-tabs-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 回归：文件管理器三个标签页与搜索过滤 报告A.txt 报告B.txt 报告C.txt">
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 回归 · 多标签页与独立搜索</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="v4.62 批量重命名回归 · 连续编号模式（前缀 文档_、起始值 1、位数 2）实时预览 报告A/B/C.txt → 文档_01/02/03.txt，随后实际落盘（真实 QEMU 截图）">
-          <img src="assets/v462-rename-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 回归：文件管理器批量重命名连续编号预览">
+          <img src="assets/v462-rename-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.65 回归：文件管理器批量重命名连续编号预览">
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 回归 · 批量重命名</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="AI 工作台运行态 · 左侧任务步骤，右侧 AI 独占应用，用户当前桌面未被切走">
@@ -607,18 +614,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="perf reveal">
         <div class="perf-grid">
           <div>
-            <span class="sec-tag">v4.64 Juno · 多会话对话中心 · 本地持久化</span>
-            <h2>每一次对话，<br>都留得住。</h2>
-            <p class="lead">v4.64 把 AI 提问窗口从单一会话流升级为完整的本地多会话对话中心：每个对话独立保存消息、联网来源与搜索状态，支持新建、切换、置顶、重命名、搜索、删除与导出 Markdown；会话原子写入 <code>~/.config/ploxos/ai-sessions.json</code>（0600，最多 30 个对话 / 每对话 100 条消息），重开窗口、切工作区或重启系统后仍在，后台任务通知按发起会话投递而不打断当前对话。能力端点增至 32 项。</p>
+            <span class="sec-tag">v4.65 Kestrel · 鸿蒙 HAP 兼容层 Phase 1</span>
+            <h2>把鸿蒙 HAP，<br>带进 ploxOS。</h2>
+            <p class="lead">v4.65 新增鸿蒙 / OpenHarmony HAP 兼容层 Phase 1：安全解析与校验 <code>.hap</code> 应用包，支持检测、原子安装/覆盖/卸载、图标接口与桌面入口；带本地页面资源的 WebAbility 包由内置浏览器真实运行，ArkTS/ArkUI 与原生库包则如实标记「原生运行时尚未接入」并打开离线兼容性说明页。应用中心新增「鸿蒙兼容层」面板，能力端点增至 <b>33 项</b>。</p>
             <ul class="perf-list">
-              <li><svg><use href="#i-check"/></svg><span><b>本地持久化会话 API</b>：新增 <code>GET /api/ai/sessions</code>（摘要 + active 完整消息 + 关键词搜索 q）与 <code>POST /api/ai/sessions</code>（create / save / append / rename / pin / activate / delete / clear）；临时文件 + fsync + <code>os.replace</code> 原子写入并设为 0600，最多 30 个对话、每个 100 条消息、单条 8000 字符，损坏文件自动重置为空。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>多会话对话面板</b>：header 新增「对话 N」按钮，modebar 新增当前对话标签；面板提供「＋ 新对话」「导出 Markdown」「收起」、搜索框、内联重命名与置顶/删除行操作；置顶优先、最近更新排序，自动标题取首条用户消息（28 字截断）。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>安全删除与回退</b>：删除非活动对话不影响当前对话；删除当前对话自动切换到置顶/最近的下一个剩余对话，删空后自动新建空白对话；回答进行中禁止切换/新建/删除；清空按钮只清空当前对话并重置标题，不影响其他会话。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>旧数据迁移与后台任务投递</b>：首次打开若服务器无会话，自动把旧版 localStorage <code>nova.ai.history</code> 迁移为第一个持久化会话；单会话消息保留上限 20 → 40，发送模型上下文仍取最近 20 条；后台任务完成/取消/失败消息按任务发起会话投递，非当前会话调用 <code>append</code> 不切换当前对话。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>真机验证多会话全流程</b>：QEMU/OVMF 真机确认面板显示 1 个会话 11 条消息、<code>ai-sessions.json</code> 为 <code>600 2199</code>；新建第二对话并取消「打开计算器」计划（B 3 条 / A 11 条互不串话）；置顶、重命名「计算器计划」、搜索「自我介绍」过滤 1/2；切换回 A 加载历史；删除非活动 B、新建临时 C 后删除活动 C 自动回退 A；切工作区并重开 AI 窗口后会话恢复。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>173 项单元测试 + 81 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v464.py</code> 81/81 通过，含 v4.59–v4.63 文件管理器与 AI 计划确认全套回归；保留 v4.63 计划预览/确认/取消、v4.62 多标签与批量重命名、v4.61 批量/剪贴板/拖拽/冲突、v4.60 搜索/属性/回收站、v4.59 此电脑多磁盘与存储卡片轮播。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>安全 HAP 解析与校验</b>：支持 Stage <code>module.json</code> 与 FA <code>config.json</code>，解析 bundleName、应用名（<code>$string:</code> 资源）、版本/API、入口 Ability 与 Ability 列表、权限及说明、<code>$media:</code> 图标、签名标记、<code>ets/modules.abc</code> 与 <code>libs/&lt;abi&gt;/</code>；拒绝 ZIP 路径穿越、绝对路径、符号链接、重复/加密条目与超限压缩包（HAP ≤ 512 MB、解压 ≤ 1 GB、条目 ≤ 20000）；<code>inspect</code> 零落盘零安装。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>安装 / 覆盖 / 卸载与桌面入口</b>：原子写入 <code>/opt/nova-apps/ohos/apps/&lt;bundle&gt;/</code>（<code>files/</code>、0600 <code>meta.json</code>、<code>preview.html</code>、图标、<code>runtime.mode|entry</code>），生成 <code>X-PloxOS-Ohos=true</code> 的 <code>ohos-&lt;bundle&gt;.desktop</code>；<code>/api/apps</code> 自动识别并显示来源标签「鸿蒙」；新增 <code>GET/POST /api/ohos</code> 与 <code>GET /api/ohos/icon</code>。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>应用中心「鸿蒙兼容层」面板</b>：应用中心新增卡片与面板，显示 Phase 1 阶段、WebAbility 已就绪、ArkTS/ArkUI 尚未接入、已安装数量；支持 HAP 路径输入、检测、安装、刷新；结果卡展示 Bundle/版本/清单/API/入口 Ability/Ability 列表/权限/兼容徽标与原因；已安装条目提供「启动」「卸载」并反馈启动方式。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>WebAbility 兼容运行</b>：含 <code>resources/rawfile/**/*.html</code> 且无 ArkTS 字节码的包被归类为 <code>web_ability</code>；点击启动由 <code>nova-compat ohos &lt;bundle&gt;</code> / <code>launch_app</code> 通过内置浏览器 <code>plox-browser</code> 以 <code>file://</code> 打开本地 HAP 页面，窗口标题更新为页面标题，真实可见可交互。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>诚实的 ArkTS / 原生边界</b>：含 <code>ets/modules.abc</code> 的 ArkTS/ArkUI 包与含 ARM64 等原生库的包明确返回 <code>supported=false</code> 与原因，启动只打开离线 <code>preview.html</code>（「兼容性提示」、包信息、Ability 与权限），不执行字节码/原生库、不伪装原生运行；这些 HAP（含 <code>arm64-v8a</code>）均可正常安全安装、保留 <code>libs/&lt;abi&gt;/*.so</code> 并展示原生库 ABI 与数量（<code>runtime.native_install=true</code> / <code>install_any_abi=true</code>）；<code>/api/ai/capabilities</code> 同步声明 <code>arkts_runtime=false</code> / <code>native_runtime=false</code>。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>180 项单元测试 + 108 项真机检查通过</b>：新增 7 项鸿蒙兼容层单测（含纯 ARM64 与 ArkTS+ARM64 混合 HAP 安装）；QEMU/OVMF 启动最终 ISO 并经 <code>verify_v465.py</code> 108/108 通过，真实覆盖应用中心卡片/面板、WebAbility 检测与安装、真实浏览器窗口启动、ArkTS 检测与离线预览、ARM64 HAP 检测/安装/3 个 .so SHA256 落盘/预览/卸载、卸载清理，以及 v4.59–v4.64 文件管理器与 AI 多会话全套回归。</span></li>
             </ul>
-            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.64.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.65.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="chart" id="perfChart" aria-label="冷启动到完整桌面时间对比">
             <div class="chart-title"><b><span>完整桌面就绪时间</span></b><span>QEMU q35 · 2 核 TCG · VNC</span></div>
@@ -640,6 +647,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       </div>
 
       <div class="logs">
+        <div class="log reveal"><span class="ver">v4.65 · KESTREL</span><b><span>鸿蒙 / OpenHarmony HAP 兼容层 Phase 1：安全解析与安装、Ability/权限/图标/桌面入口、WebAbility 兼容运行、ArkTS/native 诚实预览</span></b><p><span>新增 plox_ohos 后端与 GET/POST /api/ohos、/api/ohos/icon：支持 Stage module.json 与 FA config.json，解析 bundleName/名称/版本/API/Ability/权限/图标/签名/ArkTS 字节码/原生库 ABI，拒绝 ZIP 路径穿越、符号链接、重复/加密/超限条目，inspect 零落盘；原子安装/覆盖/卸载到 /opt/nova-apps/ohos/apps/&lt;bundle&gt;/（meta.json 0600、preview.html、runtime.mode|entry、图标与 X-PloxOS-Ohos=true 桌面入口）；带 resources/rawfile 页面资源的 WebAbility 包通过内置浏览器真实运行，ArkTS/ArkUI 与 ARM64 原生库包标为待接入并打开离线兼容性说明页（兼容性提示 + Ability/权限），不伪装运行；应用中心新增「鸿蒙兼容层」卡片与检测/安装/启动/卸载面板；能力端点增至 33 项（新增 ohos_compat 声明）；支持安装含 ARM64（arm64-v8a）等任意 ABI 原生库的 HAP（meta.json 与界面显示原生库 ABI / .so 数量，安装保留原始 .so，不做执行/转译）；新增 7 项单测，全量 180 tests OK；QEMU/OVMF 真机 108/108 检查通过（含 v4.59–v4.64 回归），截图见 docs/REPORT-v4.65.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.64 · JUNO</span><b><span>AI 多会话对话中心与本地持久化：GET/POST /api/ai/sessions、会话面板（新建/切换/置顶/重命名/搜索/删除/导出 Markdown）</span></b><p><span>新增 GET/POST /api/ai/sessions 与 ~/.config/ploxos/ai-sessions.json 原子持久化（0600，最多 30 个对话 / 每对话 100 条消息 / 单条 8000 字符，置顶优先、最近更新排序、关键词搜索与来源净化，损坏重置、写失败不抛异常）；AI 提问窗口新增「对话 N」按钮、当前对话标签与对话记录面板，支持新建对话、切换加载历史、置顶/取消置顶、内联重命名、删除（删当前自动回退、删空自动新建）、搜索过滤与导出当前对话 Markdown；旧版单会话自动迁移，后台任务完成/取消/失败通知按任务发起会话投递（append 不切 active）；能力端点增至 32 项；173 项单测与 QEMU/OVMF 真机 81/81 检查通过，截图见 docs/REPORT-v4.64.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.63 · ZORA</span><b><span>AI 任务计划预览与执行确认、运行中任务取消（只读 POST /api/ai/plan、一次性 plan_id、POST /api/ai/operate/cancel）</span></b><p><span>新增只读 POST /api/ai/plan：规则命中走 PloxIR 确定性展开 4 步（2 步写入，risk=medium），未命中回退 3 步模型动态计划，不加载模型、不创建任务、不写历史、不改文件；AI 提问窗口操作模式新增「先预览计划」开关与 #aiPlanCard 计划卡片（逐步只读/写入 · 中风险标签、应用/路径、预计影响、确认执行/取消计划），确认以一次性 plan_id 进入隔离 AI 工作台（source=plan -> 计划确认），取消仅清本地 pending 且零副作用；新增 POST /api/ai/operate/cancel 终止代理进程组、任务收敛 cancelled 并写历史，主桌面任务卡/AI 提问窗口/AI 工作台均可取消运行中任务；能力端点增至 31 项；169 项单测与 QEMU/OVMF 真机 70/70 检查通过，截图见 docs/REPORT-v4.63.md。</span></p></div>        <div class="log reveal"><span class="ver">v4.62 · YUKI</span><b><span>文件管理器多标签页、批量重命名三模式（查找替换 / 前缀后缀 / 连续编号）与全量预检两阶段落盘</span></b><p><span>文件管理器新增标签栏：Ctrl+T/W/Tab 与点击切换、复制当前路径为新标签，每标签独立路径、前进后退历史、搜索关键字/递归、排序与隐藏文件视图，关闭最后标签保留目录并重置单标签空态；多选后批量重命名弹窗支持查找替换（可含扩展名）、前缀/后缀（默认保留扩展名）、连续编号（前缀/起始值/位数 1–8），实时旧名→新名预览、冲突/非法名/重复目标即时提示并禁用应用；新增 POST /api/fs/batch-rename（items 或 mode+paths、preview、200 项上限，全量预检软链/受保护路径/父目录可写/重名/冲突，允许同批交换链式改名，同目录临时名两阶段落盘并失败回滚），能力端点增至 29 项；164 项单测与 QEMU/OVMF 真机 52/52 检查通过，截图见 docs/REPORT-v4.62.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.61 · XENIA</span><b><span>文件管理器批量操作、剪贴板、拖拽复制/移动、冲突选择与快捷键；自动锁屏与语义组合键修复</span></b><p><span>Ctrl/Shift 多选、Ctrl+A/Esc、批量复制/剪切/复制路径/移入回收站；回收站多选、批量恢复与永久删除；Ctrl+C/X/V 与拖拽（Ctrl 拖拽复制）跨目录/跨卷复制移动，跨卷先复制到 .ploxos-stage-&lt;hex&gt; 校验再删源；同名冲突弹窗支持保留两者自动重命名/跳过/覆盖/取消；F2/Delete/Enter/Backspace/↑↓ 快捷键；新增 POST /api/fs/batch 与 /api/fs/trash/batch；修复自动锁屏永不持久化、AI 语义组合键 ctrl+x/c/v、指针拖拽 cut→move 映射；159 项单测与 QEMU/OVMF 真机 43/43 检查通过，截图见 docs/REPORT-v4.61.md。</span></p></div>
@@ -672,20 +680,20 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="dl-card reveal">
         <div class="dl-grid">
           <div class="dl-left">
-            <div class="dl-badge"><i></i><span>v4.64 Juno · 稳定版 · 2027-01-02</span></div>
+            <div class="dl-badge"><i></i><span>v4.65 Kestrel · 稳定版 · 2027-01-02</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.64 的 zip 为 <b>2.37 GiB</b>（2,545,633,684 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.64-amd64.iso</code>（2,558,560,256 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.65 的 zip 为 <b>2.37 GiB</b>（2,545,653,597 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.65-amd64.iso</code>（2,558,576,640 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.001" target="_blank" rel="noopener">
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.65/ploxOS-v4.65-amd64.zip.001" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.002" target="_blank" rel="noopener">
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.65/ploxOS-v4.65-amd64.zip.002" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 2/2 · 1.00 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.64-amd64.zip · 2,545,633,684 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,627,284 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.64" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.65-amd64.zip · 2,545,653,597 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,647,197 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.65" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.64.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.65.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -693,13 +701,13 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">99fab1cbb809301913302723cc105f282f4a6488a17022fcbe4c5e33a0c50288</code>
+              <code id="shaText">c80b9172e4751f04643ff7fd041ae7493f79c70cd3be33d57b2a5c2f1f036715</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载分卷 <code>ploxOS-v4.64-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,627,284 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.64-amd64.zip.001 ploxOS-v4.64-amd64.zip.002 &gt; ploxOS-v4.64-amd64.zip</code> 后解压得到 <code>ploxOS-v4.64-amd64.iso</code>（2,558,560,256 字节，2.38 GiB）。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.64-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.64-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载分卷 <code>ploxOS-v4.65-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,647,197 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.65-amd64.zip.001 ploxOS-v4.65-amd64.zip.002 &gt; ploxOS-v4.65-amd64.zip</code> 后解压得到 <code>ploxOS-v4.65-amd64.iso</code>（2,558,576,640 字节，2.38 GiB）。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.65-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.65-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
@@ -721,11 +729,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.64 的完整 zip 为 2,545,633,684 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.64-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,627,284 字节，1.00 GiB），合并后解压得到 2,558,560,256 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
+          <p><span>v4.65 的完整 zip 为 2,545,653,597 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.65-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,647,197 字节，1.00 GiB），合并后解压得到 2,558,576,640 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>AI 工作台是什么？本地 AI 助手需要联网吗？</span></summary>
-          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.64 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；v4.64 新增 AI 多会话对话中心（GET/POST /api/ai/sessions，最多 30 个对话本地持久化，置顶/重命名/搜索/切换/删除/导出 Markdown，旧单会话自动迁移，后台任务按发起会话投递）；v4.63 支持任务计划预览与确认（先展示步骤、只读/写入风险与预计影响，确认后一次性 plan_id 执行，取消零副作用）与运行中任务取消（POST /api/ai/operate/cancel，任务收敛 cancelled 并写入历史）；文件管理器同时支持多标签页（各标签独立路径/历史/搜索视图）、批量重命名（查找替换/前缀后缀/连续编号 + 实时预览 + 冲突阻止）、多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
+          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.65 支持 25 个内置 Web 应用 / 226 个语义动作与鸿蒙 HAP 兼容层 Phase 1（应用中心「鸿蒙兼容层」：安全解析/安装/卸载 HAP、WebAbility 兼容运行、ArkTS/原生诚实预览），所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；v4.64 新增 AI 多会话对话中心（GET/POST /api/ai/sessions，最多 30 个对话本地持久化，置顶/重命名/搜索/切换/删除/导出 Markdown，旧单会话自动迁移，后台任务按发起会话投递）；v4.63 支持任务计划预览与确认（先展示步骤、只读/写入风险与预计影响，确认后一次性 plan_id 执行，取消零副作用）与运行中任务取消（POST /api/ai/operate/cancel，任务收敛 cancelled 并写入历史）；文件管理器同时支持多标签页（各标签独立路径/历史/搜索视图）、批量重命名（查找替换/前缀后缀/连续编号 + 实时预览 + 冲突阻止）、多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
         </details>
         <details>
           <summary><span>推荐什么硬件配置？</span></summary>
@@ -754,7 +762,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
     <div class="foot-copy">
       <span>© 2026 ploxOS · 基于 Debian GNU/Linux 12 · 页面托管于 Cloudflare</span>
-      <span>v4.64 Juno · 2027-01-02</span>
+      <span>v4.65 Kestrel · 2027-01-02</span>
     </div>
   </div>
 </footer>
