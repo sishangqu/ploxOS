@@ -17,7 +17,7 @@
 - [x] 全量单测与 JS 语法检查
 - [x] 同步 rootfs 与重建 squashfs/ISO
 - [x] QEMU/OVMF 真机验证 0 失败与截图
-- [ ] 文档/官网/打包/双备份/GitHub Release 发布
+- [x] 文档/官网/打包/双备份/GitHub Release 发布
 
 
 ## 执行记录（2027-01-02）
@@ -29,4 +29,13 @@
 - 真机：QEMU 6.2 + OVMF 4M（q35/TCG/2G/1920×1080）运行 `verify_v462.py` 最终 **52/52 PASS**（`/tmp/v462-verify.log`、`/tmp/v462-verify/report.json`）；版本 4.62、29 endpoints、16 张真实截图；规则任务 32.7s done 生成 496 字节 `自我介绍.txt`。
 - 文档与官网：CHANGELOG/REPORT 主体、README/SITE/SITE.md、site/index.html 与 `_redirects` 更新为 v4.62/Yuki + 9 张 `v462-*.webp`；update.json `zip_bytes=2545042936` 并同步 rootfs；回填后复跑全量单测 **164 tests OK**（`/tmp/v462-unittest-final.log`）。
 - 打包：zip 2,545,042,936 B SHA256 `b3511d26...4b9c65e1`；`.001` 1,468,006,400 B / `.002` 1,077,036,536 B，concat 校验与 zip 一致，`unzip -t` 通过。
-- 待完成：site/docs/src.zip、SHA256 清单、双备份与 LATEST、git commit/tag/push、gh-pages、Release v4.62、REPORT 发布记录回填与 present_files 交付。
+- 08:35 提交：main `af2062e`（源码/文档/截图/官网/update.json）与 annotated tag `v4.62` 已推送 `origin`；首轮 `ploxos-github-release 4.62` 返回 HTTP 503，但草稿 Release 实际完成 3 个资产上传。
+
+## 收尾轮次（2027-01-02 12:10 启动）
+
+- 开始：读 ROADMAP/AUTO-PROGRESS、git status 与 `/tmp/v462-release.log`；核实 GitHub Release v4.62 状态为 draft（id `507075730`）且已有 `.zip.001`、`.zip.002`、`SHA256.txt` 三个资产；server/rootfs/ISO/单测/真机均沿用已验收的 v4.62 产物，不再重建。
+- 目标：发布草稿 Release 并设为 latest，核验资产 digest；完成 gh-pages、site.zip/docs.zip/src.zip、双备份与 LATEST、REPORT/ROADMAP/AUTO-PROGRESS 回填与 present_files 交付。
+- 结果：通过 GitHub API `PATCH /repos/sishangqu/ploxOS/releases/507075730 {"draft":false,"make_latest":true}` 发布成功（publishedAt `2027-01-02T04:11:07Z`，latest）；资产 digest 与本地 SHA256 完全一致（`.001` `05277106…e684432`、`.002` `cf5341f6…6d99926`、`SHA256.txt` `ac479024…c9c7`）。
+- 官网：`site.zip` 2,797,613 B SHA256 `d76464802c5379ba150f0bc47916e5872b0bf10f7825dafa0daa5a975c1bb783`；`gh-pages` 已推送 `5ca0b81`；Cloudflare Pages 仍需手动上传 site.zip。
+- 归档：`ploxOS-v4.62-docs.zip`、`ploxOS-v4.62-src.zip`、`docs/`、`screenshots/`、`ploxOS-v4.62.LATEST.txt` 与既有 ISO/squashfs/zip/分卷/site.zip 同步到 `/home/user/Doubao/ploxOS-backup/v4.62/` 与 `/home/user/workplace_backup/ploxOS-v4.62-20270102/`，逐项 SHA256 一致；`/home/user/workplace_backup/ploxOS-v4.62.LATEST.txt` 已标明最新版。
+- 收尾：docs 提交推送 main；REPORT `%%RELEASE_SECTION%%` 已回填；下轮进入 v4.63 实现。
