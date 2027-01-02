@@ -1010,7 +1010,7 @@ async function openCompat() {
   }
 }
 
-/* ---------------- v4.65 鸿蒙 HAP 兼容层（Kestrel） ---------------- */
+/* ---------------- v4.66 鸿蒙 HAP 兼容层 Phase 2（Lumen） ---------------- */
 let OHOS_STATE = { apps: [], app_count: 0 };
 
 function ohosRuntimeLabel(a) {
@@ -1055,6 +1055,14 @@ async function openOhosCompat() {
     const abis = (meta.native_libs || []).map(x => escapeHtml(x)).join('、');
     const runtime = ohosRuntimeLabel(meta);
     const cls = meta.supported ? 'ok' : 'warn';
+    const ark = meta.arkts_info || {};
+    const pagesDecl = (meta.pages_declared || ark.pages_declared || []).map(x => escapeHtml(x)).join('、');
+    const listJoin = (arr, n) => (arr || []).slice(0, n || 6).map(x => escapeHtml(x)).join('、') || '未检测到';
+    const resInfo = meta.resource_index ? `官方编译资源表已解码（${Number(meta.resource_string_count || 0)} 条字符串）` : '未检测到官方编译资源表';
+    const arkBlock = meta.has_arkts ? `<div class="ohos-kv"><span>ArkTS 静态诊断</span><em>${escapeHtml(ark.format || 'PANDA')} · ${Number(ark.bytecode_bytes || 0)} 字节 · ${Number(ark.module_count || 0)} 个源码模块 · 不执行字节码</em></div>
+      <div class="ohos-kv"><span>声明页面</span><code>${pagesDecl || '—'}</code></div>
+      <div class="ohos-kv"><span>系统 Kit（${(ark.kits || []).length}）</span><em><code>${listJoin(ark.kits, 8)}</code></em></div>
+      <div class="ohos-kv"><span>ArkUI 组件（${(ark.ui_components || []).length}）</span><em><code>${listJoin(ark.ui_components, 10)}</code></em></div>` : '';
     setOut(`<div class="ohos-result" data-ohos-inspect="1">
       <div class="ohos-result-head"><b>${escapeHtml(meta.app_name || meta.bundle_name || '')}</b>
         <span class="ohos-badge ${cls}">${escapeHtml(runtime)}</span></div>
@@ -1064,6 +1072,8 @@ async function openOhosCompat() {
       <div class="ohos-kv"><span>入口 Ability</span><code>${escapeHtml(meta.main_element || '—')}</code></div>
       <div class="ohos-kv"><span>Ability（${(meta.abilities || []).length}）</span><ul>${abil}</ul></div>
       <div class="ohos-kv"><span>权限</span><em>${perms}</em></div>
+      <div class="ohos-kv"><span>资源解析</span><em>${escapeHtml(resInfo)}</em></div>
+      ${arkBlock}
       ${abis ? `<div class="ohos-kv"><span>原生库 ABI</span><em><code>${abis}</code> · ${Number(meta.native_file_count || 0)} 个 .so（已安装，不执行）</em></div>` : ''}
       <div class="ohos-reason">${escapeHtml(meta.runtime_reason || '')}</div>
     </div>`);
@@ -1109,9 +1119,9 @@ async function openOhosCompat() {
     const apps = d.apps || [];
     const summary = document.getElementById('ohosSummary');
     if (summary) summary.innerHTML = `
-      <div class="set-row"><span class="k">兼容层阶段</span><span class="v" id="ohosPhase">Phase 1 · HAP 包管理与 WebAbility 容器</span></div>
+      <div class="set-row"><span class="k">兼容层阶段</span><span class="v" id="ohosPhase">Phase 2 · 官方编译资源解析 + ArkTS 静态诊断 + WebAbility 容器</span></div>
       <div class="set-row"><span class="k">WebAbility 运行</span><span class="v" id="ohosWebState">${d.runtime && d.runtime.web_ability ? '已就绪' : '不可用'}</span></div>
-      <div class="set-row"><span class="k">原生 ArkTS / ArkUI</span><span class="v" id="ohosArkState">尚未接入（后续版本扩展）</span></div>
+      <div class="set-row"><span class="k">原生 ArkTS / ArkUI</span><span class="v" id="ohosArkState">尚未接入（已支持官方资源解码与 ArkTS 静态诊断）</span></div>
       <div class="set-row"><span class="k">已安装 HAP</span><span class="v" id="ohosCount">${apps.length} 个</span></div>
       <div class="set-row"><span class="k">应用目录</span><span class="v">${escapeHtml(d.apps_dir || '')}</span></div>`;
     const note = document.getElementById('ohosNote');
@@ -2828,7 +2838,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.65</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.66</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiSessionsBtn" aria-expanded="false" aria-label="对话记录" title="对话记录（多会话）">${icon('note')}<span>对话</span><b class="ai-sess-count" id="aiSessionCount">0</b></button>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
@@ -6206,7 +6216,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.65 · Kestrel</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.66 · Lumen</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -6219,7 +6229,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.65'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.66'}</span>`, noArrow: true });
   },
 };
 
@@ -7568,7 +7578,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.65 · Kestrel</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.66 · Lumen</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -10841,7 +10851,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.65')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.66')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

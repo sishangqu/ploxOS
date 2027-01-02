@@ -1,9 +1,10 @@
-"""ploxOS v4.65 (Kestrel) — 鸿蒙 / OpenHarmony HAP 兼容层（Phase 1）。
+"""ploxOS v4.66 (Lumen) — 鸿蒙 / OpenHarmony HAP 兼容层（Phase 2：官方编译资源解析 + ArkTS 静态诊断）。
 
 定位：安全解析与安装 HarmonyOS/OpenHarmony `.hap` 包，提取 module.json / config.json
 元数据、Ability、权限与图标，生成桌面启动入口，并为带 Web 页面资源的包提供
-WebAbility 兼容运行；对仅含 ArkTS 字节码（ets/modules.abc）或 ARM64 原生库的包
-给出明确的兼容性说明页，不虚称已具备完整 ArkTS/ArkUI 运行时。
+WebAbility 兼容运行；解码官方 resources.index 字符串表并静态分析 ArkTS 字节码
+（页面/模块/系统 Kit/ArkUI 组件）；对仅含 ArkTS 字节码（ets/modules.abc）或 ARM64
+原生库的包给出明确的兼容性说明页，不虚称已具备完整 ArkTS/ArkUI 运行时。
 """
 import hashlib
 import html
@@ -13,6 +14,7 @@ import os
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import tempfile
 import threading
@@ -32,9 +34,11 @@ _LOCK = threading.RLock()
 _BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,126}$")
 _BAD_BUNDLE_PARTS = {"", ".", ".."}
 
-NOTE = ("Phase 1：支持任意架构（含 ARM64 / arm64-v8a）HAP 的安全解析、安装/卸载、Ability 元数据、图标与桌面入口，"
+NOTE = ("Phase 2：支持任意架构（含 ARM64 / arm64-v8a）HAP 的安全解析、安装/卸载、Ability 元数据、图标与桌面入口，"
+        "解码官方编译资源表 resources.index（应用名、标签、权限说明），静态识别 ArkTS 页面/模块/系统 Kit/ArkUI 组件；"
         "带 Web 页面资源的包可通过内置浏览器以 WebAbility 兼容模式运行；"
-        "ARM64 等原生库随包完整落盘，原生 ArkTS/ArkUI（ets/modules.abc）与 ARM64 原生库执行运行时将在后续版本接入。")
+        "ARM64 等原生库随包完整落盘，原生 ArkTS/ArkUI（ets/modules.abc）字节码执行与 ARM64 原生库运行时仍未接入，"
+        "ArkTS 包仅提供静态诊断与离线兼容性说明页，不虚称已运行官方应用。")
 
 
 def _clean_text(value, limit=200):
@@ -194,6 +198,250 @@ def _read_string_resources(zf, names):
         except Exception:
             continue
     return strings
+
+
+def _decode_locale_pair(value):
+    """Decode OpenHarmony restool language/region uint32 (bytes are stored reversed in pairs)."""
+    try:
+        raw = struct.pack("<I", int(value) & 0xFFFFFFFF)[:2]
+        if raw[0] == 0 and raw[1] == 0:
+            return ""
+        txt = raw[::-1].decode("ascii", "ignore").strip("\x00")
+        return txt if re.match(r"^[A-Za-z]{2}$", txt) else ""
+    except Exception:
+        return ""
+
+
+def _parse_index_buffer(buf):
+    """Decode compiled OpenHarmony resources.index (Restool legacy format, e.g. Restool 6.0.0.001).
+
+    Returns {resource_name: string_value} preferring zh-CN / zh locales, then the default
+    config, then any available locale. Bounded and defensive: malformed tables yield {}.
+    """
+    if not isinstance(buf, (bytes, bytearray)) or len(buf) < 144 or len(buf) > 8 * 1024 * 1024:
+        return {}
+    if not bytes(buf[:8]).startswith(b"Restool"):
+        return {}
+    mv = memoryview(buf)
+    total = len(buf)
+    try:
+        file_size, block_count = struct.unpack_from("<II", buf, 128)
+    except struct.error:
+        return {}
+    if file_size > total or block_count <= 0 or block_count > 512:
+        return {}
+    pos = 136
+    configs = {}
+    for _ in range(block_count):
+        if pos + 12 > total or bytes(buf[pos:pos + 4]) != b"KEYS":
+            return {}
+        off, key_count = struct.unpack_from("<II", buf, pos + 4)
+        pos += 12
+        if key_count > 64 or pos + key_count * 8 > total:
+            return {}
+        params = []
+        for _ in range(key_count):
+            ktype, kvalue = struct.unpack_from("<II", buf, pos)
+            pos += 8
+            params.append((ktype, kvalue))
+        configs[off] = params
+    id_blocks = []
+    for _ in range(block_count):
+        if pos + 8 > total or bytes(buf[pos:pos + 4]) != b"IDSS":
+            return {}
+        blk_off = pos
+        id_count = struct.unpack_from("<I", buf, pos + 4)[0]
+        pos += 8
+        if id_count > 100000 or pos + id_count * 8 > total:
+            return {}
+        entries = []
+        for _ in range(id_count):
+            rid, roff = struct.unpack_from("<II", buf, pos)
+            pos += 8
+            entries.append((rid, roff, blk_off))
+        id_blocks.append(entries)
+
+    def config_rank(blk_off):
+        params = configs.get(blk_off)
+        if params is None:
+            return (9, 0)
+        lang = region = ""
+        extra = 0
+        for ktype, kvalue in params:
+            if ktype == 0:
+                lang = _decode_locale_pair(kvalue).lower()
+            elif ktype == 1:
+                region = _decode_locale_pair(kvalue).upper()
+            else:
+                extra += 1
+        if not params:
+            return (1, 0)  # default/base config
+        if lang == "zh" and region in ("CN", ""):
+            return (0, extra)
+        if lang == "zh":
+            return (1, extra + 1)
+        if lang in ("en", "") and not region:
+            return (2, extra)
+        return (3, extra)
+
+    found = {}
+    for entries in id_blocks:
+        rank = config_rank(entries[0][2]) if entries else (9, 0)
+        for rid, roff, blk_off in entries:
+            if roff + 12 > total:
+                continue
+            try:
+                rec_size, res_type, rec_id = struct.unpack_from("<III", buf, roff)
+                if rec_size < 8 or roff + 4 + rec_size > total:
+                    continue
+                p = roff + 12
+                if p + 2 > total:
+                    continue
+                value_size = struct.unpack_from("<H", buf, p)[0]
+                p += 2
+                if value_size > rec_size or p + value_size + 2 > total:
+                    continue
+                raw_val = bytes(buf[p:p + value_size])
+                p += value_size
+                name_size = struct.unpack_from("<H", buf, p)[0]
+                p += 2
+                if name_size > rec_size or p + name_size > total:
+                    continue
+                raw_name = bytes(buf[p:p + name_size])
+                name = raw_name.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
+                if not name or not re.match(r"^[A-Za-z0-9_.$-]{1,120}$", name):
+                    continue
+                if res_type != 9:  # ResType::STRING
+                    continue
+                val = raw_val.split(b"\x00", 1)[0].decode("utf-8", "replace")
+                val = _clean_text(val, 600)
+                if not val:
+                    continue
+                cur = found.get(name)
+                if cur is None or rank < cur[0]:
+                    found[name] = (rank, val)
+            except Exception:
+                continue
+    return {k: v[1] for k, v in found.items()}
+
+
+def _read_index_resources(zf, names):
+    cands = sorted([n for n in names if n == "resources.index" or n.endswith("/resources.index")],
+                   key=lambda x: (0 if x == "resources.index" else 1, x.count("/"), x))
+    for n in cands[:3]:
+        try:
+            raw = _read_zip_bytes(zf, names[n]["info"], 8 * 1024 * 1024)
+            parsed = _parse_index_buffer(raw)
+            if parsed:
+                return parsed
+        except Exception:
+            continue
+    return {}
+
+
+def _read_profile_pages(zf, names, pages_ref):
+    prof = ""
+    text = _clean_text(pages_ref, 160)
+    for prefix in ("$profile:", "${profile:", "profile:"):
+        if text.startswith(prefix):
+            prof = text[len(prefix):].rstrip("}")
+            break
+    if not prof:
+        prof = "main_pages"
+    if not re.match(r"^[A-Za-z0-9_.-]{1,80}$", prof):
+        return []
+    cands = [n for n in names if n == "resources/base/profile/%s.json" % prof or
+             n.endswith("/resources/base/profile/%s.json" % prof)]
+    if not cands:
+        cands = [n for n in names if n.endswith("/base/profile/main_pages.json") or n == "resources/base/profile/main_pages.json"]
+    for n in sorted(cands, key=lambda x: (x.count("/"), x))[:2]:
+        try:
+            raw = _read_zip_bytes(zf, names[n]["info"], 256 * 1024)
+            obj = json.loads(raw.decode("utf-8-sig"))
+            rows = obj.get("src") if isinstance(obj, dict) else None
+            out = []
+            for row in (rows if isinstance(rows, list) else []):
+                val = _clean_text(row, 160)
+                if val and val not in out:
+                    out.append(val)
+                if len(out) >= 40:
+                    break
+            if out:
+                return out
+        except Exception:
+            continue
+    return []
+
+
+_ARKUI_TOKENS = (
+    "Column", "Row", "Text", "Button", "Image", "List", "ListItem", "Stack", "Flex", "Grid",
+    "GridItem", "Tabs", "TabContent", "Swiper", "Canvas", "TextInput", "Toggle", "Slider",
+    "Progress", "Scroll", "ForEach", "Navigator", "Component", "Entry", "State", "Prop",
+    "Link", "Builder", "Styles", "Extend", "Observed", "ObjectLink", "Provide", "Consume",
+    "AppStorage", "LocalStorage", "Router", "animateTo",
+)
+_ARKTS_SYS_RE = re.compile(r"@(?:ohos|system)[.:][A-Za-z0-9_]+(?:[.:][A-Za-z0-9_]+){0,5}")
+_ARKTS_MOD_RE = re.compile(r"[A-Za-z0-9_.-]+/entry/ets/[A-Za-z0-9_./-]+")
+
+
+def _inspect_arkts(zf, names, bundle="", pages_ref=""):
+    """Static ArkTS bytecode introspection (does NOT execute Panda bytecode)."""
+    candidates = sorted([n for n in names if n.endswith("ets/modules.abc") or n.endswith("/modules.abc") or n == "modules.abc"],
+                        key=lambda x: (0 if x.endswith("ets/modules.abc") else 1, x.count("/"), x))
+    info = {
+        "format": "PANDA", "executable": False, "bytecode_entry": "", "bytecode_bytes": 0,
+        "modules": [], "module_count": 0, "kits": [], "ui_components": [],
+        "pages_declared": _read_profile_pages(zf, names, pages_ref), "analysis": "static_metadata",
+    }
+    if not candidates:
+        return info
+    entry = candidates[0]
+    info["bytecode_entry"] = entry
+    try:
+        info["bytecode_bytes"] = _safe_int(names[entry]["info"].file_size, 0)
+    except Exception:
+        pass
+    try:
+        raw = _read_zip_bytes(zf, names[entry]["info"], 16 * 1024 * 1024)
+    except Exception:
+        return info
+    if raw[:8].startswith(b"PANDA"):
+        info["format"] = "PANDA"
+    else:
+        info["format"] = "unknown"
+    strings = []
+    for m in re.finditer(rb"[\x20-\x7e]{4,}", raw[:8 * 1024 * 1024]):
+        try:
+            strings.append(m.group(0).decode("ascii", "ignore"))
+        except Exception:
+            pass
+    mods, kits, tokens = [], set(), set()
+    blob = "\n".join(strings)
+    for m in _ARKTS_MOD_RE.finditer(blob):
+        val = m.group(0)
+        if bundle:
+            idx = val.find(bundle)
+            if idx < 0:
+                continue
+            val = val[idx:]
+        val = _clean_text(val.rstrip("."), 220)
+        if val and val not in mods:
+            mods.append(val)
+        if len(mods) >= 32:
+            break
+    for m in _ARKTS_SYS_RE.finditer(blob):
+        val = _clean_text(m.group(0).replace(":", "."), 120)
+        if val:
+            kits.add(val)
+    joined = set(strings)
+    for tok in _ARKUI_TOKENS:
+        if tok in joined:
+            tokens.add(tok)
+    info["modules"] = mods[:32]
+    info["module_count"] = len(mods)
+    info["kits"] = sorted(kits)[:32]
+    info["ui_components"] = [t for t in _ARKUI_TOKENS if t in tokens][:32]
+    return info
 
 
 def _resolve_ref(value, strings):
@@ -386,11 +634,11 @@ def _parse_manifest(kind, data, strings, names):
         supported = True
     elif has_abc:
         runtime = "arkts"
-        reason = "检测到 ArkTS 字节码（ets/modules.abc）；Phase 1 尚未接入 ArkTS/ArkUI 运行时，仅提供包管理、元数据解析与兼容性说明" + lib_note
+        reason = "检测到 ArkTS 字节码（ets/modules.abc）；Phase 2 已支持官方编译资源解码与 ArkTS 页面/模块/系统 Kit 静态诊断，但尚未接入 ArkTS/ArkUI 字节码执行运行时，仅提供包管理、元数据解析与兼容性说明" + lib_note
         supported = False
     elif libs:
         runtime = "native"
-        reason = ("检测到原生库（%s）；支持安全安装、元数据解析与桌面入口登记，Phase 1 尚未接入原生库执行/转译运行时" % ", ".join(libs[:6])) + lib_note
+        reason = ("检测到原生库（%s）；支持安全安装、元数据解析与桌面入口登记，Phase 2 尚未接入原生库执行/转译运行时" % ", ".join(libs[:6])) + lib_note
         supported = False
     elif web_entry:
         runtime = "web_ability"
@@ -455,7 +703,15 @@ def _inspect_path(path):
                 return {"ok": False, "error": err}
             kind, data, names = _load_manifest(zf, safety)
             strings = _read_string_resources(zf, names)
+            index_strings = _read_index_resources(zf, names)
+            for _k, _v in index_strings.items():
+                strings.setdefault(_k, _v)
             meta = _parse_manifest(kind, data, strings, names)
+            arkts_info = _inspect_arkts(zf, names, meta.get("bundle_name") or "", meta.get("pages") or "")
+            meta["resource_index"] = bool(index_strings)
+            meta["resource_string_count"] = len(index_strings)
+            meta["arkts_info"] = arkts_info
+            meta["pages_declared"] = arkts_info.get("pages_declared") or []
             icon_bytes_meta = None
             icon_entry = meta.get("icon_entry") or ""
             if icon_entry and icon_entry in names:
@@ -561,8 +817,30 @@ def make_preview_html(meta):
     warning = ""
     if not meta.get("supported"):
         warning = ("<div class='notice'><b>兼容性提示</b><p>%s</p>"
-                   "<p>当前兼容层已完成该包的安全安装、Ability/权限解析和桌面入口登记。"
-                   "完整运行需要后续版本接入 OpenHarmony ArkRuntime / ArkUI 或原生库兼容桥。</p></div>" % reason)
+                   "<p>当前兼容层已完成该包的安全安装、Ability/权限解析、官方编译资源解码和桌面入口登记。"
+                   "完整运行仍需要后续版本接入 OpenHarmony ArkRuntime / ArkUI 或原生库兼容桥；"
+                   "本页的 ArkTS 分析为静态诊断，不执行字节码。</p></div>" % reason)
+    ark = meta.get("arkts_info") or {}
+    pages_decl = meta.get("pages_declared") or ark.get("pages_declared") or []
+    def _plain_list(items, limit=10):
+        vals = [esc(str(x)) for x in (items or [])[:limit]]
+        return "、".join(vals) if vals else "未检测到"
+    arkts_panel = ""
+    if meta.get("has_arkts"):
+        arkts_panel = ("<div class='panel' id='arktsAnalysis'><h2>ArkTS 静态诊断（不执行字节码）</h2><table><tbody>"
+                       "<tr><th>字节码入口</th><td><code>%s</code> · %s 字节 · 格式 %s</td></tr>"
+                       "<tr><th>声明页面</th><td>%s</td></tr>"
+                       "<tr><th>源码模块（%s）</th><td>%s</td></tr>"
+                       "<tr><th>系统 Kit（%s）</th><td>%s</td></tr>"
+                       "<tr><th>ArkUI 组件/装饰器（%s）</th><td>%s</td></tr>"
+                       "<tr><th>执行状态</th><td>静态元数据；原生 ArkTS 字节码运行时尚未接入</td></tr>"
+                       "</tbody></table></div>") % (
+            esc(ark.get("bytecode_entry") or "—"), esc(str(ark.get("bytecode_bytes") or 0)),
+            esc(ark.get("format") or "unknown"), esc(_plain_list(pages_decl, 16)),
+            esc(str(ark.get("module_count") or 0)), esc(_plain_list(ark.get("modules"), 8)),
+            esc(str(len(ark.get("kits") or []))), esc(_plain_list(ark.get("kits"), 10)),
+            esc(str(len(ark.get("ui_components") or []))), esc(_plain_list(ark.get("ui_components"), 14)))
+    res_label = ("已解码（%s 条字符串）" % esc(str(meta.get("resource_string_count") or 0))) if meta.get("resource_index") else "未检测到编译资源表"
     return """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>%s · 鸿蒙兼容性说明</title>
@@ -589,7 +867,7 @@ code{font-family:"JetBrains Mono",Consolas,monospace;font-size:12px;color:#cfd5f
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">鸿</div><div><h1>%s</h1>
 <div class="sub">%s · 版本 %s · 厂商 %s</div>
-<div class="badges"><span class="badge %s">%s</span><span class="badge">OpenHarmony / HarmonyOS HAP</span><span class="badge">ploxOS v4.65 Kestrel</span></div></div></div>
+<div class="badges"><span class="badge %s">%s</span><span class="badge">OpenHarmony / HarmonyOS HAP</span><span class="badge">ploxOS v4.66 Lumen</span></div></div></div>
 <div class="grid">
 <div class="card"><div class="k">清单格式</div><div class="v">%s</div></div>
 <div class="card"><div class="k">模块类型</div><div class="v">%s</div></div>
@@ -598,23 +876,26 @@ code{font-family:"JetBrains Mono",Consolas,monospace;font-size:12px;color:#cfd5f
 %s
 <div class="panel"><h2>Ability 列表</h2><table><thead><tr><th>名称</th><th>类型</th><th>入口</th></tr></thead><tbody>%s</tbody></table></div>
 <div class="panel"><h2>权限声明</h2>%s</div>
+%s
 <div class="panel"><h2>包信息</h2><table><tbody>
 <tr><th>Bundle Name</th><td><code>%s</code></td></tr>
 <tr><th>包文件名</th><td>%s</td></tr>
 <tr><th>SHA-256</th><td><code>%s</code></td></tr>
 <tr><th>体积</th><td>%s 字节（解压约 %s 字节）· 条目 %s</td></tr>
 <tr><th>ArkTS 字节码</th><td>%s</td></tr>
+<tr><th>官方编译资源表</th><td>%s</td></tr>
+<tr><th>声明页面</th><td>%s</td></tr>
 <tr><th>原生库 ABI（已安装未执行）</th><td>%s</td></tr>
 </tbody></table></div>
-<div class="foot"><span>ploxOS 鸿蒙兼容层 Phase 1 · 此页面为本地离线兼容性报告</span><span>不冒充已运行原生 ArkTS 应用</span></div>
+<div class="foot"><span>ploxOS 鸿蒙兼容层 Phase 2 · 此页面为本地离线兼容性报告</span><span>不冒充已运行原生 ArkTS 应用</span></div>
 </div></body></html>""" % (
         name, name, bundle, version, esc(meta.get("vendor") or "未知"),
         badge_cls, esc(runtime_label), esc(meta.get("manifest_file") or ""),
         esc(meta.get("module_type") or "—"), esc(meta.get("main_element") or "—"),
-        warning, abilities_html, perms_html, bundle, esc(meta.get("source_name") or ""),
+        warning, abilities_html, perms_html, arkts_panel, bundle, esc(meta.get("source_name") or ""),
         esc(meta.get("hap_sha256") or ""), esc(str(meta.get("hap_size") or 0)),
         esc(str(meta.get("uncompressed_bytes") or 0)), esc(str(meta.get("entries_count") or 0)),
-        "有" if meta.get("has_arkts") else "无",
+        "有" if meta.get("has_arkts") else "无", res_label, esc(_plain_list(pages_decl, 16)),
         esc(((", ".join(meta.get("native_libs") or []) + ("（%d 个 .so）" % int(meta.get("native_file_count") or 0)) if meta.get("native_libs") else "")) or "无"))
 
 
@@ -711,7 +992,8 @@ _ICON_PUBLIC = ("bundle_name", "app_name", "vendor", "version_name", "version_co
                 "min_api", "target_api", "module_type", "device_types", "main_element", "abilities",
                 "permissions", "runtime", "supported", "runtime_reason", "web_entry", "has_arkts",
                 "native_libs", "native_files", "native_file_count", "signed", "hap_size", "uncompressed_bytes", "entries_count",
-                "hap_sha256", "source_name", "installed_at", "icon_file", "runtime_mode")
+                "hap_sha256", "source_name", "installed_at", "icon_file", "runtime_mode",
+                "resource_index", "resource_string_count", "arkts_info", "pages_declared", "pages")
 
 
 def _public_meta(meta):
@@ -773,8 +1055,9 @@ def ohos_status():
     apps = list_apps()
     browser = _browser_bin()
     return {
-        "ok": True, "version": "4.65", "codename": "Kestrel", "phase": "phase1",
-        "runtime": {"web_ability": True, "preview": True, "arkts": False, "native": False, "native_install": True, "install_any_abi": True},
+        "ok": True, "version": "4.66", "codename": "Lumen", "phase": "phase2",
+        "runtime": {"web_ability": True, "preview": True, "arkts": False, "native": False, "native_install": True,
+                    "install_any_abi": True, "resource_index": True, "arkts_introspection": True},
         "apps": apps, "app_count": len(apps), "apps_dir": apps_dir(),
         "browser": browser, "browser_ready": bool(browser),
         "limits": {"max_hap_mb": MAX_HAP_BYTES // (1024 * 1024),

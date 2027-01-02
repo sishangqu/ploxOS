@@ -408,7 +408,7 @@
   function reportUI() {
     if (document.hidden || reporting) return;
     reporting = true;
-    // v4.65 加固：上报若被挂起（连接池/网络异常）不能永久锁死 reporting；看门狗超时释放，下一轮继续。
+    // v4.66 加固：上报若被挂起（连接池/网络异常）不能永久锁死 reporting；看门狗超时释放，下一轮继续。
     var mySeq = ++reportSeq;
     clearTimeout(reportWatch);
     reportWatch = setTimeout(function () { reporting = false; lastReportError = 'report-timeout seq=' + mySeq; }, 5000);

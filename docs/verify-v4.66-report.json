@@ -1,0 +1,770 @@
+{
+  "goal": "在文本编辑器里写一段自我介绍",
+  "started": 1798905543.0184915,
+  "checks": [
+    {
+      "name": "version_465",
+      "ok": true,
+      "detail": "4.66"
+    },
+    {
+      "name": "caps_v466_33_endpoints",
+      "ok": true,
+      "detail": "33"
+    },
+    {
+      "name": "guest_issue_465_kestrel",
+      "ok": true,
+      "detail": "ploxOS v4.66 (Lumen) — x86_64"
+    },
+    {
+      "name": "fixture_prepared",
+      "ok": true,
+      "detail": "冲突A.txt 占用.txt 回归.txt 图片A.png 图片B.png 子目录 待移动.txt 报告A.txt 报告B.txt 报告C.txt 拖拽源.txt 拖拽目标"
+    },
+    {
+      "name": "volumes_api_two_disks",
+      "ok": true,
+      "detail": "count=2 data=DATA"
+    },
+    {
+      "name": "auto_lock_disabled_for_run",
+      "ok": true,
+      "detail": "settings open=True never=True selected=True"
+    },
+    {
+      "name": "desktop_storage_card_present",
+      "ok": true,
+      "detail": "DATA · 未挂载 · 128 MB 点击管理磁盘"
+    },
+    {
+      "name": "desktop_storage_card_dots",
+      "ok": true,
+      "detail": "['查看系统盘', '查看DATA']"
+    },
+    {
+      "name": "desktop_storage_card_rotates",
+      "ok": true,
+      "detail": "DATA · 未挂载 · 128 MB 点击管理磁盘 -> 系统盘（overlay · overlay）· 19.7 MB / 980 MB"
+    },
+    {
+      "name": "open_file_manager",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "files_this_pc_drive_cards",
+      "ok": true,
+      "detail": "drives=2"
+    },
+    {
+      "name": "files_enter_system_root",
+      "ok": true,
+      "detail": "['此电脑', '系统盘']"
+    },
+    {
+      "name": "files_deep_desktop",
+      "ok": true,
+      "detail": "['此电脑', '系统盘', 'home', 'nova', 'Desktop']"
+    },
+    {
+      "name": "files_enter_verify_dir",
+      "ok": true,
+      "detail": "['此电脑', '系统盘', 'home', 'nova', 'Desktop', 'v466验证']"
+    },
+    {
+      "name": "files_verify_dir_entries",
+      "ok": true,
+      "detail": "['子目录', '拖拽目标', '冲突A.txt', '占用.txt', '回归.txt', '图片A.png', '图片B.png', '待移动.txt', '报告A.txt', '报告B.txt', '报告C.txt', '拖拽源.txt']"
+    },
+    {
+      "name": "tab_initial_single",
+      "ok": true,
+      "detail": "['标签页 1 · v466验证']"
+    },
+    {
+      "name": "tab_new_ctrl_t_home_nova",
+      "ok": true,
+      "detail": "['标签页 1 · v466验证', '标签页 2 · nova']"
+    },
+    {
+      "name": "tab_new_independent_path",
+      "ok": true,
+      "detail": "(tab=标签页 2 · Desktop back=False)"
+    },
+    {
+      "name": "tab_switch_click_keeps_path",
+      "ok": true,
+      "detail": "crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop', 'v466验证'] tab=标签页 1 · v466验证"
+    },
+    {
+      "name": "tab_switch_back_tab2",
+      "ok": true,
+      "detail": "crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop'] tab=标签页 2 · Desktop"
+    },
+    {
+      "name": "tab_cycle_ctrl_tab",
+      "ok": true,
+      "detail": "tab=标签页 1 · v466验证 crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop', 'v466验证']"
+    },
+    {
+      "name": "tab_cycle_ctrl_tab_wrap",
+      "ok": true,
+      "detail": "tab=标签页 2 · Desktop crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop']"
+    },
+    {
+      "name": "tab_back_history",
+      "ok": true,
+      "detail": "crumb=['此电脑', '系统盘', 'home', 'nova'] fwd=False"
+    },
+    {
+      "name": "tab_forward_history",
+      "ok": true,
+      "detail": "['此电脑', '系统盘', 'home', 'nova', 'Desktop']"
+    },
+    {
+      "name": "tab_duplicate_current_path",
+      "ok": true,
+      "detail": "['标签页 1 · v466验证', '标签页 2 · Desktop', '标签页 3 · v466验证']"
+    },
+    {
+      "name": "tab3_search_filter",
+      "ok": true,
+      "detail": "['报告A.txt', '报告B.txt', '报告C.txt']"
+    },
+    {
+      "name": "tab1_search_independent",
+      "ok": true,
+      "detail": "val='' rows=12"
+    },
+    {
+      "name": "tab3_search_persisted",
+      "ok": true,
+      "detail": "val='报告' rows=['报告A.txt', '报告B.txt', '报告C.txt']"
+    },
+    {
+      "name": "tab3_search_clear",
+      "ok": true,
+      "detail": "12"
+    },
+    {
+      "name": "tab_close_ctrl_w",
+      "ok": true,
+      "detail": "tabs=['标签页 1 · v466验证', '标签页 2 · Desktop'] active=标签页 2 · Desktop crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop']"
+    },
+    {
+      "name": "tab_close_button_inactive",
+      "ok": true,
+      "detail": "tabs=['标签页 1 · Desktop'] active=标签页 1 · Desktop crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop']"
+    },
+    {
+      "name": "tab_close_last_reset",
+      "ok": true,
+      "detail": "tabs=['标签页 1 · Desktop'] crumb=['此电脑', '系统盘', 'home', 'nova', 'Desktop'] backDisabled=True"
+    },
+    {
+      "name": "batch_rename_disabled_without_selection",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "name": "batch_rename_multiselect_ready",
+      "ok": true,
+      "detail": "sel=['报告A.txt', '报告B.txt', '报告C.txt'] btn=True"
+    },
+    {
+      "name": "batch_rename_dialog_controls",
+      "ok": true,
+      "detail": "apply=True modes=True/True/True"
+    },
+    {
+      "name": "batch_rename_replace_preview",
+      "ok": true,
+      "detail": "['报告A.txt → 总结A.txt', '报告B.txt → 总结B.txt', '报告C.txt → 总结C.txt']"
+    },
+    {
+      "name": "batch_rename_number_preview",
+      "ok": true,
+      "detail": "['报告A.txt → 文档_01.txt', '报告B.txt → 文档_02.txt', '报告C.txt → 文档_03.txt']"
+    },
+    {
+      "name": "batch_rename_number_applied",
+      "ok": true,
+      "detail": "content='报告A内容 v4.66'/'报告C内容 v4.66' rows=['子目录', '拖拽目标', '冲突A.txt', '占用.txt', '回归.txt', '图片A.png', '图片B.png', '待移动.txt', '拖拽源.txt', '文档_01.txt', '文档_02.txt', '文档_03.txt']"
+    },
+    {
+      "name": "batch_rename_selection_refresh",
+      "ok": true,
+      "detail": "['文档_01.txt', '文档_02.txt', '文档_03.txt']"
+    },
+    {
+      "name": "batch_rename_affix_preview_keep_ext",
+      "ok": true,
+      "detail": "['图片A.png → 已选_图片A_终.png', '图片B.png → 已选_图片B_终.png']"
+    },
+    {
+      "name": "batch_rename_affix_applied",
+      "ok": true,
+      "detail": "content='PNG-A v4.66' rows=['子目录', '拖拽目标', '冲突A.txt', '占用.txt', '回归.txt', '已选_图片A_终.png', '已选_图片B_终.png', '待移动.txt', '拖拽源.txt', '文档_01.txt', '文档_02.txt', '文档_03.txt']"
+    },
+    {
+      "name": "batch_rename_conflict_blocked",
+      "ok": true,
+      "detail": "pv=['冲突A.txt → 占用.txt（已存在同名项目）'] apply_dis=True occ=True content='占用原内容 v4.66'"
+    },
+    {
+      "name": "batch_rename_replace_applied",
+      "ok": true,
+      "detail": "['子目录', '拖拽目标', '冲突A.txt', '占用.txt', '回归.txt', '已选_图片A_终.png', '已选_图片B_终.png', '待移动.txt', '总结_01.txt', '拖拽源.txt', '文档_02.txt', '文档_03.txt']"
+    },
+    {
+      "name": "regression_f2_rename",
+      "ok": true,
+      "detail": "new=True old=False"
+    },
+    {
+      "name": "regression_enter_open_dir",
+      "ok": true,
+      "detail": "['此电脑', '系统盘', 'home', 'nova', 'Desktop', 'v466验证', '子目录']"
+    },
+    {
+      "name": "regression_ctrl_c_v_copy",
+      "ok": true,
+      "detail": "copy=True orig=True content='回归内容 v4.66'"
+    },
+    {
+      "name": "regression_backspace_up",
+      "ok": true,
+      "detail": "['此电脑', '系统盘', 'home', 'nova', 'Desktop', 'v466验证']"
+    },
+    {
+      "name": "regression_ctrl_x_v_move",
+      "ok": true,
+      "detail": "dst=True src=False content='移动内容 v4.66'"
+    },
+    {
+      "name": "regression_drag_drop_move",
+      "ok": true,
+      "detail": "moved dst=True src_gone=False"
+    },
+    {
+      "name": "plan_rule_api_structured",
+      "ok": true,
+      "detail": "steps=4 write=2 risk=medium effects=将写入/修改：/home/user/Desktop/自我介绍.txt"
+    },
+    {
+      "name": "plan_rule_api_has_plan_id",
+      "ok": true,
+      "detail": "plan8a4c0fd7c2"
+    },
+    {
+      "name": "plan_model_fallback_api",
+      "ok": true,
+      "detail": "steps=3 write=1"
+    },
+    {
+      "name": "plan_preview_zero_side_effect",
+      "ok": true,
+      "detail": "task=idle hist=0 file=ABSENT"
+    },
+    {
+      "name": "ai_ask_window_open",
+      "ok": true,
+      "detail": "🖥 操作模式"
+    },
+    {
+      "name": "ai_operate_mode_plan_toggle",
+      "ok": true,
+      "detail": "toggle=先预览计划：已关闭（点击切换为确认后执行）"
+    },
+    {
+      "name": "ai_plan_toggle_on",
+      "ok": true,
+      "detail": "先预览计划：已开启（点击切换为直接执行）"
+    },
+    {
+      "name": "ui_plan_card_steps",
+      "ok": true,
+      "detail": "['1. 打开文本编辑器（只读）', '2. 打开文件：/home/user/Desktop/自我介绍.txt（只读）', '3. 写入文本内容（写入 · 中风险）', '4. 写入并保存文件（写入 · 中风险）']"
+    },
+    {
+      "name": "ui_plan_card_actions",
+      "ok": true,
+      "detail": "confirm=True cancel=True"
+    },
+    {
+      "name": "ui_plan_preview_no_task_no_file",
+      "ok": true,
+      "detail": "task=idle hist=0"
+    },
+    {
+      "name": "ui_plan_cancel_no_side_effect",
+      "ok": true,
+      "detail": "task=idle hist=0"
+    },
+    {
+      "name": "ui_plan_confirm_visible_again",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "name": "ui_plan_confirm_task_active_source_plan",
+      "ok": true,
+      "detail": "status=active source=plan goal=在文本编辑器里写一段自我介绍"
+    },
+    {
+      "name": "ui_task_cancel_from_ai_workspace",
+      "ok": true,
+      "detail": "task=cancelled hist=1 latest=cancelled"
+    },
+    {
+      "name": "cancel_no_file_written",
+      "ok": true,
+      "detail": "ABSENT"
+    },
+    {
+      "name": "ai_ask_window_back_after_cancel",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "name": "ui_plan_confirm_visible_third",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "name": "ui_plan_confirm_task_done",
+      "ok": true,
+      "detail": "dur=12.9s status=done src=plan"
+    },
+    {
+      "name": "ui_plan_confirm_file_496",
+      "ok": true,
+      "detail": "496\r ---\r 自我介绍\r \r 大家好！我是 ploxOS 的 AI 助手，很高兴认识你。我热爱学习新知识，也喜欢用文字记录生活中的点滴。\r \r 平时，我会"
+    },
+    {
+      "name": "history_has_cancelled_and_done",
+      "ok": true,
+      "detail": "total=2 latest=done/plan statuses=['done', 'cancelled']"
+    },
+    {
+      "name": "direct_rule_task_regression",
+      "ok": true,
+      "detail": "dur=14.1s status=done src=ai_chat hist=3"
+    },
+    {
+      "name": "ai_sessions_panel_open",
+      "ok": true,
+      "detail": "new=True row=True total=1 title=在文本编辑器里写一段自我介绍 msgs=11"
+    },
+    {
+      "name": "ai_sessions_persisted_file",
+      "ok": true,
+      "detail": "600 2199"
+    },
+    {
+      "name": "ai_sessions_new_conversation",
+      "ok": true,
+      "detail": "total=2 active=s-011f7f121f msgs=0"
+    },
+    {
+      "name": "ai_sessions_second_conversation_messages",
+      "ok": true,
+      "detail": "b=打开计算器/3 a=11"
+    },
+    {
+      "name": "ai_sessions_pin",
+      "ok": true,
+      "detail": "first=在文本编辑器里写一段自我介绍 pinned=True"
+    },
+    {
+      "name": "ai_sessions_rename",
+      "ok": true,
+      "detail": "title=计算器计划"
+    },
+    {
+      "name": "ai_sessions_search",
+      "ok": true,
+      "detail": "search=True rowA=True b_hidden=True b_back=True"
+    },
+    {
+      "name": "ai_sessions_switch_loads_history",
+      "ok": true,
+      "detail": "active=s-f2601bfc14 msgs=11 chip=当前对话：在文本编辑器里写一段自我介绍"
+    },
+    {
+      "name": "ai_sessions_delete_inactive",
+      "ok": true,
+      "detail": "total=1 active=s-f2601bfc14"
+    },
+    {
+      "name": "ai_sessions_delete_active_fallback",
+      "ok": true,
+      "detail": "c=s-8fbada2298 total=1 active=s-f2601bfc14"
+    },
+    {
+      "name": "ai_sessions_persist_reopen",
+      "ok": true,
+      "detail": "session_total=1 active=s-f2601bfc14"
+    },
+    {
+      "name": "ohos_fixture_hap_pushed",
+      "ok": true,
+      "detail": "web=c5194c5a5ce13ca52fd3d97d26462edc92f64f55b92bb4adfaec06ec6ad8dd05  /home/nova/下载/kestrel-web.hap ark=1f77c51888406d07c44dfdb8c4aec73247a66e20be5e6c6181c4d2d8e2329784  /home/nova/下载/kestrel-ark.hap arm64=6d9a3ba986423d9d9057beb0de22a0e1406ca6dbda0d0864d1e838b0ba861016  /home/nova/下载/kestrel-arm64.hap"
+    },
+    {
+      "name": "ohos_caps_contract",
+      "ok": true,
+      "detail": "{\"version\": \"4.66\", \"phase\": \"phase2\", \"endpoint\": \"/api/ohos\", \"hap_manage\": true, \"manifest_parse\": true, \"web_ability\": true, \"resource_index\": true, \"arkts_introspection\": true, \"arkts_runtime\": false, \"native_runtime\": false}"
+    },
+    {
+      "name": "ohos_status_initial",
+      "ok": true,
+      "detail": "version=4.66 phase=phase2 runtime={'web_ability': True, 'preview': True, 'arkts': False, 'native': False, 'native_install': True, 'install_any_abi': True, 'resource_index': True, 'arkts_introspection': True} count=0"
+    },
+    {
+      "name": "ohos_nova_compat_status",
+      "ok": true,
+      "detail": "应用目录：/opt/nova-apps\r\n已解包应用：3 个\r\n库路径：（无）\r\nWindows 兼容层：已安装（wine）\r\n  Wine 版本：wine-11.10 (Staging)\r\n  Wine 前缀：/opt/nova-apps/wine-prefix\r\n  DLL 覆盖：mscoree,mshtml=;winemenubuilder.exe=d\r\n  运行日志：/tmp/nova-wine-run.log\r\nAppImage：支持（无 FUSE 时自动解包运行）\r\n鸿蒙 HAP 兼容层：Phase 2"
+    },
+    {
+      "name": "ohos_app_center_card",
+      "ok": true,
+      "detail": "open=True card=鸿蒙兼容层 鸿蒙兼容层 HAP 安装 / Ability 解析 / WebAbility 运行 "
+    },
+    {
+      "name": "ohos_panel_controls",
+      "ok": true,
+      "detail": "click=True inp=True inspect=True install=True refresh=True"
+    },
+    {
+      "name": "ohos_input_web_path",
+      "ok": true,
+      "detail": "'/home/nova/下载/kestrel-web.hap'"
+    },
+    {
+      "name": "ohos_ui_inspect_web",
+      "ok": true,
+      "detail": "ocr=                                      安装hap\nlumen 演示\nbundle                         com.exanp le. kestrelweb\n版本          1.0.0 (1)\n清单         module.json (stage #r#) + api12>14\nad ability      entryability\nability (1)      。 lumen 演示 entryhability + web\n权限          ohos.permission.internet\n资源解析       未检测到官方编译资源表\n包内含 webability 页面资源，可在内置浏览器兼容容器中运行\n\f"
+    },
+    {
+      "name": "ohos_inspect_web_metadata",
+      "ok": true,
+      "detail": "bundle=com.example.kestrelweb runtime=web_ability supported=True web_entry=resources/rawfile/index.html"
+    },
+    {
+      "name": "ohos_inspect_no_side_effect",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "ohos_ui_install_web",
+      "ok": true,
+      "detail": "apps=[[\"com.example.kestrelweb\", \"web_ability\", true]]"
+    },
+    {
+      "name": "ohos_web_files_desktop",
+      "ok": true,
+      "detail": "meta='600 2057' mode='web' entry='resources/rawfile/index.html' desktop=[Desktop Entry]\r\nType=Application\r\nName=Lumen 演示\r\nComment=鸿蒙 HAP 应用 · WebAbility / 兼容性预览\r\nExec=/usr/bin/nova-compat ohos com.example.kestrelweb\r\nIcon=apps\r\nTerminal=false\r\nCategori"
+    },
+    {
+      "name": "ohos_icon_and_app_registration",
+      "ok": true,
+      "detail": "icon=200 image/png 68 reg={\"id\": \"ohos-com.example.kestrelweb\", \"name\": \"Lumen 演示\", \"exec\": \"/usr/bin/nova-compat ohos com.example.kestrelweb\", \"icon\": \"apps\", \"desc\": \"鸿蒙 HAP 应用 · WebAbility / 兼容性预览\", \"path\": \"/opt/nova-apps/ohos/apps/com.exampl"
+    },
+    {
+      "name": "ohos_web_launch_real_browser",
+      "ok": true,
+      "detail": "click=True win=True ps=/usr/bin/python3 /usr/lib/novaos/plox_browser.py file:///opt/nova-apps/ohos/apps/com.example.kestrelweb/files/resources/rawfile/index.html"
+    },
+    {
+      "name": "ohos_input_ark_path",
+      "ok": true,
+      "detail": "'/home/nova/下载/kestrel-ark.hap'"
+    },
+    {
+      "name": "ohos_ui_inspect_arkts_honest",
+      "ok": true,
+      "detail": "ocr=                                 安装hap\narkts 演示\nbundle                         com.example.kestrelark\n版本           1.0.0 (1)\n清单         module.json (stage #r#) + api12>14\n入口ability       entryability\nability (1)      © arkts 演示 entryhbility - page\n权限           ohos.permission.internet\n资源解析        未检测到官方编译资源表\narkts 静态诊断unknown ， 19字节0个源码模块 ”不执行字节码\n\f"
+    },
+    {
+      "name": "ohos_inspect_arkts_metadata",
+      "ok": true,
+      "detail": "bundle=com.example.kestrelark runtime=arkts supported=False reason=检测到 ArkTS 字节码（ets/modules.abc）；Phase 2 已支持官方编译资源解码与 ArkTS 页面/模块/系统 Kit 静态诊断，但尚未接入 ArkTS/ArkUI 字节码执行运行时，仅提供包管理、元数据解析与兼容性说"
+    },
+    {
+      "name": "ohos_ui_install_arkts_preview",
+      "ok": true,
+      "detail": "apps=[[\"com.example.kestrelark\", \"arkts\", false], [\"com.example.kestrelweb\", \"web_ability\", true]]"
+    },
+    {
+      "name": "ohos_arkts_preview_html_honest",
+      "ok": true,
+      "detail": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\r\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\r\n<title>ArkTS 演示 · 鸿蒙兼容性说明</title>\r\n<style>\r\n*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:\"Noto Sans CJK S"
+    },
+    {
+      "name": "ohos_arkts_launch_preview_window",
+      "ok": true,
+      "detail": "click=True win=True ocr=本接入 openharmony\ntl aedes ste aes e a\nability 列表\n名称                                                类型                         入口\narkts 演示                                       page                         et\nentyabitity\n\f ps=/usr/bin/python3 /usr/lib/novaos/plox_browser.py file:///opt/nova-apps/ohos/apps/com.example.kestrelark/preview.html"
+    },
+    {
+      "name": "ohos_ui_uninstall_arkts",
+      "ok": true,
+      "detail": "gone=GONE"
+    },
+    {
+      "name": "ohos_arm64_inspect_metadata",
+      "ok": true,
+      "detail": "runtime=native libs=['arm64-v8a', 'armeabi-v7a'] files=['libs/arm64-v8a/libkestrel.so', 'libs/arm64-v8a/librender.so', 'libs/armeabi-v7a/libkestrel.so'] reason=检测到原生库（arm64-v8a, armeabi-v7a）；支持安全安装、元数据解析与桌面入口登记，Phase 2 尚未接入原生库执行/转译运行时；已识别原生库 ABI：arm64-v8a, armeabi-v7a（3 个 .so，随包安全安装）"
+    },
+    {
+      "name": "ohos_arm64_install_files",
+      "ok": true,
+      "detail": "ok=True meta='600 2324' libs=['arm64-v8a', 'armeabi-v7a'] sha=59042b7dd1/3ece28adc9/30ddff8fd7 desktop=1"
+    },
+    {
+      "name": "ohos_arm64_status_preview",
+      "ok": true,
+      "detail": "count=2 listed=True launch=preview preview=True"
+    },
+    {
+      "name": "ohos_arm64_uninstall_clean",
+      "ok": true,
+      "detail": "gone=GONE count=1 left=[]"
+    },
+    {
+      "name": "ohos_ui_uninstall_web_clean",
+      "ok": true,
+      "detail": "gone=GONE custom_ohos_left=[]"
+    },
+    {
+      "name": "ohos_final_status_clean",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "ohos_official_hap_downloaded_sha256",
+      "ok": true,
+      "detail": "c445e1a54d8df7bb7c0d64af1cd6a4343552d1635bbd721f8d1d2a4e7343df01  /home/nova/下载/Clock_Demo.hap\r\n1bd47d99fae79672f9ab9cf28667120d4c4983c7980273743d43aef3b1120730  /home/nova/下载/Calc_Demo.hap"
+    },
+    {
+      "name": "ohos_official_clock_inspect_phase2",
+      "ok": true,
+      "detail": "app=ArkTSClock label=时钟 res=True/7 pages=['pages/Index'] mods=5 kits=['@ohos.app', '@ohos.app.ability.AbilityStage', '@ohos.app.ability.UIAbility'] ui=['Stack', 'Canvas']"
+    },
+    {
+      "name": "ohos_official_calc_inspect_phase2",
+      "ok": true,
+      "detail": "app=DistributeCalc label=计算器 res=True/9 reason=允许不同设备间的数据交换 mods=13 ui=['Column', 'Text', 'Button', 'Image', 'List', 'ListItem']"
+    },
+    {
+      "name": "ohos_official_clock_ui_inspect_phase2",
+      "ok": true,
+      "detail": "ocr= byp naindbility - page\n权限            未声明权限\n资源解析       官方编译资源表已解码 《7条字符串)\narkts 藤态诊断 。 panda ， 18260字节 .5个源码模块不执行字节码\n声明页面         pages/index\n系统 kit (11)     @ohos.app, @ohos.app.ability.abilitystage, @ohos.app.ability.uiability, @ohos.curves, @ohos.display, @ohos.hilog, @ohos.matrix4, @system.app\n\f | title=q                                                                                                              +\n#27 hap                                        "
+    },
+    {
+      "name": "ohos_official_clock_install_preview_meta",
+      "ok": true,
+      "detail": "meta=600 2806 mode=preview app=ArkTSClock preview=(True, True)"
+    },
+    {
+      "name": "ohos_official_clock_launch_preview_ui",
+      "ok": true,
+      "detail": "click=True win=True ocr=ity\n兼容性提示\nbore二 己基生生和区 下于et全全人 光\narkts/arku1字节码执行运行时，仅提供包管理、元数据解析与兼容性说明\n当前兼容层已完成该包的安全安装、ability/权限解析、官方编译资源解码和桌面入口登记。完整运行仍需要后续版本接入 openharmony\narkruntime /arkul或原生库兼容桥; 本页的 arkts 分析为静态诊断，不执行字节码。\nability 列表\n名称                      过            入口\n时钟                      page           wsc is 7a\npeo\n\f ps=/usr/bin/python3 /usr/lib/novaos/plox_browser.py file:///opt/nova-apps/ohos/apps/ohos.samples.etsclock/preview.html"
+    },
+    {
+      "name": "ohos_official_clock_uninstall_clean",
+      "ok": true,
+      "detail": "gone=GONE count=0"
+    }
+  ],
+  "volumes_initial": {
+    "ok": true,
+    "volumes": [
+      {
+        "id": "root",
+        "name": "系统盘",
+        "label": "Live 系统",
+        "kind": "system",
+        "device": "overlay",
+        "fstype": "overlay",
+        "subtitle": "overlay · overlay",
+        "mountpoint": "/",
+        "path": "/",
+        "mounted": true,
+        "removable": false,
+        "readonly": false,
+        "protected": true,
+        "total": 1027993600,
+        "used": 20672512,
+        "free": 1007321088,
+        "pct": 2,
+        "size": 1027993600,
+        "size_h": "980 MB",
+        "total_h": "980 MB",
+        "used_h": "19.7 MB",
+        "free_h": "961 MB",
+        "model": "",
+        "tran": ""
+      },
+      {
+        "id": "vol-vda",
+        "name": "DATA",
+        "label": "DATA",
+        "kind": "unmounted",
+        "device": "/dev/vda",
+        "fstype": "ext4",
+        "subtitle": "/dev/vda · ext4",
+        "mountpoint": "",
+        "path": "",
+        "mounted": false,
+        "removable": false,
+        "readonly": false,
+        "protected": false,
+        "total": 134217728,
+        "used": 0,
+        "free": 0,
+        "pct": 0,
+        "size": 134217728,
+        "size_h": "128 MB",
+        "total_h": "128 MB",
+        "used_h": "0 B",
+        "free_h": "0 B",
+        "model": "",
+        "tran": ""
+      }
+    ],
+    "stats": {
+      "count": 2,
+      "mounted": 1,
+      "unmounted": 1,
+      "disks": 2,
+      "total_bytes": 1027993600,
+      "used_bytes": 20672512,
+      "used_pct": 2
+    },
+    "error": ""
+  },
+  "caps_version": "4.66",
+  "storage_card": {
+    "first": "DATA · 未挂载 · 128 MB 点击管理磁盘",
+    "second": "系统盘（overlay · overlay）· 19.7 MB / 980 MB 点击打开文件管理",
+    "dots": [
+      "查看系统盘",
+      "查看DATA"
+    ]
+  },
+  "tabs_initial": [
+    "标签页 1 · v466验证"
+  ],
+  "tabs_dup": [
+    "标签页 1 · v466验证",
+    "标签页 2 · Desktop",
+    "标签页 3 · v466验证"
+  ],
+  "preview_replace": [
+    "报告A.txt → 总结A.txt",
+    "报告B.txt → 总结B.txt",
+    "报告C.txt → 总结C.txt"
+  ],
+  "preview_number": [
+    "报告A.txt → 文档_01.txt",
+    "报告B.txt → 文档_02.txt",
+    "报告C.txt → 文档_03.txt"
+  ],
+  "preview_affix": [
+    "图片A.png → 已选_图片A_终.png",
+    "图片B.png → 已选_图片B_终.png"
+  ],
+  "preview_conflict": [
+    "冲突A.txt → 占用.txt（已存在同名项目）"
+  ],
+  "drag": "moved dst=True src_gone=False",
+  "plan_rule": {
+    "ok": true,
+    "mode": "plan",
+    "source": "rule",
+    "steps_count": 4,
+    "write_count": 2,
+    "risk": "medium",
+    "effects": [
+      "将写入/修改：/home/user/Desktop/自我介绍.txt"
+    ]
+  },
+  "plan_model": {
+    "ok": true,
+    "mode": "plan",
+    "source": "model",
+    "steps_count": 3,
+    "write_count": 1,
+    "risk": "medium"
+  },
+  "plan_ui_rows": [
+    "1. 打开文本编辑器（只读）",
+    "2. 打开文件：/home/user/Desktop/自我介绍.txt（只读）",
+    "3. 写入文本内容（写入 · 中风险）",
+    "4. 写入并保存文件（写入 · 中风险）"
+  ],
+  "plan_cancel_task": "cancelled",
+  "plan_cancel_history": 1,
+  "plan_done": {
+    "duration": 12.9,
+    "id": "ai-task-2",
+    "status": "done",
+    "progress": 100.0,
+    "phase": 5,
+    "summary": "统一五步流程完成 1 项：写入文章并保存：自我介绍.txt 已生成（496 字节）",
+    "error": "",
+    "source": "plan"
+  },
+  "plan_done_history_total": 2,
+  "direct_done": {
+    "duration": 14.1,
+    "id": "ai-task-3",
+    "status": "done",
+    "progress": 100.0,
+    "phase": 5,
+    "summary": "统一五步流程完成 1 项：写入文章并保存：自我介绍.txt 已生成（496 字节）",
+    "error": "",
+    "source": "ai_chat"
+  },
+  "direct_history_total": 3,
+  "sessions_final": {
+    "total": 1,
+    "active_id": "s-f2601bfc14",
+    "matched": 1
+  },
+  "sessions_titles": [
+    [
+      "在文本编辑器里写一段自我介绍",
+      11,
+      true
+    ]
+  ],
+  "sessions_file": "600 2199",
+  "ohos_final": {
+    "app_count": 0,
+    "runtime": {
+      "web_ability": true,
+      "preview": true,
+      "arkts": false,
+      "native": false,
+      "native_install": true,
+      "install_any_abi": true,
+      "resource_index": true,
+      "arkts_introspection": true
+    },
+    "phase": "phase2"
+  },
+  "ohos_official": {
+    "clock_ok": true,
+    "clock_app": "ArkTSClock",
+    "clock_label": "时钟",
+    "clock_res": 7,
+    "clock_modules": 5,
+    "calc_ok": true,
+    "calc_app": "DistributeCalc",
+    "calc_label": "计算器",
+    "calc_res": 9
+  }
+}

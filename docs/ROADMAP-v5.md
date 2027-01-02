@@ -171,14 +171,25 @@
 - 验收：179+ 项单测通过；`verify_v465.py` 在最终 ISO 上 0 失败且保存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
 - 风险：不可信 HAP 安全边界；WebAbility 包结构与真实 HarmonyOS 差异；不虚称原生 ArkTS/ArkUI 已运行；若真机失败保留 v4.64 并记录证据。
 
-## 计划下一版本：v4.66（Lumen · 官方 HAP 兼容增强 + AI 对话中心增强 · 规划中）
+## v4.66（Lumen · 鸿蒙兼容层 Phase 2：官方资源解析 + ArkTS 静态诊断 · 代码/单测/真机验证完成，待发布）
 
-目标：在 v4.65 官方 OpenHarmony HAP 实测结论基础上，优先补齐官方编译资源包兼容体验，并继续完成 AI 对话中心增强：
-- **官方 HAP 编译资源解析（优先）**：解析 `resources.index` 字符串表，解析 `$string:app_name` 与权限 reason；无法可靠解析时使用 bundle 精简名/包名，不再让多个官方 HAP 都显示 `entry`；补官方 `Clock_Demo.hap`/`Calc_Demo.hap` 单测与真机验证（保持 ArkTS/ArkUI 诚实 `preview`，不虚称可运行官方应用）；同步更新 `OFFICIAL-HAP-TEST-v4.65.md` 后续版本结论。
-- **服务端全文搜索**：AI 提问窗口搜索改用 `GET /api/ai/sessions?q=`，对标题、预览与全部消息内容检索，返回每条会话匹配片段与命中数；面板展示命中片段并高亮关键词，支持清空/防抖与 0 结果提示。
-- **会话备份与恢复**：新增会话全量导出（JSON 文件下载，携带版本/时间/会话列表）与导入接口（`POST /api/ai/sessions` 新动作 `import`，校验结构、按上限截断并净化），面板提供「导出全部 / 导入备份」入口；导入不破坏当前会话或明确确认覆盖策略。
-- **消息级操作**：每条助手消息提供「复制」按钮；用户消息提供「重新发送」或「编辑后重发」；支持删除单条消息或清空当前会话的确认交互，保持会话持久化一致。
-- **验收**：新增 `tests/test_v466_search_backup.py`；全量单测通过；`verify_v466.py` 在 QEMU/OVMF 真实 ISO 上回归 v4.65 鸿蒙兼容层与 v4.64 多会话并验证服务端全文搜索命中、导出/导入备份往返、消息复制/删除/重发；截图、zstd-12 squashfs/ISO、zip 分卷、双备份、Release v4.66 与官网同步。
+背景修正（2027-01-02 23:xx 用户最新指示）：「需要 ArkTS 兼容，全面兼容，如果不行，到时候要么就回退 qemu OpenHarmony 虚拟机再说」→「先做兼容层，不行再回退」。因此 v4.66 暂停原定 AI 对话中心增强，优先继续推进 ploxOS 内置鸿蒙兼容层；QEMU OpenHarmony 虚拟机方案仅作为后续评估/回退备选，不在本版本交付，也不虚称 ArkTS/ArkUI 已完整运行。原 v4.66 的 AI 对话中心增强（服务端全文搜索/会话备份/消息级操作）顺延。
+
+目标：在 v4.65 官方 OpenHarmony HAP 实测结论基础上，把兼容层的「包管理」推进到「官方编译资源解析 + ArkTS 静态诊断」：
+- **官方 `resources.index` 解码（优先）**：实现 Restool 旧版索引（Restool 6.0.0.001：128 字节头 + KEYS 多语言配置 + IDSS 资源 ID 表 + record 字符串记录）安全有界解析；支持默认/en/zh-CN/zh 多配置，按 zh-CN → zh → 默认 → 其它顺序选择字符串，解析 `$string:app_name`、Ability 标签/描述与权限 reason；官方 `Clock_Demo.hap` → `ArkTSClock`/`时钟`，`Calc_Demo.hap` → `DistributeCalc`/`计算器`/权限说明「允许不同设备间的数据交换」，不再回退 `entry`；损坏/非 Restool 索引安全忽略并回退明文 `string.json`/bundle 短名。
+- **ArkTS 字节码静态诊断（不执行）**：读取 `ets/modules.abc`（PANDA 魔数、字节数），从字符串表静态识别源码模块列表、`@ohos`/`@system` Kit 导入、ArkUI 组件/装饰器 token，并解析 `$profile` 页面清单（`pages/Index`）；元数据新增 `resource_index / resource_string_count / arkts_info / pages_declared / pages` 并写入 `meta.json` 与列表输出；`/api/ohos` 状态升级 Phase 2、version 4.66 Lumen、`runtime.resource_index=true / arkts_introspection=true`，仍保持 `arkts=false / native=false`。
+- **诚实预览与 UI**：预览页新增「ArkTS 静态诊断（不执行字节码）」面板（字节码入口/大小/格式、声明页面、源码模块、系统 Kit、ArkUI 组件、执行状态），包信息显示编译资源表解码条数；应用中心面板检测结果展示资源解析与 ArkTS 静态诊断摘要，阶段文案更新为 Phase 2，仍明确标注「原生 ArkTS / ArkUI 尚未接入」。
+- **可选回退评估（不交付）**：记录 QEMU OpenHarmony x86_64 2in1 镜像宿主侧试验（TCG 启动、vendor fstab 与 userdata 文件系统不匹配导致 /data 初始化告警、无 KVM 下速度慢/未取得桌面与官方 HAP 运行证据），仅作为若原生兼容层无法满足全面 ArkTS 兼容时的备选，不进入 v4.66 ISO。
+- **验收**：新增 `tests/test_v466_ohos_phase2.py`（合成旧版 `resources.index` 多语言解码与 zh-CN 选择、损坏索引回退、ArkTS 静态诊断、预览页 Phase 2 标记、状态断言，以及 `PLOXOS_OFFICIAL_HAP_DIR` 提供时对官方 Clock/Calc HAP 的真实解析断言）；全量单测通过；重建 ISO 后在 QEMU/OVMF 真机 ISO 上验证官方 HAP（Clock/Calc）inspect/install/launch 预览、中文名与权限说明、ArkTS 静态诊断面板、应用中心 UI 及既有功能回归；文档/截图/zip 分卷/双备份/Release v4.66/官网同步（若本轮时间不足，必须如实记录检查点，不得虚称已发布）。
+- **风险与回滚**：`resources.index` 仅按不可信二进制做有界解析（≤8MB、块计数/边界检查、异常即回退）；PANDA 字节码仅做 ASCII 字符串静态扫描，绝不执行；不宣称官方 ArkTS 应用可运行；若真机失败保留 v4.65 并记录证据。
+
+### 本轮启动记录（2027-01-02 23:35）
+
+- 版本：v4.66（Lumen · 鸿蒙兼容层 Phase 2）。
+- 用户最新指示：先做兼容层，不行再回退 QEMU OpenHarmony 虚拟机；因此暂停 QEMU VM 宿主试验（已停止 QEMU/hdc 进程释放资源），优先实现原生兼容层 Phase 2。
+- 假设：v4.65 已发布并双备份；源码与 rootfs、QEMU/OVMF 工具链仍可用；官方 HAP 可从项目目录 `ohos-qemu-test/hap/` 获取。
+- 目标：实现 `plox_ohos.py` 官方 `resources.index` 解码 + ArkTS 字节码静态诊断、`server.py` 能力契约升级、应用中心 Phase 2 展示、预览页静态诊断面板；补单测，同步 rootfs/重建 ISO，QEMU/OVMF 真机验证官方 HAP 与既有功能，按规则完成文档、打包、备份、Release 与官网同步。
+- 验收：全量单测通过（含官方 HAP 可选测试）；`verify_v466.py` 在最终 ISO 上 0 失败；官方 Clock/Calc HAP 在 guest 中解析为 ArkTSClock/DistributeCalc、中文标签/权限说明、资源条数、ArkTS 模块/Kit/组件与页面诊断可见；产物与 GitHub Release 资产 digest 一致。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 
@@ -220,3 +231,17 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 2027-01-02：v4.64（Juno）完成 AI 多会话对话中心与本地持久化，173 项单测与 QEMU/OVMF 真机 81/81 通过，完成打包、双备份、GitHub Release v4.64 与官网同步；规划下一版本 v4.65「AI 对话中心增强：服务端全文搜索、会话备份与消息操作」。
 - 2027-01-02：用户新增需求「可以添加一个鸿蒙兼容层吗」，并入 v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1）；实现安全 HAP 解析/安装/卸载、Ability/权限/图标/桌面入口、WebAbility 兼容运行与 ArkTS/native 诚实兼容性说明，原 AI 对话中心增强顺延至 v4.66（Lumen）。
 - 2027-01-02 22:40：用户要求「拿官方 hap 试一下」——在 v4.65 最终 ISO 真机 guest 实测 OpenHarmony 官方 `Clock_Demo.hap`/`Calc_Demo.hap`：inspect/install（官方图标提取、meta 0600、preview）/应用中心刷新显示 2 个/启动离线兼容性说明页（不冒充运行 ArkTS）/卸载清空全部成功；结论为 HAP 包管理层可行、完整 ArkTS/ArkUI 运行尚不可行；发现二进制 `resources.index` 导致 `$string:app_name` 回退 `entry`，并入 v4.66 优先项。证据见 `docs/OFFICIAL-HAP-TEST-v4.65.md` 与截图 37/38。
+- 2027-01-02：用户最新要求「先做兼容层，不行再回退」；暂停 QEMU OpenHarmony VM 宿主侧试验（2in1 镜像 TCG 启动中 /data 仍有初始化告警、无 KVM 且未取得桌面/官方 HAP 运行证据，保留为备选），v4.66 聚焦鸿蒙兼容层 Phase 2：官方 `resources.index` 多语言解码与 ArkTS 字节码静态诊断，保持 ArkTS/ArkUI 原生执行未接入的诚实边界。
+- 2027-01-02：v4.66（Lumen）完成官方 `resources.index` Restool 旧版格式多语言解码与 ArkTS 字节码静态诊断，官方 Clock_Demo.hap 正确解析 ArkTSClock/时钟/7 条资源/5 模块/页面 pages/Index，Calc_Demo.hap 解析 DistributeCalc/计算器/权限说明「允许不同设备间的数据交换」/13 模块；新增 5 项单测，全量 185 tests OK（1 skipped），官方 fixture 5/5；构建 zstd-12 squashfs 2,449,547,264 B 与 ISO 2,558,580,736 B（BIOS+UEFI 双启动），QEMU/OVMF 真机 `verify_v466.py` 115/115 通过（首轮 114/115，验证脚本 OCR 误读标题 ArktsClock→ArkrsCock，裁剪标题行二次 OCR 后全新实例重跑全绿）；39 张真机截图归档；下一步发布 v4.66 并规划 v4.67。
+
+## 计划下一版本：v4.67（Mira · 鸿蒙兼容层 Phase 2.5：多语言资源切换 + 批量 HAP 兼容性报告 + ArkTS 执行可行性验证）
+
+- **版本号**：v4.67（Mira），在 v4.66 发布后启动。
+- **目标功能**：
+  1. **多语言资源选择与展示**：鸿蒙兼容层面板检测/预览支持选择语言配置（默认/zh-CN/en-US），同一官方 HAP 可在中英文应用名/Ability/权限说明间切换；`GET /api/ohos` 暴露可用语言列表，`meta.json` 保留 strings_by_locale。
+  2. **批量 HAP 兼容性报告导出**：应用中心面板支持扫描目录 / 多选 HAP，汇总兼容类型（web_ability/arkts/native/metadata_only）、应用名、版本、资源解码条数、ArkTS 静态诊断摘要、原生库 ABI，导出 Markdown/JSON 报告（仅内存/用户目录，不执行 HAP 代码）。
+  3. **ArkTS 执行可行性 spike（只做评估不虚称）**：调研 OpenHarmony ArkRuntime/ArkUI 在 Debian 12 x86_64 上的可移植边界与替代方案（静态 JSON 资源解析、PANDA 解释器可行性、QEMU OpenHarmony 回退成本），形成 `docs/ARKTS-RUNTIME-EVAL-v4.67.md` 决策建议；不把评估写成已运行。
+  4. **官方 HAP 图标/入口完善**：验证 `$media:` 多分辨率图标提取与已安装列表图标展示，官方 Clock/Calc 图标在应用中心与应用卡片正确显示。
+- **验收标准**：(a) 中/英/默认资源切换 API 与 UI 断言通过；(b) 批量扫描 2 个官方 HAP + 合成 Web/ARM64 HAP 输出报告字段完整、零执行副作用；(c) 图标接口返回官方 PNG 且 UI 列表显示；(d) 全量单测通过；(e) ISO 经 QEMU/OVMF 真机验证通过并留存截图；(f) 诚实记录 ArkTS 运行时未接入与 QEMU 备选评估结论。
+- **验证方法**：`tests/test_v467_*.py` 单测 + `verify_v467.py` 真机（官方 Clock/Calc HAP 中英文切换、批量报告、图标显示、v4.59–v4.66 回归）；rootfs 同步校验、zstd-12 squashfs、xorriso ISO、El Torito 双启动检查。
+- **回滚/风险**：语言选择与报告均为新增只读接口，失败可回退到 v4.66 默认语言解析；ArkTS 运行时评估不进入运行时改动，若判断不可行则按用户指示评估回退 QEMU OpenHarmony 虚拟机（需 KVM 或更长 TCG 验证，不轻率交付不可用镜像）。
