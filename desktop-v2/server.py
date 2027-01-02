@@ -58,6 +58,11 @@ try:
 except Exception as _ai_bridge_err:
     plox_ai = None
     print("plox_ai import failed:", _ai_bridge_err, flush=True)
+try:
+    import plox_ohos
+except Exception as _ohos_err:
+    plox_ohos = None
+    print("plox_ohos import failed:", _ohos_err, flush=True)
 from urllib.parse import urlparse, parse_qs, unquote, quote
 
 SHELL_DIR = os.path.dirname(os.path.abspath(__file__)) + "/shell"
@@ -569,7 +574,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.64 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.65 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -789,6 +794,9 @@ def ai_capabilities():
                   "task_history_delete": True, "plan_preview": True, "task_cancel": True,
                   "sessions": True, "session_persistence": True},
         "storage": {"volumes_endpoint": "/api/storage/volumes", "auto_mount": True},
+        "ohos_compat": {"version": "4.65", "phase": "phase1", "endpoint": "/api/ohos",
+                        "hap_manage": True, "manifest_parse": True, "web_ability": True,
+                        "arkts_runtime": False, "native_runtime": False},
         "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
                       "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions",
@@ -798,7 +806,8 @@ def ai_capabilities():
                       "/api/fs/mkdir", "/api/fs/touch", "/api/fs/rename", "/api/fs/properties",
                       "/api/fs/trash", "/api/fs/trash/list", "/api/fs/trash/restore",
                       "/api/fs/trash/delete", "/api/fs/trash/empty",
-                      "/api/fs/batch", "/api/fs/trash/batch", "/api/fs/batch-rename"],
+                      "/api/fs/batch", "/api/fs/trash/batch", "/api/fs/batch-rename",
+                      "/api/ohos"],
     }
 
 
@@ -891,7 +900,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.64"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.65"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1612,7 +1621,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.64")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.65")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2578,7 +2587,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.64",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.65",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4399,7 +4408,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.64", "pretty": "ploxOS v4.64 (Juno)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.65", "pretty": "ploxOS v4.65 (Kestrel)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6548,7 +6557,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.64"),
+        "version": current_version().get("version", "4.65"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -6560,7 +6569,8 @@ def ai_context():
         "windows": desk["wins"],
         "ui": {"targets": ui_targets, "apps": apps, "age": ui.get("age"),
                "stale": ui.get("stale", True), "active_window": active,
-               "screen": ui.get("screen", {})},
+               "screen": ui.get("screen", {}), "report_seq": ui.get("report_seq", 0),
+               "raw_count": ui.get("raw_count", 0), "error": ui.get("error", "")},
         "apps": apps,
         "app_adapters": {aid: _ai_public_adapter(a) for aid, a in AI_DESK_APPS.items()},
         "open_app_actions": {aid: dict(AI_DESK_APPS[aid].get("args") or {}) for aid in open_ids if aid in AI_DESK_APPS},
@@ -7797,7 +7807,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.64")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.65")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7902,7 +7912,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.64")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.65")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -8238,6 +8248,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(pkg_search(q.get("q", [""])[0]))
         if path == "/api/compat":
             return self._json(compat_status())
+        if path == "/api/ohos":
+            if plox_ohos is None:
+                return self._json({"ok": False, "error": "鸿蒙兼容层模块未加载"})
+            return self._json(plox_ohos.ohos_status())
+        if path == "/api/ohos/icon":
+            q = parse_qs(parsed.query)
+            icon = plox_ohos.icon_payload(q.get("bundle", [""])[0]) if plox_ohos is not None else None
+            if not icon:
+                return self._send(404, b"", "application/octet-stream")
+            return self._send(200, icon[0], icon[1], cache=True)
         if path == "/api/compat/wine-progress":
             return self._json(compat_wine_progress())
         if path == "/api/persist":
@@ -8716,6 +8736,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(nvi.install_reboot())
         if path == "/api/stress/start":
             return self._json(nvi.stress_start(data.get("seconds", 12)))
+        if path == "/api/ohos":
+            if plox_ohos is None:
+                return self._json({"ok": False, "error": "鸿蒙兼容层模块未加载"})
+            return self._json(plox_ohos.handle_action(data))
         if path == "/api/compat":
             act = data.get("action")
             if act == "install-wine":
@@ -10891,6 +10915,7 @@ def parse_desktop(fp):
     name = exec_ = icon_name = comment = ""
     nodisplay = False
     wine_app = False
+    ohos_app = False
     ind = False
     try:
         with open(fp, "r", encoding="utf-8", errors="ignore") as f:
@@ -10908,14 +10933,18 @@ def parse_desktop(fp):
                 elif k == "Comment": comment = v
                 elif k == "NoDisplay": nodisplay = v.strip().lower() == "true"
                 elif k == "X-PloxOS-Wine" and v.strip().lower() == "true": wine_app = True
+                elif k == "X-PloxOS-Ohos" and v.strip().lower() == "true": ohos_app = True
     except Exception:
         return None
     if not name or not exec_ or nodisplay:
         return None
     if "/wine-apps/" in fp.replace("\\", "/"):
         wine_app = True
+    if "/ohos/apps/" in fp.replace("\\", "/"):
+        ohos_app = True
     return {"id": os.path.basename(fp)[:-8], "name": name, "exec": exec_,
-            "icon": icon_name, "desc": comment or "", "path": fp, "wine": wine_app}
+            "icon": icon_name, "desc": comment or "", "path": fp,
+            "wine": wine_app, "ohos": ohos_app}
 
 
 _APPS_CACHE = {}

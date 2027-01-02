@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.64 · Juno**
+- 桌面版本：**v4.65 · Kestrel**
+- v4.65 更新：新增 **鸿蒙 / OpenHarmony HAP 兼容层 Phase 1**——`desktop-v2/plox_ohos.py` 按「不可信压缩包」模型安全解析 Stage `module.json` / FA `config.json`（`bundleName`、应用名 `$string:` 资源、版本/API、入口 Ability 与 Ability 列表、权限及说明、`$media:` 图标、签名标记、`ets/modules.abc` 与 `libs/<abi>/` 原生库），拒绝 ZIP 路径穿越/符号链接/重复或加密条目/超限压缩包，`inspect` 仅在内存读取、零落盘零安装；`POST /api/ohos` 支持 `inspect / install / uninstall / launch / status` 与 `GET /api/ohos`、`GET /api/ohos/icon`，原子安装/覆盖/卸载到 `/opt/nova-apps/ohos/apps/<bundle>/`（`files/`、`meta.json` 0600、`preview.html`、`runtime.mode|entry`、图标与 `X-PloxOS-Ohos=true` 桌面入口，`/api/apps` 自动识别来源标签「鸿蒙」）；**支持安装含 ARM64（`arm64-v8a`）等任意 ABI 原生库的 HAP**：解析 `libs/<abi>/*.so` 列表与数量、随包安全落盘并保留原始 `.so`，检测结果卡与已安装卡显示「原生库 ABI … 已安装未执行」，`runtime.native_install=true` / `install_any_abi=true`；带 `resources/rawfile/**/*.html` 的 WebAbility 包通过内置浏览器 `plox-browser` 以 `file://` 真实运行本地 HAP 页面；含 ArkTS 字节码或原生库的包如实标记「Phase 1 尚未接入原生运行时」，启动打开离线 `preview.html` 兼容性说明页（「兼容性提示」+ 包信息/Ability/权限），不伪装原生运行；应用中心新增「鸿蒙兼容层」卡片与面板（状态摘要、HAP 路径、检测/安装/刷新、结果卡、已安装列表的启动/卸载）；`ai_capabilities` 新增 `ohos_compat`（`arkts_runtime=false` / `native_runtime=false`），能力端点 32 → **33 项**；新增 7 项单测（含纯 ARM64 与 ArkTS+ARM64 混合 HAP 安装）、全量 **180 tests OK**，最终 ISO QEMU/OVMF 真机 **108/108** 检查通过（含 v4.59–v4.64 回归），重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.64 更新：AI 提问窗口升级为本地多会话对话中心——新增 `GET/POST /api/ai/sessions`（`create/save/append/rename/pin/activate/delete/clear`），会话原子写入 `~/.config/ploxos/ai-sessions.json`（0600，最多 30 个对话 / 每对话 100 条消息 / 单条 8000 字符），置顶优先、最近更新排序、关键词搜索标题与全部消息；AI 提问窗口新增「对话 N」按钮与当前对话标签，面板支持新建对话、切换（加载该会话历史并清空待确认计划卡片）、置顶/取消置顶、内联重命名、删除（删当前自动回退到下一会话，删空自动新建）、搜索过滤与导出当前对话 Markdown；旧版单会话 `nova.ai.history` 首次打开自动迁移，单会话消息保留上限 20 → 40（发送模型仍取最近 20 条）；后台任务完成/取消/失败通知按任务发起会话投递（非当前会话用 `append` 不切走当前对话）；`ai_capabilities.endpoints` 增至 **32 项**，新增 `agent.sessions` / `agent.session_persistence`；173 项单测与最终 ISO QEMU/OVMF 真机 81/81 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.63 更新：AI 操作层新增「先计划、再确认、可取消」闭环——新增只读 `POST /api/ai/plan`（规则命中走 PloxIR 确定性展开 4 步，未命中回退 3 步模型动态计划；返回 `plan_id`、来源、步骤、写入数、预计影响与风险，不加载模型、不创建任务、不写历史、不改文件）；AI 提问窗口操作模式新增「先预览计划」开关，发送后展示执行计划卡片（逐步只读/写入 · 中风险标签、目标路径、预计影响），点击「确认执行」才用一次性 `plan_id` 进入隔离 AI 工作台（任务来源 `plan -> 计划确认`），点击「取消计划」仅清空本地待确认计划且零副作用；新增 `POST /api/ai/operate/cancel`，主桌面任务卡、AI 提问窗口与 AI 工作台可取消运行中任务（终止代理进程、状态 `cancelled`、写入历史、未落盘文件不会继续写入）；`ai_capabilities.endpoints` 增至 **31 项**；169 项单测与最终 ISO QEMU/OVMF 真机 70/70 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.62 更新：文件管理器补齐「多标签页 + 批量重命名」——支持 Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab / Shift+Ctrl+Tab 切换、点击标签切换与「复制标签」把当前路径打开为新标签；每个标签独立保存当前路径、后退/前进历史、搜索关键字（含递归）、排序与隐藏文件视图，关闭非活动标签保持当前路径，关闭最后一个标签保留当前目录并重置为单标签空态；多选后可通过工具栏或右键打开批量重命名弹窗，支持「查找替换 / 前缀后缀 / 连续编号（起始值 1–8 位/保留扩展名）」三种模式与实时旧名→新名预览，空名/非法字符/重复目标名/目录内已存在同名项目即时提示并禁用应用；新增 `POST /api/fs/batch-rename`（显式 `items` 或 `mode+paths+preview`，单批 200 项，全量预检非法名/重名/软链/受保护路径/父目录不可写/同名冲突，同批交换与链式改名允许，先同目录临时名两阶段 rename、失败回滚并逐项返回结果），`ai_capabilities.endpoints` 增至 **29 项**；164 项单测与最终 ISO QEMU/OVMF 真机 52/52 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
@@ -97,7 +98,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.54 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.65 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -105,13 +106,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.64-amd64.iso -boot d
+  -cdrom ploxOS-v4.65-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.64-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.65-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。

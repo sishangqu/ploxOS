@@ -31,6 +31,9 @@
   var polling = false;
   var readyToPoll = false;
   var reporting = false;
+  var reportWatch = null;
+  var reportSeq = 0;
+  var lastReportError = '';
   var lastFocused = null;
   var manualDown = null;
   var seenDocs = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
@@ -283,11 +286,12 @@
     var active = taskActive();
     for (var fi = 0; fi < frames.length && targets.length < MAX_TARGETS; fi++) {
       var fr = frames[fi];
-      attachDoc(fr);
+      try { attachDoc(fr); } catch (e) { continue; }
       var els;
       try { els = fr.doc.querySelectorAll(SELECTOR); } catch (e) { continue; }
       for (var i = 0; i < els.length && targets.length < MAX_TARGETS; i++) {
         var el = els[i];
+        try {
         var winEl = fr.frameEl ? fr.winEl : winOf(el);
         if (active && !isAIScope(el, winEl || (fr.frameEl ? fr.winEl : null))) continue;
         if (fr.frameEl && active && !fr.aiWin) continue;
@@ -357,6 +361,7 @@
                   w: Math.max(0, Math.round(r.width)), h: Math.max(0, Math.round(r.height)) }
         });
         if (lastFocused && lastFocused.el === el) trackLast = aid;
+        } catch (e) {}
       }
     }
     var apps = [];
@@ -403,19 +408,28 @@
   function reportUI() {
     if (document.hidden || reporting) return;
     reporting = true;
+    // v4.65 加固：上报若被挂起（连接池/网络异常）不能永久锁死 reporting；看门狗超时释放，下一轮继续。
+    var mySeq = ++reportSeq;
+    clearTimeout(reportWatch);
+    reportWatch = setTimeout(function () { reporting = false; lastReportError = 'report-timeout seq=' + mySeq; }, 5000);
     try {
       var payload = collect();
+      payload.report_seq = mySeq;
+      if (lastReportError) payload.error = lastReportError;
       var compact = payload.targets.map(function (t) {
         return [t.id, t.role, t.label, t.value, t.rect.x, t.rect.y, t.rect.w, t.rect.h,
           t.disabled ? 1 : 0, t.ai ? 1 : 0, t.checked === null ? 2 : (t.checked ? 1 : 0),
           t.expanded ? 1 : 0, t.selected ? 1 : 0, t.options ? t.options.length : 0];
       });
       var sig = JSON.stringify([compact, payload.active_window, taskActive()]);
-      if (sig === lastUiSig) { reporting = false; return; }
+      if (sig === lastUiSig) { clearTimeout(reportWatch); reporting = false; return; }
       fetch('/api/ai/ui', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
-      }).then(function () { lastUiSig = sig; reporting = false; }, function () { reporting = false; });
+      }).then(function () { clearTimeout(reportWatch); lastUiSig = sig; reporting = false; },
+        function (e) { clearTimeout(reportWatch); lastReportError = 'fetch ' + mySeq + ': ' + (e && e.message ? e.message : e); reporting = false; });
     } catch (e) {
+      clearTimeout(reportWatch);
+      lastReportError = 'collect ' + mySeq + ': ' + (e && e.message ? e.message : e);
       reporting = false;
     }
   }

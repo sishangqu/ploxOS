@@ -150,13 +150,34 @@
 - **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.64 （id 507395948，latest，资产 .001/.002/SHA256.txt，digest 与本地一致）；main 功能提交 `da06873` + docs 收尾提交，tag `v4.64`（tag object `d193e5e4…`），gh-pages `49571c0`；双备份 `/home/user/Doubao/ploxOS-backup/v4.64/` 与 `/home/user/workplace_backup/ploxOS-v4.64-20270102/` 及 LATEST 已写入。
 - **已知说明**：环境初始缺少 QEMU/OVMF，已通过 Aliyun 镜像源安装；ISO 内嵌 `update.json` zip_bytes=0，磁盘 rootfs 与仓库回填 2545633684；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.64-site.zip`。
 
-## 计划下一版本：v4.65（Kestrel · AI 对话中心增强：服务端全文搜索、会话备份与消息操作 · 规划中）
+## 当前版本：v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1 · 已验收 108/108 · 发布中）
+
+来源：2027-01-02 用户新增需求「可以添加一个鸿蒙兼容层吗」，按最新要求并入当前版本并优先实现；原计划的 AI 对话中心增强顺延至 v4.66。
+
+目标：在应用中心新增独立「鸿蒙兼容层」，为 HarmonyOS / OpenHarmony `.hap` 应用提供 Phase 1 兼容基础，不虚称已具备完整 ArkTS/ArkUI 运行时：
+- **安全 HAP 解析与校验**：`plox_ohos.py` 解析 Stage `module.json` 与 FA `config.json`，提取 bundleName、版本/API、Ability/技能/入口、权限、图标、签名标记、`ets/modules.abc` 与原生库 ABI；拒绝 ZIP 路径穿越、绝对路径、符号链接、重复条目、加密包、非法 bundleName 与超限压缩包；inspect 零落盘。
+- **安装 / 覆盖 / 卸载**：原子安装到 `/opt/nova-apps/ohos/apps/<bundle>/`（`files/`、`meta.json` 0600、`preview.html`、图标、`runtime.mode|entry`、`ohos-<bundle>.desktop`），生成 `X-PloxOS-Ohos=true` 桌面入口，应用中心显示「鸿蒙」来源标记；支持安装含 ARM64（`arm64-v8a`）等任意 ABI 原生库的 HAP 并保留原始 `.so`，界面与元数据展示原生库 ABI 与数量（已安装未执行）；`/api/ohos` GET 状态、POST `inspect/install/launch/uninstall`，`/api/ohos/icon?bundle=` 图标；能力端点 32 → 33。
+- **WebAbility 兼容运行**：带 `resources/rawfile/**/*.html` 页面资源且无 ArkTS 字节码（或 ability type=web）的 HAP 由内置 `plox-browser` 以本地文件窗口真实启动，`/usr/bin/nova-compat ohos <bundle>` 也可从桌面/应用中心启动。
+- **诚实兼容性说明**：仅含 `ets/modules.abc` 的 ArkTS/ArkUI 包与 ARM64 原生库包明确标记 `supported=false` 并给出原因；启动时打开本地离线 `preview.html` 兼容性报告（Ability/权限/包信息/后续 ArkRuntime 路线），不伪装已运行。
+- **UI**：应用中心卡片「鸿蒙兼容层」→ 面板展示阶段、WebAbility/ArkTS 状态、已安装数量；输入本机 `.hap` 路径检测/安装；结果卡展示名称/Bundle/版本/API/Ability/权限/兼容级别；已安装列表含图标、运行徽标、启动、卸载与启动反馈。
+- **验收**：新增 `tests/test_v465_ohos_compat.py` 覆盖解析、安装/卸载、图标与桌面入口、ArkTS/native 诚实预览、FA 回退、恶意包拒绝、UI/capabilities/版本断言；全量单测通过；最终 ISO QEMU/OVMF 真机验证鸿蒙兼容层面板、检测/安装 Web HAP、WebAbility 真实浏览器窗口、ArkTS 包预览页、卸载与 v4.59–v4.64 回归；截图、zstd-12 squashfs/ISO、zip 分卷、双备份、Release v4.65 与官网同步。
+- **风险与回滚**：HAP 只作为不可信压缩包处理（限制大小/条目/路径/符号链接）；原生 ArkTS 与 ARM64 运行不在此版本宣称支持；若真机失败保留 v4.64 并记录证据，不得虚报。
+
+### 本轮启动记录（2027-01-02）
+
+- 版本：v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1）。
+- 假设：v4.64 已发布并双备份；`/opt/nova-apps` 为应用中心持久化目录；内置 `plox-browser` 支持本地 HTML 文件；QEMU/OVMF 仍可用。
+- 目标：实现 `plox_ohos.py` 与 `/api/ohos`（GET/POST + icon）、`nova-compat ohos`、应用中心「鸿蒙兼容层」面板；补单测并同步 rootfs、重建 ISO，QEMU/OVMF 真机验证 WebAbility 启动、ArkTS 诚实预览、卸载与 v4.64 回归；通过后完成文档、打包、双备份、Release v4.65 与官网同步。
+- 验收：179+ 项单测通过；`verify_v465.py` 在最终 ISO 上 0 失败且保存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
+- 风险：不可信 HAP 安全边界；WebAbility 包结构与真实 HarmonyOS 差异；不虚称原生 ArkTS/ArkUI 已运行；若真机失败保留 v4.64 并记录证据。
+
+## 计划下一版本：v4.66（Lumen · AI 对话中心增强：服务端全文搜索、会话备份与消息操作 · 规划中）
 
 目标：在 v4.64 多会话对话中心基础上，让历史会话真正可检索、可迁移、可复用：
 - **服务端全文搜索**：AI 提问窗口搜索改用 `GET /api/ai/sessions?q=`，对标题、预览与全部消息内容检索，返回每条会话匹配片段与命中数；面板展示命中片段并高亮关键词，支持清空/防抖与 0 结果提示。
 - **会话备份与恢复**：新增会话全量导出（JSON 文件下载，携带版本/时间/会话列表）与导入接口（`POST /api/ai/sessions` 新动作 `import`，校验结构、按上限截断并净化），面板提供「导出全部 / 导入备份」入口；导入不破坏当前会话或明确确认覆盖策略。
 - **消息级操作**：每条助手消息提供「复制」按钮；用户消息提供「重新发送」或「编辑后重发」；支持删除单条消息或清空当前会话的确认交互，保持会话持久化一致。
-- **验收**：新增 `tests/test_v465_search_backup.py`；全量单测通过；`verify_v465.py` 在 QEMU/OVMF 真实 ISO 上回归 v4.64 多会话并验证服务端全文搜索命中、导出/导入备份往返、消息复制/删除/重发；截图、zstd-12 squashfs/ISO、zip 分卷、双备份、Release v4.65 与官网同步。
+- **验收**：新增 `tests/test_v466_search_backup.py`；全量单测通过；`verify_v466.py` 在 QEMU/OVMF 真实 ISO 上回归 v4.65 鸿蒙兼容层与 v4.64 多会话并验证服务端全文搜索命中、导出/导入备份往返、消息复制/删除/重发；截图、zstd-12 squashfs/ISO、zip 分卷、双备份、Release v4.66 与官网同步。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 
@@ -196,3 +217,4 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 风险：计划预览必须零副作用；取消需终止代理进程并让前端轮询收敛；若真机失败保留 v4.62 已发布版本并记录证据，不虚报。
 - 2027-01-02 13:15：v4.63（Zora）完成 AI 任务计划预览与执行确认、运行中任务取消；169 项单测与 QEMU/OVMF 真机 70/70 通过（首轮验证脚本计划行匹配遗漏已修复，代号由 Zephyr 改为 Zora 避开 v4.24）；完成 squashfs/ISO/zip/分卷/site.zip/docs.zip/src.zip、官网更新与双备份，进入 GitHub Release v4.63 发布。
 - 2027-01-02：v4.64（Juno）完成 AI 多会话对话中心与本地持久化，173 项单测与 QEMU/OVMF 真机 81/81 通过，完成打包、双备份、GitHub Release v4.64 与官网同步；规划下一版本 v4.65「AI 对话中心增强：服务端全文搜索、会话备份与消息操作」。
+- 2027-01-02：用户新增需求「可以添加一个鸿蒙兼容层吗」，并入 v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1）；实现安全 HAP 解析/安装/卸载、Ability/权限/图标/桌面入口、WebAbility 兼容运行与 ArkTS/native 诚实兼容性说明，原 AI 对话中心增强顺延至 v4.66（Lumen）。

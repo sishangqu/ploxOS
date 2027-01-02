@@ -1,14 +1,14 @@
 {
-  "version": "4.64",
-  "name": "Juno",
+  "version": "4.65",
+  "name": "Kestrel",
   "date": "2027-01-02",
-  "notes": "v4.64（Juno）：AI 多会话对话中心——新增本地持久化会话 API GET/POST /api/ai/sessions（创建、保存、切换、重命名、置顶、删除、清空，列表置顶优先与最近更新排序、关键词搜索、最多 30 个对话/每个 100 条消息，原 v4.63 单会话历史首次打开自动迁移）；主桌面 AI 提问窗口新增「对话」按钮与当前对话标签，面板内可新建对话、切换历史对话、置顶/取消置顶、重命名、删除、搜索与导出 Markdown；每个对话独立保留消息、联网来源与搜索状态，关闭重开窗口或重启系统后仍在；单会话保留消息上限从 20 提升到 40，发送模型上下文仍取最近 20 条；保留 v4.63 计划预览/执行确认/任务取消、v4.62 文件管理器多标签与批量重命名（查找替换/前缀/后缀/连续编号/保留扩展名/实时预览）、v4.61 批量/复制/移动/拖拽/冲突保留两者/回收站、v4.60 搜索排序/新建/重命名/属性/回收站、v4.59 此电脑多磁盘与桌面存储卡片轮播，以及任务历史、灵动岛与 /home/user 路径归一化。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.64",
+  "notes": "v4.65（Kestrel）：鸿蒙 HAP 兼容层 Phase 1——新增 plox_ohos 后端与 GET/POST /api/ohos：安全解析并校验 HarmonyOS/OpenHarmony .hap（module.json Stage 与 config.json FA 清单、bundleName/版本/API/Ability/权限/图标/签名标记/ArkTS 字节码与原生库 ABI），拒绝路径穿越、符号链接、加密包与超限压缩包；支持 HAP 安装/覆盖/卸载到持久化应用目录，生成 meta.json、兼容性说明页、图标接口与 X-PloxOS-Ohos 桌面入口（应用中心「鸿蒙兼容层」）；带 resources/rawfile 页面资源的包通过内置浏览器以 WebAbility 兼容模式真实启动；支持安装含 ARM64（arm64-v8a）等任意 ABI 原生库的 HAP（解析并保留 .so，显示原生库 ABI / 已安装未执行）；支持安装含 ARM64（arm64-v8a）等任意 ABI 原生库的 HAP（解析并保留 .so，显示原生库 ABI / 已安装未执行）；仅含 ets/modules.abc 的 ArkTS/ArkUI 包与 ARM64 原生库包明确标记尚未接入原生运行时并打开离线兼容性说明页；应用中心新增「鸿蒙兼容层」卡片，面板可检测 HAP、安装、查看 Ability/权限/兼容级别、启动与卸载。保留 v4.64 多会话对话中心（对话置顶、重命名、导出）、v4.63 计划预览/执行确认/任务取消、v4.62 文件管理器多标签与批量重命名（查找替换/前缀/连续编号/保留扩展名/预览）、v4.61 批量复制/移动/拖拽/冲突保留两者/回收站、v4.60 文件管理器搜索/属性/回收站、v4.59 此电脑/存储卡片/任务历史、主桌面与灵动岛、/home/user 路径归一化等全部功能。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.65",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.64"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.65/ploxOS-v4.65-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.65/ploxOS-v4.65-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.65/ploxOS-v4.65-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.65"
   },
-  "zip_bytes": 2545633684
+  "zip_bytes": 2545653597
 }

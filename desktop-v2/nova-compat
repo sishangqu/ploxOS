@@ -1,11 +1,12 @@
 #!/bin/sh
-# ploxOS 兼容层 nova-compat v4.45
-#   为 /opt/nova-apps 下解包安装的程序提供运行环境，并支持 AppImage / Windows 程序
+# ploxOS 兼容层 nova-compat v4.65
+#   为 /opt/nova-apps 下解包安装的程序提供运行环境，并支持 AppImage / Windows 程序 / 鸿蒙 HAP
 #
 #   nova-compat status              查看各层状态
 #   nova-compat run CMD [ARGS...]   带兼容环境运行命令
 #   nova-compat appimage FILE       运行 AppImage（无 FUSE 时自动解包运行）
 #   nova-compat win FILE.exe        用 Wine 运行 Windows 程序
+#   nova-compat ohos BUNDLE         启动鸿蒙 HAP 兼容层（WebAbility 或兼容性说明）
 #   nova-compat deps BIN            检查二进制缺失的动态库
 
 APPS=/opt/nova-apps
@@ -55,6 +56,8 @@ case "$cmd" in
     fi
     if command -v appimagetool >/dev/null 2>&1; then :; fi
     echo "AppImage：支持（无 FUSE 时自动解包运行）"
+    ohos_n=$(ls -1 "$APPS/ohos/apps" 2>/dev/null | grep -v '^\.' | wc -l)
+    echo "鸿蒙 HAP 兼容层：Phase 1（已安装 ${ohos_n:-0} 个 · WebAbility / 兼容性说明；ArkTS 原生运行时待接入）"
     echo "运行环境：DISPLAY=${DISPLAY:-未设置}"
     ;;
   run)
@@ -67,6 +70,34 @@ case "$cmd" in
     chmod +x "$f" 2>/dev/null
     echo "启动 AppImage：$f"
     APPIMAGE_EXTRACT_AND_RUN=1 "$f" --no-sandbox 2>/dev/null || APPIMAGE_EXTRACT_AND_RUN=1 "$f"
+    ;;
+  ohos)
+    bundle="${1:-}"
+    case "$bundle" in
+      ""|*[!A-Za-z0-9._-]*) echo "用法：nova-compat ohos BUNDLE（非法包名）"; exit 2 ;;
+      .|..) echo "非法包名"; exit 2 ;;
+    esac
+    base=""
+    for root in "${PLOXOS_OHOS_ROOT:-}" "$APPS/ohos" "$HOME/.nova-apps/ohos"; do
+      [ -n "$root" ] || continue
+      if [ -d "$root/apps/$bundle" ]; then base="$root/apps/$bundle"; break; fi
+    done
+    if [ -z "$base" ]; then echo "未安装鸿蒙应用：$bundle"; exit 2; fi
+    mode=$(cat "$base/runtime.mode" 2>/dev/null)
+    entry=$(cat "$base/runtime.entry" 2>/dev/null)
+    target=""
+    if [ "$mode" = "web" ] && [ -n "$entry" ] && [ -f "$base/files/$entry" ]; then
+      target="$base/files/$entry"
+    elif [ -f "$base/preview.html" ]; then
+      target="$base/preview.html"
+    fi
+    if [ -z "$target" ]; then echo "找不到鸿蒙兼容层启动入口：$bundle"; exit 2; fi
+    url=$(/usr/bin/python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$target" 2>/dev/null || printf 'file://%s' "$target")
+    if [ -x /usr/bin/plox-browser ]; then
+      exec /usr/bin/plox-browser "$url"
+    fi
+    echo "鸿蒙兼容层入口：$target（当前环境未找到 /usr/bin/plox-browser）"
+    exit 1
     ;;
   win)
     f="${1:-}"

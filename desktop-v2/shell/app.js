@@ -432,6 +432,7 @@ const SYSTEM_HIDDEN_IDS = new Set([
 
 function extAppMeta(a) {
   if (a && a.wine) return { icon: 'wine', cls: 'g-wine' };
+  if (a && a.ohos) return { icon: 'apps', cls: 'g-apps' };
   const s = ((a.icon || '') + ' ' + (a.exec || '') + ' ' + (a.name || '') + ' ' + (a.id || '')).toLowerCase();
   if (/netsurf|firefox|chrom|browser|web/.test(s)) return { icon: 'globe', cls: 'g-browser' };
   if (/mail|thunderbird|claws/.test(s)) return { icon: 'mail', cls: 'g-mail' };
@@ -470,8 +471,8 @@ async function loadExternal(force = false) {
       return {
         id: (source === 'system' ? 'sys-' : 'ext-') + rawId.replace(/[^a-zA-Z0-9_.-]/g, '-'),
         name, icon: meta.icon, cls: meta.cls,
-        desc: a.desc || (a.wine ? 'Windows 应用（Wine）' : (source === 'system' ? '系统已安装应用' : '已安装应用')),
-        exec, source, rawId, wine: !!a.wine
+        desc: a.desc || (a.wine ? 'Windows 应用（Wine）' : (a.ohos ? '鸿蒙 HAP 应用（兼容层）' : (source === 'system' ? '系统已安装应用' : '已安装应用'))),
+        exec, source, rawId, wine: !!a.wine, ohos: !!a.ohos
       };
     };
     // custom（添加应用/数据盘应用）优先，system（Debian 包/应用市场安装）补充。
@@ -1007,6 +1008,184 @@ async function openCompat() {
     compatPoll = setInterval(wineTick, 1200);
     wineTick();
   }
+}
+
+/* ---------------- v4.65 鸿蒙 HAP 兼容层（Kestrel） ---------------- */
+let OHOS_STATE = { apps: [], app_count: 0 };
+
+function ohosRuntimeLabel(a) {
+  if (a && a.supported) return 'WebAbility · 可兼容运行';
+  const r = (a && a.runtime) || 'metadata_only';
+  if (r === 'arkts') return 'ArkTS / ArkUI · 待接入原生运行时';
+  if (r === 'native') return '原生库 · 待接入转译运行时';
+  return '仅元数据 / 兼容性预览';
+}
+
+async function openOhosCompat() {
+  openPanel('鸿蒙兼容层', `<button class="pbtn" id="ohosRefresh" title="刷新鸿蒙兼容层状态">${icon('restart')}</button>`);
+  $('#panelBody').innerHTML = `
+    <div id="ohosPanel" data-ohos-panel="1">
+      <div class="set-group" id="ohosSummary">
+        <div class="set-row"><span class="k">兼容层状态</span><span class="v">正在读取…</span></div>
+      </div>
+      <div class="store-note" id="ohosNote">正在读取鸿蒙 HAP 兼容层状态…</div>
+      <div class="dev-sec-title">安装 / 检测 HAP 应用包</div>
+      <div class="search">${icon('folder')}<input id="ohosPath" aria-label="HAP 文件路径" placeholder="HAP 文件路径，例如 /home/nova/下载/demo.hap"></div>
+      <div class="quick-grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+        <button id="btnOhosInspect" aria-label="检测 HAP"><i data-icon="search"></i><em>检测 HAP</em></button>
+        <button id="btnOhosInstall" aria-label="安装 HAP"><i data-icon="plus"></i><em>安装 HAP</em></button>
+      </div>
+      <div class="dev-note" id="ohosInspectOut">先填写 .hap 路径并点击「检测 HAP」查看元数据、Ability 与兼容级别。</div>
+      <div class="dev-sec-title">已安装的鸿蒙应用 <span class="dev-hint" id="ohosAppCount">0 个</span></div>
+      <div class="ohos-list" id="ohosAppList"><div class="media-empty">正在读取已安装应用…</div></div>
+      <div class="dev-note" id="ohosLaunchOut"></div>
+    </div>`;
+  hydrate($('#panelBody'));
+  const post = (body) => api('/api/ohos', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  const out = () => document.getElementById('ohosInspectOut');
+  const setOut = (t) => { const el = out(); if (el) el.innerHTML = t; };
+
+  function renderOhosInspect(meta) {
+    if (!meta) { setOut('没有可显示的检测结果'); return; }
+    const abil = (meta.abilities || []).map(a =>
+      `<li><b>${escapeHtml(a.label || a.name)}</b> <code>${escapeHtml(a.name || '')}</code> · ${escapeHtml(a.type || 'page')}</li>`).join('') ||
+      '<li>未声明 Ability</li>';
+    const perms = (meta.permissions || []).map(p => escapeHtml(p.name)).join('、') || '未声明权限';
+    const abis = (meta.native_libs || []).map(x => escapeHtml(x)).join('、');
+    const runtime = ohosRuntimeLabel(meta);
+    const cls = meta.supported ? 'ok' : 'warn';
+    setOut(`<div class="ohos-result" data-ohos-inspect="1">
+      <div class="ohos-result-head"><b>${escapeHtml(meta.app_name || meta.bundle_name || '')}</b>
+        <span class="ohos-badge ${cls}">${escapeHtml(runtime)}</span></div>
+      <div class="ohos-kv"><span>Bundle</span><code>${escapeHtml(meta.bundle_name || '')}</code></div>
+      <div class="ohos-kv"><span>版本</span><em>${escapeHtml(meta.version_name || '0')} (${escapeHtml(String(meta.version_code || 0))})</em></div>
+      <div class="ohos-kv"><span>清单</span><em>${escapeHtml(meta.manifest_kind === 'fa' ? 'config.json（FA 模型）' : 'module.json（Stage 模型）')} · API ${escapeHtml(String(meta.min_api || 0))} → ${escapeHtml(String(meta.target_api || 0))}</em></div>
+      <div class="ohos-kv"><span>入口 Ability</span><code>${escapeHtml(meta.main_element || '—')}</code></div>
+      <div class="ohos-kv"><span>Ability（${(meta.abilities || []).length}）</span><ul>${abil}</ul></div>
+      <div class="ohos-kv"><span>权限</span><em>${perms}</em></div>
+      ${abis ? `<div class="ohos-kv"><span>原生库 ABI</span><em><code>${abis}</code> · ${Number(meta.native_file_count || 0)} 个 .so（已安装，不执行）</em></div>` : ''}
+      <div class="ohos-reason">${escapeHtml(meta.runtime_reason || '')}</div>
+    </div>`);
+  }
+
+  function renderOhosApps(apps) {
+    const box = document.getElementById('ohosAppList');
+    const cnt = document.getElementById('ohosAppCount');
+    if (cnt) cnt.textContent = ((apps || []).length) + ' 个';
+    if (!box) return;
+    if (!(apps || []).length) {
+      box.innerHTML = '<div class="media-empty" data-ohos-empty="1">尚未安装鸿蒙 HAP 应用。填写本机 .hap 路径后点击「安装 HAP」。</div>';
+      return;
+    }
+    box.innerHTML = apps.map(a => {
+      const ico = a.icon_url
+        ? `<img class="ohos-ico" src="${escapeHtml(a.icon_url)}" alt="">`
+        : '<span class="ohos-ico ohos-ico-ph">鸿</span>';
+      const cls = a.supported ? 'ok' : 'warn';
+      const abis = (a.native_libs || []).map(x => escapeHtml(x)).join('、');
+      return `<div class="ohos-card" data-bundle="${escapeHtml(a.bundle)}">
+        <div class="ohos-card-head">${ico}<div class="ohos-card-title"><b>${escapeHtml(a.app_name || a.bundle)}</b>
+          <span>${escapeHtml(a.bundle)} · v${escapeHtml(a.version_name || '0')} (${escapeHtml(String(a.version_code || 0))})</span></div></div>
+        <div class="ohos-badge ${cls}">${escapeHtml(ohosRuntimeLabel(a))}</div>
+        ${abis ? `<div class="ohos-kv"><span>原生库 ABI</span><em><code>${abis}</code> · 已安装未执行</em></div>` : ''}
+        <p class="ohos-reason">${escapeHtml(a.runtime_reason || '')}</p>
+        <div class="ohos-acts">
+          <button class="btn sm ohos-run" data-bundle="${escapeHtml(a.bundle)}" aria-label="启动鸿蒙应用：${escapeHtml(a.app_name || a.bundle)}">启动</button>
+          <button class="btn sm danger ohos-del" data-bundle="${escapeHtml(a.bundle)}" aria-label="卸载鸿蒙应用：${escapeHtml(a.app_name || a.bundle)}">卸载</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function refreshOhos() {
+    const d = await api('/api/ohos').catch(() => null);
+    if (!d || !d.ok) {
+      const s = document.getElementById('ohosSummary');
+      if (s) s.innerHTML = '<div class="set-row"><span class="k">兼容层状态</span><span class="v">读取失败</span></div>';
+      return null;
+    }
+    OHOS_STATE = d;
+    const apps = d.apps || [];
+    const summary = document.getElementById('ohosSummary');
+    if (summary) summary.innerHTML = `
+      <div class="set-row"><span class="k">兼容层阶段</span><span class="v" id="ohosPhase">Phase 1 · HAP 包管理与 WebAbility 容器</span></div>
+      <div class="set-row"><span class="k">WebAbility 运行</span><span class="v" id="ohosWebState">${d.runtime && d.runtime.web_ability ? '已就绪' : '不可用'}</span></div>
+      <div class="set-row"><span class="k">原生 ArkTS / ArkUI</span><span class="v" id="ohosArkState">尚未接入（后续版本扩展）</span></div>
+      <div class="set-row"><span class="k">已安装 HAP</span><span class="v" id="ohosCount">${apps.length} 个</span></div>
+      <div class="set-row"><span class="k">应用目录</span><span class="v">${escapeHtml(d.apps_dir || '')}</span></div>`;
+    const note = document.getElementById('ohosNote');
+    if (note) note.textContent = d.note || '';
+    renderOhosApps(apps);
+    return d;
+  }
+
+  async function doInspect() {
+    const path = (document.getElementById('ohosPath')?.value || '').trim();
+    if (!path) { setOut('请先填写 .hap 文件路径'); return; }
+    setOut('正在解析 HAP 清单、Ability 与兼容级别…');
+    const r = await post({ action: 'inspect', path });
+    if (!r || !r.ok) { setOut('检测失败：' + escapeHtml((r && r.error) || '未知错误')); return; }
+    renderOhosInspect(r.inspect);
+  }
+
+  async function doInstall() {
+    const path = (document.getElementById('ohosPath')?.value || '').trim();
+    if (!path) { setOut('请先填写 .hap 文件路径'); return; }
+    setOut('正在校验并安装 HAP 到鸿蒙兼容层…');
+    const r = await post({ action: 'install', path });
+    if (!r || !r.ok) { setOut('安装失败：' + escapeHtml((r && r.error) || '未知错误')); return; }
+    await refreshOhos();
+    renderOhosInspect(r.app || r.installed || null);
+    try {
+      if (typeof loadExternal === 'function') await loadExternal(true);
+      if (typeof renderHome === 'function') renderHome();
+      hydrate($('#panelBody'));
+    } catch (e) {}
+    toast('已安装鸿蒙应用：' + ((r.app || r.installed || {}).app_name || ''));
+  }
+
+  async function doLaunch(bundle) {
+    const box = document.getElementById('ohosLaunchOut');
+    const r = await post({ action: 'launch', bundle });
+    if (!r || !r.ok) {
+      if (box) box.textContent = '启动失败：' + ((r && r.error) || '未知错误');
+      toast('启动失败');
+      return;
+    }
+    const msg = r.mode === 'web_ability'
+      ? `已通过 WebAbility 兼容模式启动：${r.app_name}`
+      : `已打开兼容性说明：${r.app_name}（${r.reason || '原生运行时尚未接入'}）`;
+    if (box) box.textContent = msg;
+    toast(r.mode === 'web_ability' ? '正在以 WebAbility 模式启动…' : '已打开鸿蒙兼容性说明');
+  }
+
+  async function doUninstall(bundle, name) {
+    const r = await post({ action: 'uninstall', bundle });
+    if (!r || !r.ok) { toast('卸载失败：' + ((r && r.error) || '未知错误')); return; }
+    await refreshOhos();
+    try {
+      if (typeof loadExternal === 'function') await loadExternal(true);
+      if (typeof renderHome === 'function') renderHome();
+      hydrate($('#panelBody'));
+    } catch (e) {}
+    toast('已卸载：' + (name || bundle));
+  }
+
+  document.getElementById('ohosRefresh')?.addEventListener('click', async () => { await refreshOhos(); toast('鸿蒙兼容层状态已刷新'); });
+  document.getElementById('btnOhosInspect')?.addEventListener('click', doInspect);
+  document.getElementById('btnOhosInstall')?.addEventListener('click', doInstall);
+  document.getElementById('ohosAppList')?.addEventListener('click', async (e) => {
+    const runBtn = e.target.closest('.ohos-run');
+    if (runBtn) { await doLaunch(runBtn.dataset.bundle || ''); return; }
+    const delBtn = e.target.closest('.ohos-del');
+    if (delBtn) {
+      const card = delBtn.closest('.ohos-card');
+      const name = card?.querySelector('.ohos-card-title b')?.textContent || delBtn.dataset.bundle || '';
+      await doUninstall(delBtn.dataset.bundle || '', name);
+    }
+  });
+  await refreshOhos();
 }
 
 /* ---------------- persistence manager ---------------- */
@@ -2649,7 +2828,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.64</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.65</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiSessionsBtn" aria-expanded="false" aria-label="对话记录" title="对话记录（多会话）">${icon('note')}<span>对话</span><b class="ai-sess-count" id="aiSessionCount">0</b></button>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
@@ -2765,7 +2944,7 @@ function renderAppCenter(doRefresh = false) {
   const hist = (typeof window.ploxHistory === 'function' ? window.ploxHistory() : []) || [];
   const historyOnly = hist.filter(h => !openWins.some(w => w.id === h.id)).slice(0, 6);
   const extCards = EXTERNAL.map(a => {
-    const label = a.wine ? 'Wine' : (a.source === 'system' ? '系统' : '已安装');
+    const label = a.ohos ? '鸿蒙' : (a.wine ? 'Wine' : (a.source === 'system' ? '系统' : '已安装'));
     return `<div class="appcard extapp" data-extid="${escapeHtml(a.id)}" data-exec="${encodeURIComponent(a.exec || '')}" data-name="${escapeHtml(a.name)}" data-desc="${escapeHtml(a.desc || '')}">
       <div class="app-ico ${a.cls}">${icon(a.icon)}</div>
       <div><h4>${escapeHtml(a.name)}<em class="app-src">${label}</em></h4><p>${escapeHtml(a.desc || '已安装应用')}</p></div>
@@ -2792,6 +2971,10 @@ function renderAppCenter(doRefresh = false) {
         <div class="app-ico g-net">${icon('bolt')}</div>
         <div><h4>兼容层</h4><p>Wine 组件 / 前缀隔离 / AppImage</p></div>
       </div>
+      <div class="appcard" id="cardOhosCompat" data-name="鸿蒙兼容层" data-desc="HarmonyOS HAP 安装 / Ability 解析 / WebAbility 运行">
+        <div class="app-ico g-apps">${icon('apps')}</div>
+        <div><h4>鸿蒙兼容层</h4><p>HAP 安装 / Ability 解析 / WebAbility 运行</p></div>
+      </div>
       ${EXTERNAL.length ? `<div class="ext-head"><b>已安装应用</b><span>来自应用市场与系统 · ${EXTERNAL.length} 个</span></div>` : ''}
       ${extCards}
     </div>`;
@@ -2815,6 +2998,8 @@ function renderAppCenter(doRefresh = false) {
   });
   const _cc = document.getElementById('cardCompat');
   if (_cc) _cc.addEventListener('click', openCompat);
+  const _co = document.getElementById('cardOhosCompat');
+  if (_co) _co.addEventListener('click', openOhosCompat);
   $$('[data-wm-focus]', $('#panelBody')).forEach(b => b.addEventListener('click', () => {
     if (window.ploxWMFocus) window.ploxWMFocus(b.dataset.wmFocus);
   }));
@@ -6021,7 +6206,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.64 · Juno</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.65 · Kestrel</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -6034,7 +6219,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.64'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.65'}</span>`, noArrow: true });
   },
 };
 
@@ -7383,7 +7568,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.64 · Juno</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.65 · Kestrel</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -10656,7 +10841,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.64')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.65')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

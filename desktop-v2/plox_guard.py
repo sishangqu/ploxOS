@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ploxOS AI 动作结构约束与状态机校验（v4.64）
+"""ploxOS AI 动作结构约束与状态机校验（v4.65）
 
 零第三方依赖，供 plox_agent.py、plox_traj.py 与离线拒绝采样脚本共用：
 - normalize_action / validate_action：工具名、必填字段、类型、枚举约束与 args 归一化；

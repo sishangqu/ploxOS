@@ -31,7 +31,7 @@ AI_CMDS = {"open_app", "click", "hover", "pointer", "drag", "wheel", "scroll_to"
 _LOCK = threading.Lock()
 _HIST_LOCK = threading.Lock()
 _SESS_LOCK = threading.Lock()
-_UI = {"targets": [], "apps": [], "screen": {}, "active_window": "", "ts": 0.0}
+_UI = {"targets": [], "apps": [], "screen": {}, "active_window": "", "ts": 0.0, "report_seq": 0, "error": "", "raw_count": 0}
 _CMD_QUEUE = []
 _CMD_SEQ = 0
 _RESULTS = {}
@@ -950,8 +950,11 @@ def ui_report(payload):
         _UI.update(targets=targets, apps=apps, ts=time.time(),
                    screen={"w": max(0, _i(screen.get("w", 0))),
                            "h": max(0, _i(screen.get("h", 0)))},
-                   active_window=_s(payload.get("active_window"), 60))
-    return {"ok": True, "count": len(targets), "apps": len(apps)}
+                   active_window=_s(payload.get("active_window"), 60),
+                   report_seq=_i(payload.get("report_seq", 0)),
+                   error=_s(payload.get("error"), 300),
+                   raw_count=len(raw_targets) if isinstance(raw_targets, list) else 0)
+    return {"ok": True, "count": len(targets), "apps": len(apps), "report_seq": _i(payload.get("report_seq", 0))}
 
 
 def ui_snapshot():
@@ -960,6 +963,9 @@ def ui_snapshot():
         snap["targets"] = list(_UI["targets"])
         snap["apps"] = list(_UI["apps"])
         snap["screen"] = dict(_UI["screen"])
+        snap["report_seq"] = _UI.get("report_seq", 0)
+        snap["error"] = _UI.get("error", "")
+        snap["raw_count"] = _UI.get("raw_count", 0)
     snap["age"] = round(max(0.0, time.time() - snap.get("ts", 0.0)), 2)
     snap["stale"] = snap["age"] > 8.0
     return snap

@@ -3045,3 +3045,41 @@ html[data-theme="dark"] .ai-sess-main b em{color:#c9b8ff}
   .ai-session-chip{max-width:140px}
   .ai-sess-acts button{font-size:9px;padding:4px}
 }
+
+/* ================= v4.65：鸿蒙 HAP 兼容层（Kestrel） ================= */
+.ohos-list{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.ohos-card{border:1px solid rgba(108,76,255,.25);border-radius:16px;padding:12px 14px;
+  background:linear-gradient(145deg,rgba(108,76,255,.07),rgba(64,150,255,.04));display:flex;flex-direction:column;gap:8px}
+.ohos-card-head{display:flex;align-items:center;gap:11px}
+.ohos-ico{width:42px;height:42px;border-radius:13px;object-fit:cover;flex:none;border:1px solid rgba(255,255,255,.16)}
+.ohos-ico-ph{display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff;
+  background:linear-gradient(135deg,#5f7dff,#b35cff);box-shadow:0 6px 16px rgba(96,104,255,.30)}
+.ohos-card-title{min-width:0;display:flex;flex-direction:column;gap:2px}
+.ohos-card-title b{font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.ohos-card-title span{font-size:10px;color:var(--ink3);font-family:ui-monospace,Menlo,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.ohos-badge{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 9px;border-radius:999px;
+  font-size:10px;font-weight:650;border:1px solid transparent;line-height:1.35}
+.ohos-badge.ok{color:#1d7d54;background:rgba(48,190,120,.12);border-color:rgba(48,190,120,.30)}
+.ohos-badge.warn{color:#a56a12;background:rgba(255,190,80,.14);border-color:rgba(255,190,80,.35)}
+html[data-theme="dark"] .ohos-badge.ok{color:#9ff2c3}
+html[data-theme="dark"] .ohos-badge.warn{color:#ffd98e}
+.ohos-reason{font-size:11px;line-height:1.65;color:var(--ink2);margin:0}
+.ohos-acts{display:flex;gap:8px;flex-wrap:wrap}
+.ohos-result{margin-top:8px;border:1px solid rgba(108,76,255,.24);border-radius:14px;padding:12px 14px;
+  background:var(--card2);display:flex;flex-direction:column;gap:7px}
+.ohos-result-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ohos-result-head b{font-size:13.5px;color:var(--ink)}
+.ohos-kv{display:flex;gap:10px;align-items:flex-start;font-size:11px;line-height:1.6}
+.ohos-kv>span{flex:none;width:92px;color:var(--ink3)}
+.ohos-kv code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#5b3df5;
+  background:rgba(108,76,255,.08);padding:1px 5px;border-radius:5px;word-break:break-all}
+html[data-theme="dark"] .ohos-kv code{color:#c9b8ff;background:rgba(124,92,255,.16)}
+.ohos-kv em{font-style:normal;color:var(--ink2);word-break:break-word}
+.ohos-kv ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:2px;color:var(--ink2)}
+#ohosPath{width:100%}
+@media (max-width:720px){
+  .ohos-card-title b,.ohos-card-title span{max-width:210px}
+  .ohos-kv{flex-direction:column;gap:1px}
+  .ohos-kv>span{width:auto}
+}
