@@ -272,6 +272,11 @@ AI_MODEL_JOBS_LOCK = threading.Lock()
 AI_OPERATE_JOBS = {}
 AI_OPERATE_LOCK = threading.Lock()
 AI_OPERATE_PROC = None
+# v4.63：AI 任务计划预览（只读，不产生任务/历史/文件副作用）
+AI_PLANS = {}
+AI_PLAN_LOCK = threading.Lock()
+AI_PLAN_TTL = 1800
+AI_PLAN_MAX = 30
 AI_RUN_MODEL_PATH = ""
 AI_CONFIG_DEFAULT = {
     "model": "", "mode": "chat", "backend": "local",
@@ -564,7 +569,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.62 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.63 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -781,12 +786,13 @@ def ai_capabilities():
                              "app_action", "update_plan", "finish"],
                   "isolated_workspace": True, "rag": True, "task_history": True,
                   "task_history_filters": ["q", "status", "limit"],
-                  "task_history_delete": True},
+                  "task_history_delete": True, "plan_preview": True, "task_cancel": True},
         "storage": {"volumes_endpoint": "/api/storage/volumes", "auto_mount": True},
         "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
                       "/api/ai/task/start", "/api/ai/act", "/api/ai/apps", "/api/ai/app_actions",
                       "/api/ai/history", "/api/ai/history/clear", "/api/ai/history/delete",
+                      "/api/ai/plan", "/api/ai/operate/cancel",
                       "/api/storage/volumes", "/api/fs/volumes",
                       "/api/fs/mkdir", "/api/fs/touch", "/api/fs/rename", "/api/fs/properties",
                       "/api/fs/trash", "/api/fs/trash/list", "/api/fs/trash/restore",
@@ -884,7 +890,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.62"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.63"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -995,6 +1001,241 @@ def _ai_operate_update(jid, **kw):
         if job:
             job.update(kw)
             job["updated"] = time.time()
+
+
+def _ai_plan_cleanup_locked(now=None):
+    now = time.time() if now is None else now
+    expired = [pid for pid, p in AI_PLANS.items() if now - float(p.get("created") or 0) > AI_PLAN_TTL]
+    for pid in expired:
+        AI_PLANS.pop(pid, None)
+    if len(AI_PLANS) > AI_PLAN_MAX:
+        for old in sorted(AI_PLANS.values(), key=lambda x: x.get("created", 0))[:len(AI_PLANS) - AI_PLAN_MAX]:
+            AI_PLANS.pop(old.get("plan_id"), None)
+
+
+def _ai_plan_public(plan):
+    if not plan:
+        return None
+    steps = []
+    for i, st in enumerate(plan.get("steps") or []):
+        item = dict(st)
+        item["n"] = i + 1
+        steps.append(item)
+    pub = {
+        "plan_id": plan.get("plan_id", ""),
+        "goal": plan.get("goal", ""),
+        "source": plan.get("source", "model"),
+        "steps": steps,
+        "steps_count": len(steps),
+        "write_count": sum(1 for st in steps if st.get("write")),
+        "risk": plan.get("risk", "medium"),
+        "effects": list(plan.get("effects") or []),
+        "can_confirm": True,
+        "created": plan.get("created", 0),
+        "expires_in": max(0, int(AI_PLAN_TTL - (time.time() - float(plan.get("created") or time.time())))),
+    }
+    return pub
+
+
+_AI_PLAN_READ_ONLY_CMDS = {
+    "search", "open_path", "navigate", "set_expression", "set_volume",
+    "pause", "play", "resume", "toggle", "next", "prev", "shuffle",
+}
+_AI_PLAN_APP_NAMES = {
+    "editor": "文本编辑器", "files": "文件管理器", "browser": "浏览器",
+    "settings": "设置", "calc": "计算器", "music": "音乐", "terminal": "终端",
+    "image": "图片查看器", "screenshot": "截图工具", "ai": "AI 工作台",
+}
+_AI_PLAN_CMD_TITLES = {
+    "editor": {"save": "写入并保存文件", "save_as": "写入并保存文件", "open_path": "打开文件",
+               "set_text": "写入文本内容", "create_card_html": "生成卡片 HTML"},
+    "files": {"organize": "整理文件并输出报告", "rename_sequence": "批量重命名文件",
+              "find_large": "查找大文件并输出清单", "mkdir": "新建文件夹",
+              "write_file": "写入文件", "rename": "重命名项目", "delete": "删除项目",
+              "navigate": "打开目录"},
+    "browser": {"search": "搜索网页", "save_links": "保存链接清单", "close_tabs": "清理浏览器标签页",
+                "open_path": "打开网页"},
+    "settings": {"set_theme": "切换系统主题", "set_pref": "修改系统设置", "set_prefs": "批量修改系统设置"},
+    "calc": {"set_expression": "计算表达式"},
+    "music": {"shuffle": "随机播放音乐", "set_volume": "调整音量", "pause": "暂停音乐",
+              "play": "播放音乐", "resume": "继续播放", "toggle": "切换播放状态",
+              "next": "下一首", "prev": "上一首"},
+    "terminal": {"system_report": "生成系统状态报告"},
+    "screenshot": {"capture": "截取当前屏幕"},
+    "image": {"create_wallpapers": "生成壁纸图片", "open_path": "打开图片"},
+}
+
+
+def _ai_plan_flat_args(args):
+    args = args if isinstance(args, dict) else {}
+    sub = args.get("args") if isinstance(args.get("args"), dict) else {}
+    flat = dict(sub)
+    flat.update(args)
+    return flat
+
+
+def _ai_plan_meta(tool, args):
+    args = args if isinstance(args, dict) else {}
+    flat = _ai_plan_flat_args(args)
+    app = str(args.get("app") or args.get("app_id") or (tool if tool == "adaptive" else "") or "").strip()
+    cmd = str(args.get("command") or tool or "").strip()
+    path = ""
+    for k in ("path", "out", "report_path", "links_out", "dir", "root"):
+        if flat.get(k):
+            path = str(flat.get(k))
+            break
+    app_name = _AI_PLAN_APP_NAMES.get(app, "")
+    if not app_name:
+        try:
+            a = (AI_DESK_APPS or {}).get(app) if "AI_DESK_APPS" in globals() else None
+            app_name = (a or {}).get("name", "") if isinstance(a, dict) else ""
+        except Exception:
+            app_name = ""
+    title = ""
+    if tool == "open_app":
+        title = "打开" + (app_name or app or "应用")
+        write = False
+        risk = "low"
+    elif tool == "notify":
+        title = "发送通知"
+        write = False
+        risk = "low"
+    elif tool == "adaptive":
+        title = "由桌面代理动态规划并执行"
+        write = True
+        risk = "medium"
+    elif tool == "app_action":
+        title = (_AI_PLAN_CMD_TITLES.get(app) or {}).get(cmd, "")
+        if not title:
+            title = "调用 " + (app_name or app or "应用") + "：" + cmd
+        write = cmd not in _AI_PLAN_READ_ONLY_CMDS
+        risk = "medium" if write else "low"
+        if cmd in ("delete", "trash") or (app == "files" and cmd == "organize" and flat.get("cleanup_temp", True)):
+            risk = "high"
+        if title and path and cmd in ("save", "save_as", "write_file", "rename", "delete", "mkdir",
+                                       "open_path", "navigate", "set_expression", "search"):
+            title = title + "：" + path
+        elif title and cmd == "search" and flat.get("query"):
+            title = title + "：" + str(flat.get("query"))[:60]
+        elif title and cmd == "set_theme" and flat.get("theme"):
+            title = title + "：" + str(flat.get("theme"))
+        elif title and cmd == "set_expression" and flat.get("expression"):
+            title = title + "：" + str(flat.get("expression"))[:60]
+        elif title and cmd == "set_volume" and flat.get("value") is not None:
+            title = title + "：" + str(flat.get("value"))
+    else:
+        title = tool or "执行动作"
+        write = tool not in ("click", "type", "key", "wait", "screenshot")
+        risk = "medium" if write else "low"
+    detail = ""
+    if tool == "app_action":
+        detail = ("%s.%s" % (app or "app", cmd)).strip(".")
+    elif tool == "open_app":
+        detail = "在隔离 AI 工作台打开" + (app_name or app or "应用")
+    return {"title": title[:120], "action": tool, "command": cmd, "app": app or ("ai" if tool == "adaptive" else ""),
+            "app_name": app_name or ("AI 工作台" if tool == "adaptive" else ""), "path": path,
+            "write": bool(write), "risk": risk, "detail": detail}
+
+
+def _ai_plan_from_ir(ir):
+    steps, effects = [], []
+    risk_rank = {"low": 0, "medium": 1, "high": 2}
+    max_risk = "low"
+    for task in (ir.get("tasks") or []):
+        title = str(task.get("title") or task.get("op") or "任务").strip()
+        op = str(task.get("op") or "")
+        args = task.get("args") or {}
+        acts = []
+        try:
+            import plox_ir as _plox_ir
+            acts = _plox_ir.compile_task_actions(task) if _plox_ir is not None else []
+        except Exception:
+            acts = []
+        if not acts:
+            acts = [("app_action", {"app": "", "command": op, "args": args})]
+        task_flat = _ai_plan_flat_args(args)
+        task_path = str(task_flat.get("path") or task_flat.get("out") or task_flat.get("report_path")
+                        or task_flat.get("links_out") or task_flat.get("dir") or task_flat.get("root") or "")
+        for tool, a in acts:
+            st = _ai_plan_meta(tool, a)
+            st["task"] = title
+            if st["write"] and not st["path"] and task_path:
+                st["path"] = task_path
+            steps.append(st)
+            if risk_rank.get(st["risk"], 1) > risk_rank.get(max_risk, 0):
+                max_risk = st["risk"]
+            if st["write"]:
+                a2 = _ai_plan_flat_args(a)
+                if st["action"] == "adaptive":
+                    eff = "由桌面代理动态执行：" + title
+                elif st["app"] == "settings":
+                    eff = "将修改系统设置：" + (str(a2.get("theme") or a2.get("key") or "") or st["title"])
+                elif st["path"]:
+                    eff = ("将删除：" if st["command"] == "delete" else "将写入/修改：") + st["path"]
+                else:
+                    eff = "将执行写操作：" + st["title"]
+                if st["app"] == "files" and st["command"] == "organize" and a2.get("cleanup_temp", True):
+                    eff += "（可能清理临时文件）"
+                if eff not in effects:
+                    effects.append(eff)
+    if not effects:
+        effects.append("仅打开应用或读取信息，不修改文件")
+    return steps, effects, max_risk
+
+
+def ai_plan_create(data):
+    """v4.63：生成 AI 操作计划预览；只读，不创建任务、不写历史、不碰文件。"""
+    data = data if isinstance(data, dict) else {}
+    goal = str(data.get("goal") or data.get("message") or "").strip()[:240]
+    if not goal:
+        return {"ok": False, "error": "请输入要 AI 操作电脑完成的任务"}
+    if plox_ai is not None:
+        try:
+            if plox_ai.task_active():
+                return {"ok": False, "error": "当前已有 AI 操作任务进行中，请先取消或等待完成"}
+        except Exception:
+            pass
+    source = "model"
+    ir = None
+    steps, effects, risk = [], [], "medium"
+    try:
+        import plox_ir as _plox_ir
+        raw = _plox_ir.nl_to_ir_rules(goal) if _plox_ir is not None else None
+        if raw:
+            norm, ir_err = _plox_ir.validate_ir(raw)
+            if norm and not ir_err and isinstance(norm, dict):
+                ir = norm
+                source = "rule"
+                steps, effects, risk = _ai_plan_from_ir(norm)
+    except Exception:
+        ir = None
+    if source != "rule" or not steps:
+        source = "model"
+        steps = [
+            {"title": "解析目标", "action": "plan", "command": "parse", "app": "", "app_name": "",
+             "path": "", "write": False, "risk": "low",
+             "detail": "规则未命中；确认后将加载本地模型或 API 生成执行步骤"},
+            {"title": "由桌面代理动态规划并在隔离 AI 工作台执行", "action": "adaptive", "command": "run",
+             "app": "ai", "app_name": "AI 工作台", "path": "", "write": True, "risk": "medium",
+             "detail": "具体文件写入或应用操作以执行时规划为准，过程会在任务卡与灵动岛显示"},
+            {"title": "核对结果并总结", "action": "finish", "command": "summary", "app": "",
+             "app_name": "", "path": "", "write": False, "risk": "low", "detail": "检查输出并记录任务历史"},
+        ]
+        effects = ["规则未命中：确认后将由桌面代理动态规划，可能创建或修改文件、打开应用；任务在隔离 AI 工作台内执行"]
+        risk = "medium"
+    plan_id = "plan" + secrets.token_hex(5)
+    now = time.time()
+    plan = {"plan_id": plan_id, "goal": goal, "source": source, "ir": ir,
+            "steps": steps, "effects": effects, "risk": risk, "created": now}
+    with AI_PLAN_LOCK:
+        _ai_plan_cleanup_locked(now)
+        AI_PLANS[plan_id] = plan
+        _ai_plan_cleanup_locked(now)
+    pub = _ai_plan_public(plan)
+    return {"ok": True, "mode": "plan", "plan": pub, "plan_id": plan_id, "goal": goal,
+            "source": source, "steps": pub["steps"], "steps_count": pub["steps_count"],
+            "write_count": pub["write_count"], "risk": risk, "effects": effects,
+            "reply": "已生成执行计划，确认后才会开始操作；计划预览不会改动桌面或文件。"}
 
 
 def _ai_operate_worker(jid, goal):
@@ -1115,6 +1356,29 @@ def _ai_operate_worker(jid, goal):
                 except Exception:
                     pass
             break
+        cancel_req = False
+        with AI_OPERATE_LOCK:
+            _cj = AI_OPERATE_JOBS.get(jid)
+            cancel_req = bool(_cj and _cj.get("cancel_requested"))
+        if cancel_req:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+            break
         now = time.time()
         if now - last_stage_tick > 0.8:
             last_stage_tick = now
@@ -1133,6 +1397,23 @@ def _ai_operate_worker(jid, goal):
         pass
     rc = proc.returncode
     AI_OPERATE_PROC = None
+    with AI_OPERATE_LOCK:
+        _cj = AI_OPERATE_JOBS.get(jid)
+        was_cancelled = bool(_cj and _cj.get("cancel_requested"))
+    if was_cancelled:
+        if plox_ai is not None:
+            try:
+                if plox_ai.task_active():
+                    snap = plox_ai.task_end(status="cancelled", summary="任务已取消", error="")
+                    _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+            except Exception:
+                pass
+        with AI_OPERATE_LOCK:
+            _cj = AI_OPERATE_JOBS.get(jid)
+            if _cj:
+                _cj.update({"status": "cancelled", "stage": "已取消", "summary": "任务已取消",
+                            "error": "", "updated": time.time()})
+        return
     task = {}
     try:
         if plox_ai is not None:
@@ -1166,7 +1447,21 @@ def _ai_operate_worker(jid, goal):
 
 def ai_operate_start(data):
     data = data if isinstance(data, dict) else {}
-    goal = str(data.get("goal") or data.get("message") or "").strip()[:240]
+    if data.get("plan_only") or data.get("preview"):
+        return ai_plan_create(data)
+    plan_id = str(data.get("plan_id") or "").strip()[:64]
+    plan = None
+    if plan_id:
+        with AI_PLAN_LOCK:
+            _ai_plan_cleanup_locked()
+            plan = AI_PLANS.get(plan_id)
+            if plan is not None:
+                if time.time() - float(plan.get("created") or 0) > AI_PLAN_TTL:
+                    plan = None
+                AI_PLANS.pop(plan_id, None)
+        if plan is None:
+            return {"ok": False, "error": "执行计划不存在、已确认或已过期，请重新预览计划"}
+    goal = str(data.get("goal") or data.get("message") or (plan or {}).get("goal") or "").strip()[:240]
     if not goal:
         return {"ok": False, "error": "请输入要 AI 操作电脑完成的任务"}
     if plox_ai is None:
@@ -1179,6 +1474,9 @@ def ai_operate_start(data):
         return {"ok": False, "error": "当前已有 AI 操作任务进行中，请先在 AI 工作台结束后再试"}
     # v4.58：支持来源标记（如 history 表示从任务历史一键重跑）
     source = str(data.get("source") or "ai_chat").strip().lower()[:20] or "ai_chat"
+    if plan is not None:
+        source = "plan"
+        goal = plan.get("goal") or goal
     task = plox_ai.task_start(goal, source=source, workspace=ai_idx)
     _ws_push_cmd("ai_task_start", task=task, ws=ai_idx)
     jid = "op" + secrets.token_hex(5)
@@ -1196,6 +1494,81 @@ def ai_operate_start(data):
             "task": task, "workspace": ws, "switched": False,
             "reply": "已创建 AI 操作任务，将在隔离的 AI 工作台中执行；不会操作你当前的工作桌面。",
             "hint": "可在主桌面 AI 窗口和灵动岛查看进度与当前步骤；切到「AI 工作台」可查看任务窗口，任务结束后自动释放。"}
+
+
+def ai_operate_cancel(data=None):
+    """v4.63：取消进行中的 AI 操作任务（结束代理进程、标记 cancelled 并写历史）。"""
+    data = data if isinstance(data, dict) else {}
+    jid = str(data.get("job") or data.get("job_id") or "").strip()[:64]
+    job = None
+    with AI_OPERATE_LOCK:
+        if jid:
+            job = AI_OPERATE_JOBS.get(jid)
+        else:
+            running = [j for j in AI_OPERATE_JOBS.values() if j.get("status") == "running"]
+            if running:
+                job = max(running, key=lambda j: j.get("started", 0))
+        if job and job.get("status") == "running":
+            job["cancel_requested"] = True
+            job["stage"] = "正在取消"
+            job["updated"] = time.time()
+    task_active = False
+    if plox_ai is not None:
+        try:
+            task_active = bool(plox_ai.task_active())
+        except Exception:
+            task_active = False
+    if job is None and not task_active:
+        return {"ok": False, "error": "当前没有进行中的 AI 任务"}
+    proc = AI_OPERATE_PROC
+    killed = False
+    if proc is not None and proc.poll() is None:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            killed = True
+        except Exception:
+            try:
+                proc.terminate()
+                killed = True
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=1.5)
+        except Exception:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+    snap = None
+    if plox_ai is not None:
+        try:
+            if plox_ai.task_active():
+                snap = plox_ai.task_end(status="cancelled", summary="任务已取消", error="")
+                _ws_push_cmd("ai_task_end", task=snap, ws=ai_ws_index())
+            else:
+                snap = plox_ai.task_snapshot()
+        except Exception:
+            snap = None
+    updated_job = None
+    if job is not None:
+        with AI_OPERATE_LOCK:
+            j = AI_OPERATE_JOBS.get(job.get("id"))
+            if j:
+                j["status"] = "cancelled"
+                j["stage"] = "已取消"
+                j["summary"] = "任务已取消"
+                j["error"] = ""
+                j["updated"] = time.time()
+                j["cancel_requested"] = True
+                updated_job = dict(j)
+    if updated_job is None and snap is not None and snap.get("status") != "cancelled":
+        return {"ok": False, "error": "当前没有进行中的 AI 任务"}
+    return {"ok": True, "cancelled": True, "killed": killed,
+            "job": _ai_operate_job_public(updated_job) if updated_job else None,
+            "task": snap, "reply": "任务已取消，不会继续执行。"}
 
 
 AI_DISABLED = os.environ.get("PLOXOS_AI_DISABLED") == "1"
@@ -1238,7 +1611,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.62")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.63")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2204,7 +2577,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.62",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.63",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4025,7 +4398,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.62", "pretty": "ploxOS v4.62 (Yuki)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.63", "pretty": "ploxOS v4.63 (Zora)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6174,7 +6547,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.62"),
+        "version": current_version().get("version", "4.63"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7423,7 +7796,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.62")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.63")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7528,7 +7901,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.62")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.63")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":
@@ -8196,6 +8569,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ai_models_remove(data))
         if path == "/api/ai/operate":
             return self._json(ai_operate_start(data))
+        if path == "/api/ai/plan":
+            return self._json(ai_plan_create(data))
+        if path == "/api/ai/operate/cancel":
+            return self._json(ai_operate_cancel(data))
         if path == "/api/browser/ai":
             return self._json(browser_ai_summarize(data))
         if path == "/api/guard":

@@ -1170,6 +1170,9 @@ let aiUsing = false;
 let aiCfg = { mode: 'chat', backend: 'local', api_base: '', api_model: '', api_key_set: false, model: '', web_search: 'auto', think: 'auto' };
 let aiModelsState = { loaded: false, models: [], recommended: [], jobs: [], active: null, storage: '', free_bytes: 0 };
 let aiSheetTab = 'models';
+let aiPlanPreview = false;
+try { aiPlanPreview = localStorage.getItem('nova.ai.planPreview') === '1'; } catch (e) {}
+let aiPendingPlan = null;
 let aiOperateWatch = null;
 let aiTaskCardTimer = null;
 let aiTaskHistory = [];
@@ -1304,9 +1307,18 @@ function aiUpdateModeUI() {
     thinkBtn.title = th === 'auto' ? '深度思考：自动按问题复杂度开启（点击切换为总是开启）'
       : (th === 'on' ? '深度思考：总是开启（点击切换为关闭）' : '深度思考：关闭（点击切换为自动）');
   }
+  const planBtn = document.getElementById('aiPlanToggle');
+  if (planBtn) {
+    planBtn.style.display = mode === 'operate' ? '' : 'none';
+    planBtn.dataset.mode = aiPlanPreview ? 'on' : 'off';
+    planBtn.classList.toggle('on', !!aiPlanPreview);
+    const plabel = planBtn.querySelector('span');
+    if (plabel) plabel.textContent = aiPlanPreview ? '先预览计划·开' : '先预览计划';
+    planBtn.title = aiPlanPreview ? '先预览计划：已开启（点击切换为直接执行）' : '先预览计划：已关闭（点击切换为确认后执行）';
+  }
   const hint = document.getElementById('aiHint');
   if (hint) {
-    if (mode === 'operate') hint.textContent = '操作模式：任务在隔离的 AI 工作台执行，不会切换或操作你的当前桌面；可在本窗口和灵动岛查看进度与当前步骤。';
+    if (mode === 'operate') hint.textContent = '操作模式：任务在隔离的 AI 工作台执行，不会切换或操作你的当前桌面；可开启「先预览计划」确认后再执行。';
     else {
       const netTxt = ws === 'off' ? '联网已关闭' : (ws === 'on' ? '总是联网搜索' : '联网自动');
       const thTxt = th === 'off' ? '思考关闭' : (th === 'on' ? '总是思考' : '思考自动');
@@ -1475,6 +1487,87 @@ async function aiSendChat(value) {
   if (input) input.focus();
 }
 
+function aiPlanRiskLabel(risk) {
+  return risk === 'high' ? '高风险' : (risk === 'low' ? '只读' : '中风险');
+}
+function aiRenderPlanCard() {
+  const card = document.getElementById('aiPlanCard');
+  if (!card) return;
+  const p = aiPendingPlan;
+  if (!p || !p.plan_id) {
+    card.hidden = true;
+    card.innerHTML = '';
+    return;
+  }
+  const steps = Array.isArray(p.steps) ? p.steps : [];
+  const sourceLabel = p.source === 'rule' ? '规则计划' : '模型动态计划';
+  const writeCount = Number(p.write_count) || 0;
+  const effects = Array.isArray(p.effects) ? p.effects : [];
+  card.hidden = false;
+  card.className = 'ai-plan-card';
+  card.innerHTML =
+    '<div class="ai-plan-head"><b>执行计划预览</b><em>' + escapeHtml(sourceLabel) + ' · ' + steps.length + ' 步' +
+      (writeCount ? ' · ' + writeCount + ' 步写入/修改' : '') + '</em>' +
+      '<span class="ai-plan-goal">' + escapeHtml(p.goal || '') + '</span></div>' +
+    '<div class="ai-plan-steps">' + steps.map((st, i) => {
+      const risk = st.risk || (st.write ? 'medium' : 'low');
+      const tag = st.write ? ('写入 · ' + aiPlanRiskLabel(risk)) : '只读';
+      const sub = [st.app_name || st.app || '', st.path || ''].filter(Boolean).join(' · ');
+      return '<div class="ai-plan-row risk-' + escapeHtml(risk) + '" role="listitem" aria-label="' +
+        escapeHtml((i + 1) + '. ' + (st.title || st.action || '') + '（' + tag + '）') + '">' +
+        '<i class="ai-plan-num">' + (i + 1) + '</i>' +
+        '<div class="ai-plan-main"><b>' + escapeHtml(st.title || st.action || '') + '</b>' +
+        (sub ? '<span>' + escapeHtml(sub) + '</span>' : '') + '</div>' +
+        '<em class="ai-plan-tag">' + escapeHtml(tag) + '</em></div>';
+    }).join('') + '</div>' +
+    (effects.length ? '<div class="ai-plan-effects"><b>预计影响</b>' + effects.map(x => '<span>' + escapeHtml(x) + '</span>').join('') + '</div>' : '') +
+    '<div class="ai-plan-note">确认后才会在隔离 AI 工作台开始执行；取消不会产生任务或文件副作用。</div>' +
+    '<div class="ai-plan-foot"><button type="button" class="btn primary" id="aiPlanConfirm" aria-label="确认执行计划">确认执行</button>' +
+      '<button type="button" class="btn" id="aiPlanCancel" aria-label="取消计划">取消</button></div>';
+}
+async function aiRequestPlan(value) {
+  const input = document.getElementById('aiInput');
+  if (input) input.value = '';
+  aiBusy = true;
+  aiUsing = true;
+  aiRender();
+  const send = document.getElementById('aiSend');
+  if (send) send.disabled = true;
+  aiSetState('生成计划', 'busy');
+  try {
+    const r = await api('/api/ai/plan', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ goal: value })
+    });
+    aiBusy = false;
+    aiUsing = false;
+    if (r && r.ok && r.plan) {
+      aiPendingPlan = r.plan;
+      aiHistory.push({ role: 'assistant', content: '已生成执行计划：共 ' + (r.plan.steps_count || 0) + ' 步' +
+        (r.plan.write_count ? '，其中 ' + r.plan.write_count + ' 步会写入或修改数据' : '，均为只读操作') +
+        '。请在下方计划卡片中确认执行或取消。', action: 'plan' });
+      aiSetState('等待确认', 'on');
+    } else {
+      aiPendingPlan = null;
+      aiHistory.push({ role: 'assistant', content: '⚠️ 无法生成执行计划：' + ((r && r.error) || '未知错误') });
+      aiSetState('计划失败', 'off');
+    }
+  } catch (e) {
+    aiBusy = false;
+    aiUsing = false;
+    aiPendingPlan = null;
+    aiHistory.push({ role: 'assistant', content: '⚠️ 无法连接 AI 操作层服务。' });
+    aiSetState('连接失败', 'off');
+  }
+  aiHistory = aiHistory.slice(-20);
+  aiSave();
+  aiRender();
+  aiRenderPlanCard();
+  updateIsland();
+  if (send) send.disabled = false;
+  if (input) input.focus();
+}
+
 function aiWatchOperate(jobId) {
   if (!jobId) return;
   if (aiOperateWatch && aiOperateWatch.timer) clearTimeout(aiOperateWatch.timer);
@@ -1496,6 +1589,9 @@ function aiWatchOperate(jobId) {
       if (job.status === 'done') {
         aiHistory.push({ role: 'assistant', content: '操作任务完成：' + (job.summary || '已完成'), action: 'goto-ai' });
         aiSetState('操作完成', 'on');
+      } else if (job.status === 'cancelled') {
+        aiHistory.push({ role: 'assistant', content: '操作任务已取消：' + (job.summary || '任务已取消'), action: 'goto-ai' });
+        aiSetState('已取消', 'off');
       } else {
         aiHistory.push({ role: 'assistant', content: '⚠️ 操作任务未完成：' + (job.error || job.summary || '未知错误'), action: 'goto-ai' });
         aiSetState('操作失败', 'off');
@@ -1512,6 +1608,7 @@ function aiWatchOperate(jobId) {
 }
 
 async function aiSendOperate(value) {
+  if (aiPlanPreview) return aiRequestPlan(value);
   const input = document.getElementById('aiInput');
   if (input) input.value = '';
   aiBusy = true;
@@ -1892,6 +1989,14 @@ function bindAIAssistant() {
     aiCfg = r; aiUpdateModeUI();
     toast('联网搜索：' + (next === 'auto' ? '自动' : (next === 'on' ? '总是开启' : '关闭')));
   });
+  const planToggle = document.getElementById('aiPlanToggle');
+  if (planToggle) planToggle.addEventListener('click', () => {
+    if (aiMode() !== 'operate') return;
+    aiPlanPreview = !aiPlanPreview;
+    try { localStorage.setItem('nova.ai.planPreview', aiPlanPreview ? '1' : '0'); } catch (err) {}
+    aiUpdateModeUI();
+    if (typeof toast === 'function') toast(aiPlanPreview ? '已开启「先预览计划」：确认后才会执行' : '已关闭「先预览计划」：直接执行任务');
+  });
   const thinkBtn = document.getElementById('aiThinkToggle');
   if (thinkBtn) thinkBtn.addEventListener('click', async () => {
     if (aiMode() === 'operate') return;
@@ -1915,12 +2020,18 @@ function bindAIAssistant() {
         if (window.parent && window.parent !== window && typeof window.parent.ploxAIEndTask === 'function') {
           await window.parent.ploxAIEndTask();
         } else {
-          await api('/api/ai/task/end', { method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'cancelled', summary: '宿主手动结束任务' }) });
+          let res = null;
+          try {
+            res = await api('/api/ai/operate/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          } catch (err) {}
+          if (!res || !res.ok) {
+            res = await api('/api/ai/task/end', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ status: 'cancelled', summary: '用户取消任务' }) });
+          }
         }
       } catch (err) {}
       b.disabled = false;
-      aiTaskCardTick();
+      aiTaskCardTick(true);
     } else if (act === 'rerun') {
       const goal = b.dataset.goal || ((aiTaskHostSnapshot() && aiTaskHostSnapshot().goal) || '') ||
         ((aiTaskHistory[0] && aiTaskHistory[0].goal) || '');
@@ -1929,6 +2040,60 @@ function bindAIAssistant() {
       await aiRerunTask(goal);
       b.disabled = false;
       aiTaskCardTick(true);
+    }
+  });
+  const planCard = document.getElementById('aiPlanCard');
+  if (planCard) planCard.addEventListener('click', async e => {
+    if (e.target.closest('#aiPlanCancel')) {
+      const p = aiPendingPlan;
+      aiPendingPlan = null;
+      aiRenderPlanCard();
+      if (p) {
+        aiHistory.push({ role: 'assistant', content: '已取消执行计划：' + (p.goal || '') + '（未执行任何操作）。' });
+        aiHistory = aiHistory.slice(-20);
+        aiSave();
+        aiRender();
+      }
+      aiSetState('计划已取消', 'off');
+      if (typeof toast === 'function') toast('已取消执行计划，未改动任何文件');
+      return;
+    }
+    if (!e.target.closest('#aiPlanConfirm')) return;
+    const p = aiPendingPlan;
+    if (!p || !p.plan_id || aiBusy) return;
+    const btn = e.target.closest('#aiPlanConfirm');
+    if (btn) btn.disabled = true;
+    aiBusy = true;
+    aiSetState('确认计划', 'busy');
+    try {
+      const r = await api('/api/ai/operate', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ goal: p.goal, plan_id: p.plan_id, source: 'plan' })
+      });
+      aiBusy = false;
+      if (r && r.ok) {
+        aiPendingPlan = null;
+        aiRenderPlanCard();
+        aiHistory.push({ role: 'assistant', content: '已确认执行计划：' + (p.goal || '') + '\n' + (r.reply || 'AI 会在隔离的 AI 工作台里执行；可在本窗口和灵动岛查看进度与当前步骤。'), action: 'goto-ai' });
+        aiHistory = aiHistory.slice(-20);
+        aiSave();
+        aiRender();
+        aiSetState('任务已启动', 'busy');
+        const jobId = r.job && r.job.id;
+        if (jobId) aiWatchOperate(jobId);
+        if (window.parent && window.parent !== window && typeof window.parent.ploxAISyncTask === 'function') {
+          try { window.parent.ploxAISyncTask(); } catch (err) {}
+        }
+      } else {
+        if (btn) btn.disabled = false;
+        if (typeof toast === 'function') toast('无法确认计划：' + ((r && r.error) || '未知错误'));
+        aiSetState('启动失败', 'off');
+      }
+    } catch (err) {
+      aiBusy = false;
+      if (btn) btn.disabled = false;
+      if (typeof toast === 'function') toast('无法连接 AI 操作层服务');
+      aiSetState('连接失败', 'off');
     }
   });
   const clear = document.getElementById('aiClear');
@@ -1988,6 +2153,7 @@ function aiTaskSourceLabel(source) {
   if (s === 'history') return '历史重跑';
   if (s === 'ai_chat') return 'AI 对话';
   if (s === 'plox_agent') return 'AI 操作';
+  if (s === 'plan') return '计划确认';
   return s ? s : '';
 }
 function aiRenderTaskCard(t, latest) {
@@ -2038,7 +2204,7 @@ function aiRenderTaskCard(t, latest) {
       '<div class="aitc-row ' + (st.ok === false ? 'fail' : (st.kind === 'result' ? 'result' : '')) + '">' +
       '<i></i><span>' + escapeHtml(st.text || st.action || '') + '</span></div>').join('') + '</div>' : '') +
     '<div class="aitc-foot"><button type="button" data-task-act="desk">查看 AI 工作台</button>' +
-      (active ? '<button type="button" class="end" data-task-act="end">结束任务</button>' :
+      (active ? '<button type="button" class="end" data-task-act="end">取消任务</button>' :
         (rerunGoal ? '<button type="button" class="primary" data-task-act="rerun" data-goal="' + escapeHtml(rerunGoal) + '">再运行一次</button>' : '')) +
     '</div>';
 }
@@ -2114,7 +2280,7 @@ async function openAssistant() {
     <div class="ai-app ai-app-v2" id="aiApp">
       <div class="ai-head">
         <div class="ai-avatar">${icon('spark')}</div>
-        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.62</em></b><span id="aiModel">正在检测模型…</span></div>
+        <div class="ai-id"><b>ploxOS 提问窗口 <em>v4.63</em></b><span id="aiModel">正在检测模型…</span></div>
         <span class="ai-badge" id="aiState">检测中</span>
         <button type="button" class="ai-toolbtn" id="aiOpenSheet" title="模型库与 API 设置">${icon('gear')}<span>模型 / API</span></button>
         <button type="button" class="ai-toolbtn ai-icon-only" id="aiClear" title="清空对话">${icon('trash')}</button>
@@ -2126,8 +2292,10 @@ async function openAssistant() {
         </div>
         <button type="button" class="ai-chip" id="aiWebToggle" data-mode="auto" title="联网搜索：自动">🌐 <span>联网·自动</span></button>
         <button type="button" class="ai-chip" id="aiThinkToggle" data-mode="auto" title="深度思考：自动">⚡ <span>思考·自动</span></button>
+        <button type="button" class="ai-chip" id="aiPlanToggle" data-mode="off" title="先预览计划：已关闭" style="display:none">🧭 <span>先预览计划</span></button>
         <span class="ai-mode-hint" id="aiModeHint"></span>
       </div>
+      <div class="ai-plan-card" id="aiPlanCard" hidden></div>
       <div class="ai-task-card" id="aiTaskCard" hidden></div>
       <div class="ai-chat" id="aiChat"></div>
       <div class="ai-quick" id="aiQuick"></div>
@@ -5460,7 +5628,7 @@ SET_PAGES.system = {
 SET_PAGES.about = {
   title: '关于设备',
   render: () => `<div class="hs-about-hero"><div class="hs-device"><i data-icon="cpu"></i></div>
-      <b>ploxOS</b><em id="aboutVer">v4.62 · Yuki</em></div>
+      <b>ploxOS</b><em id="aboutVer">v4.63 · Zora</em></div>
     <div class="hs-card" id="aboutCard"><div class="hs-empty">正在读取…</div></div>
     <div class="hs-note">ploxOS 基于 Debian GNU/Linux 12，桌面由 WebKitGTK + Python 后端驱动。</div>`,
   bind: async () => {
@@ -5473,7 +5641,7 @@ SET_PAGES.about = {
       + sRow({ icon: 'bolt', cls: 'green', title: '内存', right: `<span class="hs-val">${human(s.mem.total)}</span>`, noArrow: true })
       + sRow({ icon: 'disk', cls: 'slate', title: '存储', right: `<span class="hs-val">${human(s.disk.total)}</span>`, noArrow: true })
       + sRow({ icon: 'info', cls: 'cyan', title: '内核', right: `<span class="hs-val">${escapeHtml(s.kernel)}</span>`, noArrow: true })
-      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.62'}</span>`, noArrow: true });
+      + sRow({ icon: 'note', cls: 'amber', title: '版本', right: `<span class="hs-val">${(u && u.current.version) || '4.63'}</span>`, noArrow: true });
   },
 };
 
@@ -6822,7 +6990,7 @@ async function openAbout() {
   $('#panelBody').innerHTML = `
     <div class="about-hero">
       <div class="about-logo">N</div>
-      <div><h3>ploxOS v4.62 · Yuki</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
+      <div><h3>ploxOS v4.63 · Zora</h3><p>基于 Debian GNU/Linux 12 · x86_64 · Live / 安装版</p></div>
     </div>
     <div class="set-group">
       <div class="set-row"><span class="k">内核</span><span class="v">${s.kernel}</span></div>
@@ -10095,7 +10263,7 @@ extendSetPage('update', () => sGroup('ploxOS 系统升级', [
     const dl = r.downloads || {};
     const stateTxt = r.update_available ? '<span style="color:#7aa2ff">· 有更新</span>' : (r.ahead ? '· 当前为预览版' : '· 已是最新');
     box.innerHTML = `<div class="set-group">
-      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.62')}</span></div>
+      <div class="set-row"><span class="k">当前版本</span><span class="v">v${escapeHtml(r.current || '4.63')}</span></div>
       <div class="set-row"><span class="k">最新版本</span><span class="v">${escapeHtml(r.latest || '未知')} ${stateTxt}</span></div>
       ${r.date ? `<div class="set-row"><span class="k">发布日期</span><span class="v">${escapeHtml(r.date)}</span></div>` : ''}
       ${r.zip_bytes ? `<div class="set-row"><span class="k">升级包（分卷合计）</span><span class="v">${escapeHtml(selfUpdBytes(r.zip_bytes))} · 2 个分卷</span></div>` : ''}

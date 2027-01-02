@@ -1,14 +1,14 @@
 {
-  "version": "4.62",
-  "name": "Yuki",
+  "version": "4.63",
+  "name": "Zora",
   "date": "2027-01-02",
-  "notes": "v4.62（Yuki）：文件管理器多标签页与批量重命名——支持 Ctrl+T 新建标签、Ctrl+W 关闭标签、Ctrl+Tab/Shift+Ctrl+Tab 切换标签、点击标签切换、复制当前路径为新标签；每个标签独立保存当前路径、后退/前进历史、搜索/排序/隐藏文件/递归视图状态；关闭最后一个标签保留当前目录并回到单标签空态；批量重命名支持查找替换、前缀/后缀、连续编号（起始值/位数/保留扩展名），实时旧名→新名预览，非法名/重复名/已存在同名项目即时提示；新增 POST /api/fs/batch-rename，全量预检后两阶段落盘，拒绝符号链接、受保护路径与覆盖既有目标，支持同批交换/链式改名与失败回滚并逐项返回结果；保留 v4.61 文件管理器多选/剪贴板/复制/剪切/粘贴/移动/拖拽/冲突策略/保留两者/快捷键，v4.60 搜索排序/新建/重命名/属性/回收站，v4.59 Windows 风格此电脑多磁盘与桌面存储卡片轮播，以及主桌面 AI 窗口、任务历史、灵动岛与 /home/user 路径归一化。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.62",
+  "notes": "v4.63（Zora）：AI 任务计划预览与执行确认、任务取消——新增只读 POST /api/ai/plan（规则计划/模型动态计划，步骤含应用、目标路径、写入/只读与风险等级），AI 提问窗口操作模式可开启「先预览计划」，先展示计划卡片再确认执行或取消，计划预览不创建任务、不写历史、不改文件；确认后经 /api/ai/operate plan_id 进入隔离 AI 工作台执行；主桌面任务卡、AI 提问窗口与 AI 工作台支持取消运行中任务（POST /api/ai/operate/cancel，终止代理进程、状态 cancelled 并记录历史）；保留 v4.62 文件管理器多标签页、批量重命名（查找替换/前缀/后缀/连续编号/保留扩展名/实时预览）、v4.61 批量/复制/移动/拖拽/冲突保留两者/回收站、v4.60 搜索排序/新建/重命名/属性/回收站、v4.59 Windows 风格此电脑多磁盘与桌面存储卡片轮播，以及主桌面 AI 窗口、任务历史、灵动岛与 /home/user 路径归一化。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.63",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.62/ploxOS-v4.62-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.62"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.63"
   },
-  "zip_bytes": 2545042936
+  "zip_bytes": 2545623069
 }

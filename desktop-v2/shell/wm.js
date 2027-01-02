@@ -1,4 +1,4 @@
-/* ploxOS v4.62 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
+/* ploxOS v4.63 — 多窗口管理器（Windows 风格窗口按钮，分屏/铺屏内置在最大化按钮） */
 (function () {
   if (typeof IS_EMBED !== 'undefined' && IS_EMBED) return;
   if (!document.getElementById('wm')) return;
@@ -2125,13 +2125,23 @@
 
   async function endAITaskFromHost() {
     if (!AI_TASK_ACTIVE) return;
+    let res = null;
     try {
-      const res = await fetch('/api/ai/task/end', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status: 'cancelled', summary: '宿主手动结束任务' })
+      res = await fetch('/api/ai/operate/cancel', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
       }).then(r => r.json());
-      applyAITaskSnapshot(res);
     } catch (err) {}
+    if (!res || !res.ok) {
+      try {
+        res = await fetch('/api/ai/task/end', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ status: 'cancelled', summary: '宿主手动取消任务' })
+        }).then(r => r.json());
+      } catch (err) {}
+    }
+    if (res && res.task) applyAITaskSnapshot(res.task);
+    else if (res && res.status) applyAITaskSnapshot(res);
+    setTimeout(fetchAITaskState, 300);
   }
 
   /* ---------------- 覆盖主桌面入口 ---------------- */

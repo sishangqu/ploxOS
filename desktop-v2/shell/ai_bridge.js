@@ -21,7 +21,7 @@
     '[data-mount]', '[data-umount]', '[data-fmt]', '[data-fsck]', '[data-label]', '[data-wipe]',
     '[data-mklabel]', '[data-smart]', '[data-eject]', '[data-ico-app]', '[data-ico-color]',
     '[data-scale]', '[data-lock-min]', '[data-scheme]', '[data-kind]',
-    '.appcard', '.frow[data-type]', '.market-card', '.ppt-thumb', '.track', '.tr-peer', '.crumb[data-path]', '.fm-rename-row',
+    '.appcard', '.frow[data-type]', '.market-card', '.ppt-thumb', '.track', '.tr-peer', '.crumb[data-path]', '.fm-rename-row', '.ai-plan-row',
     '[draggable="true"]', '[contenteditable="true"]'
   ].join(',');
   var MAX_TARGETS = 240;

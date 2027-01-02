@@ -99,7 +99,7 @@
 - **截图与官网**：`screenshots/v4.62/` 16 张真实 QEMU 1920×1080 PNG；官网 9 张 `v462-*.webp`；site/index.html、SITE.md、_redirects 已切到 v4.62 Release。
 - **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.62 （latest，资产 `.zip.001` 1,468,006,400 B digest `0527710692bdd4f82bb1b7016601ca13776ca188b6fa01f7c3606b668e684432`、`.zip.002` 1,077,036,536 B digest `cf5341f6cf9e18de813752f336c7411ef77f6a76e7ea1f302dc36e5076d99926`、`SHA256.txt` 456 B digest `ac479024568476a74b67ec7ec30339ddc39ce783e4b28966384d458f04c2c9c7`，均与本地一致）；main `af2062e` + 收尾提交，tag `v4.62`，gh-pages `5ca0b81`；双备份 `/home/user/Doubao/ploxOS-backup/v4.62/` 与 `/home/user/workplace_backup/ploxOS-v4.62-20270102/` 及 LATEST 完成；site.zip 2,797,613 B SHA256 `d76464802c5379ba150f0bc47916e5872b0bf10f7825dafa0daa5a975c1bb783`；Cloudflare Pages 仍需 Dashboard 手动上传 v4.62 site.zip。
 
-## 当前版本：v4.63（规划中 · AI 任务计划预览与执行确认）
+## 当前版本：v4.63（Zora · AI 任务计划预览与执行确认 · 已验收并发布）
 
 目标：回到 AI 桌面操作层主线，为 AI 操作任务增加「先预览计划、再确认执行」与运行中取消能力，提升自动化透明度与可控性，同时不破坏规则快路径与既有五阶段流程。
 
@@ -110,6 +110,14 @@
 4. **测试与验证**：新增 `tests/test_v463_plan_confirm.py` 覆盖计划生成（规则/回退）、plan_only 零副作用、确认后执行、取消历史与 API 契约、UI 标记与版本 4.63；更新版本断言到 4.63 / 新代号；QEMU/OVMF `verify_v463.py` 真机验证计划卡片显示、取消不落盘、确认后「写一段自我介绍」完成并生成 496 字节文件、任务取消状态与既有 v4.62 文件管理器/多标签/批量重命名回归；保存真实截图。
 5. **验收标准**：单测全过 + 真机 0 失败；生成 CHANGELOG/REPORT/AUTO-PROGRESS-v4.63、zip/分卷/SHA256、双备份、GitHub Release v4.63 与官网同步。
 6. **风险与回滚**：计划预览必须零副作用；确认流程需兼容现有 AI 工作台历史与主桌面任务卡；取消需确保后端子进程与前端轮询都收敛，不能留下僵尸任务；真机失败保留 v4.62 并记录证据，不虚报。
+
+### v4.63 验收结果（2027-01-02）
+
+- **单测**：`python3 -m unittest discover -s tests -p "test_*.py"` → **169 tests OK**（新增 `tests/test_v463_plan_confirm.py` 5 项；日志 `/tmp/v463-unittest-final.log`）。
+- **真机**：QEMU 6.2 + OVMF 4M 启动最终 Zora ISO，`verify_v463.py` **70/70 PASS，VERIFY_EXIT=0**（`/tmp/v463-verify.log`、`/tmp/v463-verify/report.json`）：版本 4.63、`/etc/issue` `ploxOS v4.63 (Zora) — x86_64`、capabilities 31 endpoints（含 `/api/ai/plan`、`/api/ai/operate/cancel`）、v4.59–v4.62 文件管理器多标签/批量重命名/拖拽/快捷键全套回归；`POST /api/ai/plan` 规则 4 步 2 写入 risk=medium/effects 目标文件且零副作用，模型回退 3 步；UI 计划卡片 4 行（打开文本编辑器只读、打开文件 path 只读、写入文本内容写入·中风险、写入并保存文件写入·中风险）+ 确认/取消按钮，取消计划后 task idle/hist 0/文件 ABSENT；确认后任务 active `source=plan`，切换 AI 工作台点击「取消 AI 任务」→ task cancelled、历史 latest cancelled/source=plan、文件仍 ABSENT；再次确认并等待 12.5s → done progress=100 source=plan，guest `/home/nova/Desktop/自我介绍.txt` 496 字节含「自我介绍」，历史 total=2（done/plan + cancelled/plan）；直接规则任务 12.5s done source=ai_chat，历史 total=3。首轮失败为验证脚本 `plan_row_labels()` 漏匹配「打开文件」标题导致确认按钮未点击（已改为匹配所有 `role=listitem` 数字计划行），并修正代号与 v4.24 Zephyr 冲突改为 **Zora**。
+- **产物**：ISO `ploxOS-v4.63-amd64.iso` 2,558,547,968 B SHA256 `e84677f9c31b8b5d82554745b64304e396158e149a379e531f291bf310436a08`（BIOS+UEFI 双入口，卷标 `NOVAOS_V4`）；squashfs 2,449,514,496 B SHA256 `40b31804e01ae508b5851735152d17aae96b0518be9db3a0ffd4c2057523985f`；zip 2,545,623,069 B SHA256 `18d88b77611c6d15cd99ebbb4a5f2de1f309b80df59076c9bea775cad0f4e05e`；`.001` 1,468,006,400 B SHA256 `a6ce1122587f59a9ccf533362b0947e01decfe72ad2dc902d3e89766b9dd7b92`、`.002` 1,077,616,669 B SHA256 `1c3779a1a4e705a5a721d90da2be986104227228f504b10c5be2277fd0894e21`；site.zip 3,012,514 B SHA256 `6f73f3ddddf69fc6a3fde512f80c863d42886b0644316990d4de5a16ea0e83de`；docs.zip 32,485,056 B SHA256 `fa28ae8434f786ec354164f059054b8cd270229bb102d66b25f5dcd4f5101f47`；src.zip 3,652,662 B SHA256 `88388667bcb56db86a5655eab0fc5c7ed1a9c51ec0649a7e450d48f5df0e458e`。
+- **截图与官网**：`screenshots/v4.63/` 21 张真实 QEMU 1920×1080 PNG（含 16/17 干净重拍）；官网新增 5 张 `v463-*.webp`，site/index.html、SITE.md、_redirects、sitemap 已切到 v4.63 Zora Release。
+- **发布**：待 Release/备份/present_files 收尾后回填。
 
 ## v4.60–v4.99 迭代候选池（每轮按价值与风险挑选）
 
@@ -139,3 +147,12 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 
 - 2027-01-02：v4.62（Yuki）完成文件管理器多标签页与批量重命名，164 项单测与 QEMU/OVMF 真机 52/52 通过，修复验证脚本对标签/搜索语义与时序误判；完成打包、双备份、GitHub Release v4.62（latest）与 main/tag/gh-pages 同步；规划下一版本 v4.63「AI 任务计划预览与执行确认」。
 - 2027-01-02 12:10：定时轮次续作 v4.62 发布收尾：发现 503 后 Release 实际为含全部 3 个资产的草稿（id 507075730），通过 API PATCH 发布并设为 latest，资产 digest 与本地一致；补完 site.zip、gh-pages 5ca0b81、双备份、LATEST 与 REPORT 发布记录。
+
+### 本轮启动记录（2027-01-02 12:20）
+
+- 版本：v4.63（Zora · AI 任务计划预览与执行确认）
+- 假设：v4.62 已完整发布；工作树已有 v4.63 计划/取消后端与前端改动，语法检查和 `ai_plan_create` 手测通过；当前全量单测 169 项通过（新增 `tests/test_v463_plan_confirm.py` 5 项）。
+- 目标：补齐 zipline 版本/文案/文档，真实 QEMU/OVMF 验证计划卡片预览（规则计划零副作用）、取消不落盘、确认后执行「在文本编辑器里写一段自我介绍」生成 496 B 文件与取消状态/历史，回归 v4.62 文件管理器多标签/批量重命名；通过后完成打包、双备份、GitHub Release v4.63 与官网同步。
+- 验收：`verify_v463.py` 在最终 ISO 上 0 失败并存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
+- 风险：计划预览必须零副作用；取消需终止代理进程并让前端轮询收敛；若真机失败保留 v4.62 已发布版本并记录证据，不虚报。
+- 2027-01-02 13:15：v4.63（Zora）完成 AI 任务计划预览与执行确认、运行中任务取消；169 项单测与 QEMU/OVMF 真机 70/70 通过（首轮验证脚本计划行匹配遗漏已修复，代号由 Zephyr 改为 Zora 避开 v4.24）；完成 squashfs/ISO/zip/分卷/site.zip/docs.zip/src.zip、官网更新与双备份，进入 GitHub Release v4.63 发布。
