@@ -150,7 +150,7 @@
 - **发布**：GitHub Release https://github.com/sishangqu/ploxOS/releases/tag/v4.64 （id 507395948，latest，资产 .001/.002/SHA256.txt，digest 与本地一致）；main 功能提交 `da06873` + docs 收尾提交，tag `v4.64`（tag object `d193e5e4…`），gh-pages `49571c0`；双备份 `/home/user/Doubao/ploxOS-backup/v4.64/` 与 `/home/user/workplace_backup/ploxOS-v4.64-20270102/` 及 LATEST 已写入。
 - **已知说明**：环境初始缺少 QEMU/OVMF，已通过 Aliyun 镜像源安装；ISO 内嵌 `update.json` zip_bytes=0，磁盘 rootfs 与仓库回填 2545633684；`ploxos.pages.dev` 仍需 Dashboard 手动上传 `ploxOS-v4.64-site.zip`。
 
-## 当前版本：v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1 · 已验收 108/108 · 发布中）
+## 当前版本：v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1 · 已发布 2027-01-02）
 
 来源：2027-01-02 用户新增需求「可以添加一个鸿蒙兼容层吗」，按最新要求并入当前版本并优先实现；原计划的 AI 对话中心增强顺延至 v4.66。
 
@@ -171,9 +171,10 @@
 - 验收：179+ 项单测通过；`verify_v465.py` 在最终 ISO 上 0 失败且保存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
 - 风险：不可信 HAP 安全边界；WebAbility 包结构与真实 HarmonyOS 差异；不虚称原生 ArkTS/ArkUI 已运行；若真机失败保留 v4.64 并记录证据。
 
-## 计划下一版本：v4.66（Lumen · AI 对话中心增强：服务端全文搜索、会话备份与消息操作 · 规划中）
+## 计划下一版本：v4.66（Lumen · 官方 HAP 兼容增强 + AI 对话中心增强 · 规划中）
 
-目标：在 v4.64 多会话对话中心基础上，让历史会话真正可检索、可迁移、可复用：
+目标：在 v4.65 官方 OpenHarmony HAP 实测结论基础上，优先补齐官方编译资源包兼容体验，并继续完成 AI 对话中心增强：
+- **官方 HAP 编译资源解析（优先）**：解析 `resources.index` 字符串表，解析 `$string:app_name` 与权限 reason；无法可靠解析时使用 bundle 精简名/包名，不再让多个官方 HAP 都显示 `entry`；补官方 `Clock_Demo.hap`/`Calc_Demo.hap` 单测与真机验证（保持 ArkTS/ArkUI 诚实 `preview`，不虚称可运行官方应用）；同步更新 `OFFICIAL-HAP-TEST-v4.65.md` 后续版本结论。
 - **服务端全文搜索**：AI 提问窗口搜索改用 `GET /api/ai/sessions?q=`，对标题、预览与全部消息内容检索，返回每条会话匹配片段与命中数；面板展示命中片段并高亮关键词，支持清空/防抖与 0 结果提示。
 - **会话备份与恢复**：新增会话全量导出（JSON 文件下载，携带版本/时间/会话列表）与导入接口（`POST /api/ai/sessions` 新动作 `import`，校验结构、按上限截断并净化），面板提供「导出全部 / 导入备份」入口；导入不破坏当前会话或明确确认覆盖策略。
 - **消息级操作**：每条助手消息提供「复制」按钮；用户消息提供「重新发送」或「编辑后重发」；支持删除单条消息或清空当前会话的确认交互，保持会话持久化一致。
@@ -218,3 +219,4 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 2027-01-02 13:15：v4.63（Zora）完成 AI 任务计划预览与执行确认、运行中任务取消；169 项单测与 QEMU/OVMF 真机 70/70 通过（首轮验证脚本计划行匹配遗漏已修复，代号由 Zephyr 改为 Zora 避开 v4.24）；完成 squashfs/ISO/zip/分卷/site.zip/docs.zip/src.zip、官网更新与双备份，进入 GitHub Release v4.63 发布。
 - 2027-01-02：v4.64（Juno）完成 AI 多会话对话中心与本地持久化，173 项单测与 QEMU/OVMF 真机 81/81 通过，完成打包、双备份、GitHub Release v4.64 与官网同步；规划下一版本 v4.65「AI 对话中心增强：服务端全文搜索、会话备份与消息操作」。
 - 2027-01-02：用户新增需求「可以添加一个鸿蒙兼容层吗」，并入 v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1）；实现安全 HAP 解析/安装/卸载、Ability/权限/图标/桌面入口、WebAbility 兼容运行与 ArkTS/native 诚实兼容性说明，原 AI 对话中心增强顺延至 v4.66（Lumen）。
+- 2027-01-02 22:40：用户要求「拿官方 hap 试一下」——在 v4.65 最终 ISO 真机 guest 实测 OpenHarmony 官方 `Clock_Demo.hap`/`Calc_Demo.hap`：inspect/install（官方图标提取、meta 0600、preview）/应用中心刷新显示 2 个/启动离线兼容性说明页（不冒充运行 ArkTS）/卸载清空全部成功；结论为 HAP 包管理层可行、完整 ArkTS/ArkUI 运行尚不可行；发现二进制 `resources.index` 导致 `$string:app_name` 回退 `entry`，并入 v4.66 优先项。证据见 `docs/OFFICIAL-HAP-TEST-v4.65.md` 与截图 37/38。

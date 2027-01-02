@@ -50,13 +50,26 @@ v4.65 响应「可以添加一个鸿蒙兼容层吗」新增鸿蒙 HAP 兼容层
 - **官网资产**：`ploxOS/site/assets/` 新增 5 张 WebP：`v465-webability-running.webp`、`v465-inspect-web.webp`、`v465-two-apps.webp`、`v465-arkts-inspect.webp`、`v465-arkts-preview.webp`。
 - **验证稳定性迭代**：第 1–2 轮暴露 TCG 长时运行下语义目标上报可能被挂起（`reporting` 锁）与 OCR/输入时差；已通过 `ai_bridge.js` 看门狗与异常隔离、`open_ai_ask` 重试、路径输入值等待、ArkTS 预览 OCR 轮询修正。第 3 轮 106/108（2 项验证读取时差）、第 4 轮 106/108（2 项验证等待不足）、第 5 轮最终 **108/108** 全通过。
 
+## 官方 OpenHarmony HAP 补充实测（2027-01-02，发布后文档补测，不改变 ISO）
+
+详见 `ploxOS/docs/OFFICIAL-HAP-TEST-v4.65.md`：
+
+- 从 OpenHarmony 官方仓库 `openharmony/applications_hap` 获取 `Clock_Demo.hap`（152,216 B，SHA256 `c445e1a5…`）与 `Calc_Demo.hap`（292,281 B，SHA256 `1bd47d99…`），在最终 ISO 的 QEMU/OVMF guest 中注入并完成 `inspect`/`install`/`launch`/卸载全流程：均成功识别 Stage `module.json`、ArkTS（`ets/modules.abc`）、主 Ability 与权限，图标 `resources/base/media/app_icon.png` 正常提取，`meta.json` 0600、`runtime_mode=preview`、`app_count=2`。
+- 应用中心「鸿蒙兼容层」真机截图显示已安装 2 个官方 HAP；启动 `Clock_Demo.hap` 真实打开离线 `preview.html` 兼容性说明页（`ploxOS 浏览器` 进程 URL 指向该文件），未冒充运行官方 ArkTS 时钟/计算器界面；卸载后 `app_count=0`。
+- 结论：**HAP 包管理/元数据/图标/安装预览链路对官方 HAP 可行**；**完整运行官方 ArkTS/ArkUI 应用尚不可行**（Phase 1 不含 ArkTS 运行时）。实测暴露官方包使用编译后的二进制 `resources.index`，当前未解码 `$string:app_name`/权限 reason，应用名回退为 module 名 `entry`；列为 v4.66 官方 HAP 兼容改进项（补充截图 `37-official-hap-appcenter-v4.65.png`、`38-official-hap-clock-preview-v4.65.png`）。
 
 ## 发布记录
 
-@@RELEASE_SECTION@@
+- **归档与哈希**：`ploxOS-v4.65-amd64.zip` **2,545,653,597 字节**（zip -1，`zip -T` OK），SHA256 `c80b9172e4751f04643ff7fd041ae7493f79c70cd3be33d57b2a5c2f1f036715`；分卷 `.zip.001` **1,468,006,400 字节** SHA256 `9321cfa112d6936495206a41c9c1be741fed6cfad44d7d89416c1d608a67ef67`、`.zip.002` **1,077,647,197 字节** SHA256 `d34732b53d7e691d2fc8f158afca33630d8ff473121709420eb6ab9d32966140`；两卷拼接 SHA256 与完整 zip 一致；`ploxOS-v4.65-SHA256.txt`（456 B，SHA256 `b51cb8d8b8bdaa179543c1fde6d3ef1d8e4de6e6c90d79aa8250bf987fe7c61d`）记录 ISO/squashfs/zip/分卷校验值。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.65 （标题 `ploxOS v4.65 — Kestrel`，Release id `507703670`，发布时间 2027-01-02T14:31:03Z，draft=false）。资产 3 个：`ploxOS-v4.65-amd64.zip.001`（1,468,006,400 B，digest `sha256:9321cfa112d6936495206a41c9c1be741fed6cfad44d7d89416c1d608a67ef67`）、`ploxOS-v4.65-amd64.zip.002`（1,077,647,197 B，digest `sha256:d34732b53d7e691d2fc8f158afca33630d8ff473121709420eb6ab9d32966140`）、`ploxOS-v4.65-SHA256.txt`（456 B，digest `sha256:b51cb8d8b8bdaa179543c1fde6d3ef1d8e4de6e6c90d79aa8250bf987fe7c61d`，与本地一致）。
+- **Git 同步**：main 功能提交 `485beb7`（v4.65 源码/文档/截图/官网/update.json）→ 后续 docs 收尾提交（本文件所在提交，含发布记录、ROADMAP 与 AUTO-PROGRESS 收尾）；annotated tag `v4.65` 指向 `485beb7`（tag object `436966d6fa06bc49582de8a15be5cb652bc9fa9b`）；`gh-pages` 提交 `989d8c5`（site: publish v4.65 Kestrel website），`origin/main`、`origin/v4.65`、`origin/gh-pages` 均已推送并 `git ls-remote` 复核。
+- **官网**：`ploxOS/site/` 更新到 v4.65 Kestrel（5 张 `v465-*.webp` + 2 张 v4.62 回归图、下载体积/哈希、`_redirects` → v4.65 Release、sitemap lastmod 2027-01-02），`ploxOS-v4.65-site.zip`（3,725,630 B，SHA256 `881639d21b3aeae5d8924eabb12acf1ad13de4c773f8f631c33d5852fc2f17a1`）已备份；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据需 Dashboard 手动上传该 zip，GitHub Pages 随 `gh-pages` 已同步。
+- **归档与双备份**：`ploxOS-v4.65-src.zip`（5,204,198 B，SHA256 `1cef0aef7aa27b9b3b3d5c6ad149733e14d04753ffb6aad7d9a39fa9b031a84c`）、`ploxOS-v4.65-docs.zip`（docs 归档，含 36 张验证 PNG + 2 张官方 HAP 补充 PNG、CHANGELOG、REPORT、ROADMAP、AUTO-PROGRESS 与 OFFICIAL-HAP-TEST，SHA256 见 LATEST/副本）、`ploxOS-v4.65.LATEST.txt` 与 ISO/squashfs/zip/分卷/site.zip/docs/screenshots 归档到 `/home/user/Doubao/ploxOS-backup/v4.65/` 与 `/home/user/workplace_backup/ploxOS-v4.65-20270102/`，逐项 SHA256 一致；`/home/user/workplace_backup/ploxOS-v4.65.LATEST.txt` 标明最新版。
+- **复测**：回填 `update.json` `zip_bytes=2545653597` 后再次运行全量单测 → **180 tests OK**（29.6 s）。
+- **已知限制**：ISO 内嵌 `update.json` `zip_bytes` 为构建时 0，磁盘 rootfs 与仓库已回填 `2545653597`（沿用历史版本惯例）；`ploxos.pages.dev` 仍需在 Cloudflare Dashboard 手动上传 `ploxOS-v4.65-site.zip`。
 
 ## 已知限制
 
 - ISO 内嵌 `update.json` `zip_bytes` 为构建时 0，磁盘 rootfs 与仓库在打包后回填真实值（沿用历史版本惯例）。
-- 鸿蒙兼容层 Phase 1 不执行 ArkTS 字节码、不提供 ArkUI 渲染与 ARM64 原生库转译；WebAbility 容器只加载 HAP 内本地 HTML/JS/CSS 静态资源，不含完整 Ability 生命周期与系统 JS API 桥接；相关包如实显示为待接入并以离线说明页预览。
+- 鸿蒙兼容层 Phase 1 不执行 ArkTS 字节码、不提供 ArkUI 渲染与 ARM64 原生库转译；WebAbility 容器只加载 HAP 内本地 HTML/JS/CSS 静态资源，不含完整 Ability 生命周期与系统 JS API 桥接；相关包如实显示为待接入并以离线说明页预览。官方 OpenHarmony HAP 实测暴露：二进制 `resources.index` 中的 `$string:app_name` 与权限 reason 尚未解码，使用官方编译资源包时应用显示名回退为 module 名 `entry`（`OFFICIAL-HAP-TEST-v4.65.md`，拟在 v4.66 补编译资源解析）。
 - `ploxos.pages.dev` 仍需在 Cloudflare Dashboard 手动上传 `ploxOS-v4.65-site.zip`（环境无 Cloudflare API 凭据）；GitHub Pages 随 `gh-pages` 同步。

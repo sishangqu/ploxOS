@@ -70,4 +70,19 @@
 - 已生成产物（验证通过后）：
   - PNG 36 张：`ploxOS/screenshots/v4.65/` 与 `ploxOS/docs/`；官网 WebP 5 张：`ploxOS/site/assets/v465-{webability-running,inspect-web,two-apps,arkts-inspect,arkts-preview}.webp`。
   - 备份目录 `/home/user/Doubao/ploxOS-backup/v4.65/`：ISO（2,558,576,640 B）、`filesystem-v4.65.squashfs`（2,449,543,168 B）、`ploxOS-v4.65-amd64.zip`（2,545,653,597 B，SHA256 `c80b9172e4751f04643ff7fd041ae7493f79c70cd3be33d57b2a5c2f1f036715`，zip -T OK）、`.zip.001`（1,468,006,400 B，SHA256 `9321cfa112d6936495206a41c9c1be741fed6cfad44d7d89416c1d608a67ef67`）、`.zip.002`（1,077,647,197 B，SHA256 `d34732b53d7e691d2fc8f158afca33630d8ff473121709420eb6ab9d32966140`）；两卷拼接 SHA256 与完整 zip 一致（`cat .001 .002 | sha256sum` = c80b9172…）。`/home/user/workplace_backup/ploxOS-v4.65-20270102/` 目录已建但尚未同步。
-- **尚未完成（下一步，不得视为已发布）**：写 `/tmp/v465-release-meta.json` 并运行 `/tmp/update_docs_v465.py`、`/tmp/update_site_v465.py`；回填 `REPORT-v4.65.md`/`CHANGELOG-v4.65.md` 占位符与四处 `update.json` `zip_bytes`；更新 ROADMAP v4.65 状态；生成 `ploxOS-v4.65-SHA256.txt`/`-zip-SHA256.txt`/`docs.zip`/`src.zip`/`site.zip`/`LATEST` 并同步 workplace 备份；Git main/tag v4.65/gh-pages 推送；`/home/user/.local/bin/ploxos-github-release v4.65` 并核对资产 digest；最后 `present_files` 交付 ISO/REPORT/site.zip。本轮因墙钟预算耗尽在打包后暂停，下一轮从该检查点继续。
+- **历史检查点（已由下文「发布完成」取代，非当前状态）**：写 `/tmp/v465-release-meta.json` 并运行 `/tmp/update_docs_v465.py`、`/tmp/update_site_v465.py`；回填 `REPORT-v4.65.md`/`CHANGELOG-v4.65.md` 占位符与四处 `update.json` `zip_bytes`；更新 ROADMAP v4.65 状态；生成 `ploxOS-v4.65-SHA256.txt`/`-zip-SHA256.txt`/`docs.zip`/`src.zip`/`site.zip`/`LATEST` 并同步 workplace 备份；Git main/tag v4.65/gh-pages 推送；`/home/user/.local/bin/ploxos-github-release v4.65` 并核对资产 digest；最后 `present_files` 交付 ISO/REPORT/site.zip。本轮因墙钟预算耗尽在打包后暂停，下一轮从该检查点继续。
+
+
+### 发布完成（2027-01-02 22:31，v4.65 正式发布）
+
+- 全量单测回填 `zip_bytes=2545653597` 后 180 tests OK；最终 ISO 真机 108/108 通过；REPORT/CHANGELOG/README/SITE/官网/update.json（四处，含 notes 增加 ARM64 安装说明与 zip_bytes 回填）已定稿，无占位符。
+- GitHub Release：https://github.com/sishangqu/ploxOS/releases/tag/v4.65 （id 507703670，published 2027-01-02T14:31:03Z，标题 ploxOS v4.65 — Kestrel），资产 `.zip.001`（1,468,006,400 B，digest 9321cfa1…）、`.zip.002`（1,077,647,197 B，digest d34732b5…）、`ploxOS-v4.65-SHA256.txt`（456 B，digest b51cb8d8…），与本地一致。
+- Git：main `485beb7` + 本次 docs 收尾提交，annotated tag `v4.65`（tag object 436966d6…），gh-pages `989d8c5`；均已推送。
+- 产物：`/home/user/Doubao/ploxOS-backup/v4.65/`（ISO、squashfs、zip、.001/.002、site.zip 3,725,630 B SHA256 881639d2…、src.zip 5,204,198 B SHA256 1cef0aef…、docs.zip、docs/、screenshots/、SHA256 清单、LATEST）与 `/home/user/workplace_backup/ploxOS-v4.65-20270102/` 同步，LATEST 已写入；旧 v4.64 备份保留不动。
+
+### 官方 OpenHarmony HAP 真机实测（2027-01-02 22:40）
+
+- 从 OpenHarmony 官方 `openharmony/applications_hap` 获取 `Clock_Demo.hap`（SHA256 c445e1a5…）与 `Calc_Demo.hap`（SHA256 1bd47d99…），经串口注入 v4.65 最终 ISO 的 QEMU/OVMF guest `/home/nova/下载/`，guest SHA256 与本地一致。
+- 真机 `/api/ohos`：inspect 两包均 ok，识别 Stage `module.json`、bundle、`runtime=arkts`、`supported=false`、`has_arkts=true`、`MainAbility`、Calc 2 项权限；官方图标 `resources/base/media/app_icon.png` 提取成功；install 均成功（meta.json 0600、runtime_mode=preview、desktop 入口，app_count=2）；launch Clock 返回 `mode=preview, supported=false`，真实 `plox_browser.py` 打开离线 `preview.html`；应用中心「鸿蒙兼容层」刷新后真机截图显示「已安装 HAP 2 个」；卸载两包后 app_count=0。
+- 结论：HAP 包管理/元数据/图标/安全安装/诚实预览链路对官方 HAP **可行**；**完整运行官方 ArkTS/ArkUI 应用尚不可行**（需 ArkTS 字节码运行时 + ArkUI + Ability/系统 API 桥接）。实测发现二进制 `resources.index` 的 `$string:app_name` 未解码导致名称回退 `entry`、权限 reason 为空，列为 v4.66 优先改进。
+- 证据：`docs/OFFICIAL-HAP-TEST-v4.65.md`、`docs/37-official-hap-appcenter-v4.65.png`、`docs/38-official-hap-clock-preview-v4.65.png`；LATEST 与双备份已同步更新（docs.zip 重建）。
