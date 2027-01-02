@@ -574,7 +574,7 @@ def _ai_model_download_worker(jid, url, fname):
     part = final + ".part"
     try:
         os.makedirs(AI_MODELS_DIR, mode=0o755, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.66 AI-Model-Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "ploxOS/4.67 AI-Model-Manager"})
         bytes_n = 0
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = 0
@@ -794,9 +794,10 @@ def ai_capabilities():
                   "task_history_delete": True, "plan_preview": True, "task_cancel": True,
                   "sessions": True, "session_persistence": True},
         "storage": {"volumes_endpoint": "/api/storage/volumes", "auto_mount": True},
-        "ohos_compat": {"version": "4.66", "phase": "phase2", "endpoint": "/api/ohos",
+        "ohos_compat": {"version": "4.67", "phase": "phase2.5", "endpoint": "/api/ohos",
                         "hap_manage": True, "manifest_parse": True, "web_ability": True,
                         "resource_index": True, "arkts_introspection": True,
+                        "multilocale": True, "batch_report": True,
                         "arkts_runtime": False, "native_runtime": False},
         "endpoints": ["/api/ai/status", "/api/ai/chat", "/api/ai/config", "/api/ai/models",
                       "/api/ai/operate", "/api/ai/search", "/api/ai/web_fetch", "/api/ai/capabilities",
@@ -901,7 +902,7 @@ def _ai_api_call(cfg, messages, max_tokens=512, timeout=60, temperature=0.6):
         return {"ok": False, "error": "API 地址必须以 http:// 或 https:// 开头"}
     if not model:
         return {"ok": False, "error": "尚未配置 API 模型名"}
-    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.66"}
+    headers = {"Content-Type": "application/json", "User-Agent": "ploxOS/4.67"}
     key = str(cfg.get("api_key") or "").strip()
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -1622,7 +1623,7 @@ def browser_ai_progress(job_id=""):
 
 # ---- v4.58：通用联网搜索 / 网页读取接口（AI 对话与内置应用共用） ----
 GENERAL_SEARCH_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.66")
+                     "Chrome/120.0.0.0 Safari/537.36 ploxOS-Browser/4.67")
 _WEB_SEARCH_CACHE = {}
 _WEB_SEARCH_LOCK = threading.Lock()
 
@@ -2588,7 +2589,7 @@ def _browser_fetch_page_text(url):
     if u.scheme not in ("http", "https"):
         return ""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.66",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ploxOS-Browser/4.67",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
     })
@@ -4409,7 +4410,7 @@ def _update_view():
 
 
 def current_version():
-    vers = {"version": "4.66", "pretty": "ploxOS v4.66 (Lumen)", "build": "", "kernel": os.uname().release}
+    vers = {"version": "4.67", "pretty": "ploxOS v4.67 (Mira)", "build": "", "kernel": os.uname().release}
     try:
         with open("/etc/os-release", encoding="utf-8") as f:
             for line in f:
@@ -6558,7 +6559,7 @@ def ai_context():
     active = ui.get("active_window") or desk.get("active_window") or ""
     return {
         "ok": True,
-        "version": current_version().get("version", "4.66"),
+        "version": current_version().get("version", "4.67"),
         "ts": time.time(),
         "screen": {"w": sw, "h": sh_},
         "workspace": ws,
@@ -7808,7 +7809,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/power/policy":
                 return self._json(plox_extras.power_status())
             if path == "/api/extras/update/check":
-                return self._json(plox_extras.check_self_update(current_version().get("version", "4.66")))
+                return self._json(plox_extras.check_self_update(current_version().get("version", "4.67")))
             if path == "/api/extras/update/download":
                 return self._json(plox_extras.update_download_status())
             if path == "/api/extras/bluetooth":
@@ -7913,7 +7914,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/extras/printer/action":
                 return self._json(plox_extras.printer_action(data.get("action", ""), data.get("name", "")))
             if path == "/api/extras/update/download":
-                return self._json(plox_extras.update_download_start(current_version().get("version", "4.66")))
+                return self._json(plox_extras.update_download_start(current_version().get("version", "4.67")))
             if path == "/api/extras/update/cancel":
                 return self._json(plox_extras.update_download_cancel())
             if path == "/api/extras/sandbox":

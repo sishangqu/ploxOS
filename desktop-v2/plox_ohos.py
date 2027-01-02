@@ -1,4 +1,4 @@
-"""ploxOS v4.66 (Lumen) — 鸿蒙 / OpenHarmony HAP 兼容层（Phase 2：官方编译资源解析 + ArkTS 静态诊断）。
+"""ploxOS v4.67 (Mira) — 鸿蒙 / OpenHarmony HAP 兼容层（Phase 2.5：多语言资源 + 批量兼容报告 + ArkTS 静态诊断）。
 
 定位：安全解析与安装 HarmonyOS/OpenHarmony `.hap` 包，提取 module.json / config.json
 元数据、Ability、权限与图标，生成桌面启动入口，并为带 Web 页面资源的包提供
@@ -34,8 +34,9 @@ _LOCK = threading.RLock()
 _BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,126}$")
 _BAD_BUNDLE_PARTS = {"", ".", ".."}
 
-NOTE = ("Phase 2：支持任意架构（含 ARM64 / arm64-v8a）HAP 的安全解析、安装/卸载、Ability 元数据、图标与桌面入口，"
-        "解码官方编译资源表 resources.index（应用名、标签、权限说明），静态识别 ArkTS 页面/模块/系统 Kit/ArkUI 组件；"
+NOTE = ("Phase 2.5：支持任意架构（含 ARM64 / arm64-v8a）HAP 的安全解析、安装/卸载、Ability 元数据、图标与桌面入口，"
+        "解码官方编译资源表 resources.index（应用名、标签、权限说明）并支持 default / zh / en 等多语言资源切换，"
+        "支持目录批量 HAP 兼容性报告（Markdown / JSON，仅静态扫描），静态识别 ArkTS 页面/模块/系统 Kit/ArkUI 组件；"
         "带 Web 页面资源的包可通过内置浏览器以 WebAbility 兼容模式运行；"
         "ARM64 等原生库随包完整落盘，原生 ArkTS/ArkUI（ets/modules.abc）字节码执行与 ARM64 原生库运行时仍未接入，"
         "ArkTS 包仅提供静态诊断与离线兼容性说明页，不虚称已运行官方应用。")
@@ -212,33 +213,72 @@ def _decode_locale_pair(value):
         return ""
 
 
-def _parse_index_buffer(buf):
-    """Decode compiled OpenHarmony resources.index (Restool legacy format, e.g. Restool 6.0.0.001).
+def _locale_label(params):
+    """Return canonical locale label (default / zh-CN / zh / en-US / en) for a Restool config."""
+    if not params:
+        return "default"
+    lang = region = ""
+    for ktype, kvalue in params:
+        if ktype == 0:
+            lang = _decode_locale_pair(kvalue).lower()
+        elif ktype == 1:
+            region = _decode_locale_pair(kvalue).upper()
+    if lang and region:
+        return "%s-%s" % (lang, region)
+    if lang:
+        return lang
+    return "default"
 
-    Returns {resource_name: string_value} preferring zh-CN / zh locales, then the default
-    config, then any available locale. Bounded and defensive: malformed tables yield {}.
+
+def _locale_rank(locale):
+    """Chinese-first default preference retained from Phase 2, with explicit locale ordering."""
+    loc = locale or "default"
+    if loc in ("zh-CN", "zh"):
+        return (0, 0)
+    if loc == "default":
+        return (1, 0)
+    if loc.startswith("zh-"):
+        return (1, 1)
+    if loc == "en":
+        return (2, 0)
+    if loc.startswith("en-"):
+        return (2, 1)
+    return (3, loc)
+
+
+def _locale_sort_key(locale):
+    order = {"default": 0, "zh-CN": 1, "zh": 2, "en": 3, "en-US": 4}
+    return (order.get(locale, 50), locale)
+
+
+def _parse_index_buffer_all(buf):
+    """Decode compiled OpenHarmony resources.index (Restool legacy format).
+
+    Returns {"strings": best-map, "locales": [...], "strings_by_locale": {locale: {name: value}}}.
+    Bounded and defensive: malformed tables yield empty maps.
     """
+    empty = {"strings": {}, "locales": [], "strings_by_locale": {}}
     if not isinstance(buf, (bytes, bytearray)) or len(buf) < 144 or len(buf) > 8 * 1024 * 1024:
-        return {}
+        return empty
     if not bytes(buf[:8]).startswith(b"Restool"):
-        return {}
+        return empty
     mv = memoryview(buf)
     total = len(buf)
     try:
         file_size, block_count = struct.unpack_from("<II", buf, 128)
     except struct.error:
-        return {}
+        return empty
     if file_size > total or block_count <= 0 or block_count > 512:
-        return {}
+        return empty
     pos = 136
     configs = {}
     for _ in range(block_count):
         if pos + 12 > total or bytes(buf[pos:pos + 4]) != b"KEYS":
-            return {}
+            return empty
         off, key_count = struct.unpack_from("<II", buf, pos + 4)
         pos += 12
         if key_count > 64 or pos + key_count * 8 > total:
-            return {}
+            return empty
         params = []
         for _ in range(key_count):
             ktype, kvalue = struct.unpack_from("<II", buf, pos)
@@ -248,12 +288,12 @@ def _parse_index_buffer(buf):
     id_blocks = []
     for _ in range(block_count):
         if pos + 8 > total or bytes(buf[pos:pos + 4]) != b"IDSS":
-            return {}
+            return empty
         blk_off = pos
         id_count = struct.unpack_from("<I", buf, pos + 4)[0]
         pos += 8
         if id_count > 100000 or pos + id_count * 8 > total:
-            return {}
+            return empty
         entries = []
         for _ in range(id_count):
             rid, roff = struct.unpack_from("<II", buf, pos)
@@ -261,34 +301,12 @@ def _parse_index_buffer(buf):
             entries.append((rid, roff, blk_off))
         id_blocks.append(entries)
 
-    def config_rank(blk_off):
-        params = configs.get(blk_off)
-        if params is None:
-            return (9, 0)
-        lang = region = ""
-        extra = 0
-        for ktype, kvalue in params:
-            if ktype == 0:
-                lang = _decode_locale_pair(kvalue).lower()
-            elif ktype == 1:
-                region = _decode_locale_pair(kvalue).upper()
-            else:
-                extra += 1
-        if not params:
-            return (1, 0)  # default/base config
-        if lang == "zh" and region in ("CN", ""):
-            return (0, extra)
-        if lang == "zh":
-            return (1, extra + 1)
-        if lang in ("en", "") and not region:
-            return (2, extra)
-        return (3, extra)
-
-    found = {}
+    by_locale = {}
     for entries in id_blocks:
-        rank = config_rank(entries[0][2]) if entries else (9, 0)
+        locale = _locale_label(configs.get(entries[0][2]) if entries else None)
+        lmap = by_locale.setdefault(locale, {})
         for rid, roff, blk_off in entries:
-            if roff + 12 > total:
+            if roff + 12 > total or len(lmap) >= 600:
                 continue
             try:
                 rec_size, res_type, rec_id = struct.unpack_from("<III", buf, roff)
@@ -315,28 +333,55 @@ def _parse_index_buffer(buf):
                     continue
                 val = raw_val.split(b"\x00", 1)[0].decode("utf-8", "replace")
                 val = _clean_text(val, 600)
-                if not val:
+                if not val or name in lmap:
                     continue
-                cur = found.get(name)
-                if cur is None or rank < cur[0]:
-                    found[name] = (rank, val)
+                lmap[name] = val
             except Exception:
                 continue
-    return {k: v[1] for k, v in found.items()}
+    if not by_locale:
+        return empty
+    # Per-key best selection using the Phase 2 Chinese-first ranking.
+    found = {}
+    for locale, lmap in by_locale.items():
+        rank = _locale_rank(locale)
+        for name, val in lmap.items():
+            cur = found.get(name)
+            if cur is None or rank < cur[0]:
+                found[name] = (rank, val)
+    locales = sorted(by_locale.keys(), key=_locale_sort_key)
+    # Keep exposed locale maps bounded.
+    trimmed = {}
+    for loc in locales:
+        items = list(by_locale[loc].items())[:400]
+        trimmed[loc] = {k: v for k, v in items}
+    return {
+        "strings": {k: v[1] for k, v in found.items()},
+        "locales": locales,
+        "strings_by_locale": trimmed,
+    }
 
 
-def _read_index_resources(zf, names):
+def _parse_index_buffer(buf):
+    """Decode compiled resources.index into the default-preferred string map (compat wrapper)."""
+    return _parse_index_buffer_all(buf).get("strings", {})
+
+
+def _read_index_resources_all(zf, names):
     cands = sorted([n for n in names if n == "resources.index" or n.endswith("/resources.index")],
                    key=lambda x: (0 if x == "resources.index" else 1, x.count("/"), x))
     for n in cands[:3]:
         try:
             raw = _read_zip_bytes(zf, names[n]["info"], 8 * 1024 * 1024)
-            parsed = _parse_index_buffer(raw)
-            if parsed:
+            parsed = _parse_index_buffer_all(raw)
+            if parsed.get("strings"):
                 return parsed
         except Exception:
             continue
-    return {}
+    return {"strings": {}, "locales": [], "strings_by_locale": {}}
+
+
+def _read_index_resources(zf, names):
+    return _read_index_resources_all(zf, names).get("strings", {})
 
 
 def _read_profile_pages(zf, names, pages_ref):
@@ -514,12 +559,16 @@ def _normalize_abilities(raw_list, strings):
                 actions = [_clean_text(x, 80) for x in (sk.get("actions") or [])[:20] if _clean_text(x, 80)]
                 entities = [_clean_text(x, 80) for x in (sk.get("entities") or [])[:20] if _clean_text(x, 80)]
                 skills.append({"actions": actions, "entities": entities})
+        raw_label = _clean_text(ab.get("label"), 200)
+        raw_desc = _clean_text(ab.get("description"), 200)
         out.append({
             "name": name,
-            "label": _resolve_ref(ab.get("label"), strings) or name,
+            "label": _resolve_ref(raw_label, strings) or name,
+            "label_ref": raw_label,
             "type": _clean_text(ab.get("type") or "page", 40) or "page",
             "src_entry": _clean_text(ab.get("srcEntry") or ab.get("uri") or "", 240),
-            "description": _resolve_ref(ab.get("description"), strings),
+            "description": _resolve_ref(raw_desc, strings),
+            "description_ref": raw_desc,
             "exported": bool(ab.get("exported", True)),
             "icon": _clean_text(ab.get("icon") or "", 120),
             "skills": skills,
@@ -534,16 +583,18 @@ def _normalize_permissions(raw_list, strings):
     if not isinstance(raw_list, list):
         return out
     for p in raw_list:
+        reason_ref = ""
         if isinstance(p, str):
             name = _clean_text(p, 160)
             reason = ""
         elif isinstance(p, dict):
             name = _clean_text(p.get("name"), 160)
-            reason = _resolve_ref(p.get("reason"), strings)
+            reason_ref = _clean_text(p.get("reason"), 200)
+            reason = _resolve_ref(reason_ref, strings)
         else:
             continue
         if name:
-            out.append({"name": name, "reason": reason})
+            out.append({"name": name, "reason": reason, "reason_ref": reason_ref})
         if len(out) >= MAX_PERMISSIONS:
             break
     # dedupe while preserving order
@@ -651,6 +702,7 @@ def _parse_manifest(kind, data, strings, names):
     signed = any(n.upper().startswith("META-INF/") and n.upper().endswith((".SF", ".RSA", ".EC", ".DSA")) for n in names)
     return {
         "bundle_name": bundle, "app_name": app_name,
+        "label_ref": _clean_text(app.get("label") or main_mod.get("name") or "", 200),
         "vendor": _clean_text(app.get("vendor") or data.get("vendor"), 120),
         "version_name": version_name, "version_code": version_code,
         "manifest_kind": kind, "manifest_file": "module.json" if kind == "stage" else "config.json",
@@ -703,13 +755,17 @@ def _inspect_path(path):
                 return {"ok": False, "error": err}
             kind, data, names = _load_manifest(zf, safety)
             strings = _read_string_resources(zf, names)
-            index_strings = _read_index_resources(zf, names)
+            index_all = _read_index_resources_all(zf, names)
+            index_strings = index_all.get("strings") or {}
             for _k, _v in index_strings.items():
                 strings.setdefault(_k, _v)
             meta = _parse_manifest(kind, data, strings, names)
             arkts_info = _inspect_arkts(zf, names, meta.get("bundle_name") or "", meta.get("pages") or "")
             meta["resource_index"] = bool(index_strings)
             meta["resource_string_count"] = len(index_strings)
+            meta["strings_by_locale"] = index_all.get("strings_by_locale") or {}
+            meta["available_locales"] = index_all.get("locales") or []
+            meta["locale"] = "default"
             meta["arkts_info"] = arkts_info
             meta["pages_declared"] = arkts_info.get("pages_declared") or []
             icon_bytes_meta = None
@@ -721,6 +777,8 @@ def _inspect_path(path):
                     icon_entry = ""
                     icon_bytes_meta = None
             meta["icon_entry"] = icon_entry
+            meta["icon_size"] = len(icon_bytes_meta or b"")
+            meta["media_icon_count"] = len([n for n in names if "/media/" in n and re.search(r"\.(png|webp|jpe?g|svg)$", n, re.I)])
             meta["hap_size"] = size
             meta["uncompressed_bytes"] = safety["total"]
             meta["entries_count"] = len(safety["entries"])
@@ -736,12 +794,64 @@ def _inspect_path(path):
         return {"ok": False, "error": "解析 HAP 失败：" + _clean_text(str(exc), 160)}
 
 
-def inspect_hap(path):
+def _localize_meta(meta, locale=""):
+    """Apply a locale from stored strings_by_locale to a copy of inspect metadata."""
+    import copy as _copy
+    out = _copy.deepcopy(meta)
+    locales = list(out.get("available_locales") or [])
+    sbl = out.get("strings_by_locale") or {}
+    req = _clean_text(locale, 32)
+    if not req or req == "auto":
+        chosen = out.get("locale") if out.get("locale") in sbl else (locales[0] if locales else "default")
+    elif req in sbl or req == "default":
+        chosen = req
+    else:
+        # case-insensitive / language-only fallback: en-US -> en, zh -> zh-CN
+        low = req.lower()
+        cand = [l for l in locales if l.lower() == low]
+        if not cand and "-" in low:
+            cand = [l for l in locales if l.lower() == low.split("-")[0]]
+        if not cand and low.startswith("zh"):
+            cand = [l for l in locales if l.lower().startswith("zh")]
+        chosen = cand[0] if cand else "default"
+    out["locale"] = chosen
+    out["available_locales"] = locales
+    if chosen == "default":
+        # "default" means Phase 2 Chinese-first automatic selection (keep _inspect_path values).
+        return out
+    base = dict(sbl.get("default") or {})
+    sel = dict(sbl.get(chosen) or {})
+    merged = dict(base)
+    merged.update(sel)
+    # Resolve from merged map, falling back to original resolved fields.
+    if out.get("label_ref"):
+        val = _resolve_ref(out.get("label_ref"), merged)
+        if val:
+            out["app_name"] = val
+    for ab in out.get("abilities") or []:
+        if ab.get("label_ref"):
+            lv = _resolve_ref(ab.get("label_ref"), merged)
+            ab["label"] = lv or ab.get("name") or ""
+        if ab.get("description_ref"):
+            dv = _resolve_ref(ab.get("description_ref"), merged)
+            if dv:
+                ab["description"] = dv
+    for pm in out.get("permissions") or []:
+        if pm.get("reason_ref"):
+            rv = _resolve_ref(pm.get("reason_ref"), merged)
+            if rv:
+                pm["reason"] = rv
+    return out
+
+
+def inspect_hap(path, locale=""):
     r = _inspect_path(path)
     if not r.get("ok"):
         return r
     meta = r["inspect"]
     meta.pop("_icon_bytes", None)
+    if locale:
+        meta = _localize_meta(meta, locale)
     return {"ok": True, "inspect": meta}
 
 
@@ -800,17 +910,17 @@ def make_preview_html(meta):
     }.get(runtime, runtime)
     reason = esc(meta.get("runtime_reason") or "")
     rows = []
-    for ab in (meta.get("abilities") or [])[:30]:
-        rows.append("<tr><td><b>%s</b><br><span class='sub'>%s</span></td><td><code>%s</code></td><td>%s</td></tr>" % (
-            esc(ab.get("label") or ab.get("name") or ""), esc(ab.get("name") or ""),
+    for _ai, ab in enumerate((meta.get("abilities") or [])[:30]):
+        rows.append("<tr><td><b data-ab-label='%d'>%s</b><br><span class='sub'>%s</span></td><td><code>%s</code></td><td>%s</td></tr>" % (
+            _ai, esc(ab.get("label") or ab.get("name") or ""), esc(ab.get("name") or ""),
             esc(ab.get("type") or "page"), esc(ab.get("src_entry") or "—")))
     abilities_html = "".join(rows) or "<tr><td colspan='3'>未声明 Ability</td></tr>"
     perms = meta.get("permissions") or []
     perms_html = ""
     if perms:
         perms_html = "<div class='chips'>" + "".join(
-            "<span class='chip' title='%s'>%s</span>" % (esc(p.get("reason") or ""), esc(p.get("name") or ""))
-            for p in perms[:40]) + "</div>"
+            "<span class='chip' data-perm='%d' title='%s'>%s</span>" % (_pi, esc(p.get("reason") or ""), esc(p.get("name") or ""))
+            for _pi, p in enumerate(perms[:40])) + "</div>"
     else:
         perms_html = "<p class='sub'>未声明权限</p>"
     badge_cls = "ok" if meta.get("supported") else "warn"
@@ -841,6 +951,48 @@ def make_preview_html(meta):
             esc(str(len(ark.get("kits") or []))), esc(_plain_list(ark.get("kits"), 10)),
             esc(str(len(ark.get("ui_components") or []))), esc(_plain_list(ark.get("ui_components"), 14)))
     res_label = ("已解码（%s 条字符串）" % esc(str(meta.get("resource_string_count") or 0))) if meta.get("resource_index") else "未检测到编译资源表"
+    loc_map = meta.get("strings_by_locale") or {}
+    avail = meta.get("available_locales") or (["default"] if loc_map else [])
+    if not avail:
+        avail = ["default"]
+    cur_loc = meta.get("locale") if meta.get("locale") in avail else avail[0]
+    loc_opts = "".join("<option value='%s'%s>%s</option>" % (
+        esc(l), " selected" if l == cur_loc else "", esc("default（自动·中文优先）" if l == "default" else l)) for l in avail)
+    loc_json = json.dumps(loc_map, ensure_ascii=False).replace("</", "<\\/")
+    loc_list_json = json.dumps(avail, ensure_ascii=False).replace("</", "<\\/")
+    init_payload = {
+        "app": meta.get("app_name") or "",
+        "appRef": meta.get("label_ref") or "",
+        "abilities": [{"label": ab.get("label") or "", "labelRef": ab.get("label_ref") or "",
+                       "desc": ab.get("description") or "", "descRef": ab.get("description_ref") or ""}
+                      for ab in (meta.get("abilities") or [])[:30]],
+        "permissions": [{"reason": pm.get("reason") or "", "reasonRef": pm.get("reason_ref") or ""}
+                        for pm in (meta.get("permissions") or [])[:40]],
+    }
+    init_json = json.dumps(init_payload, ensure_ascii=False).replace("</", "<\\/")
+    locale_script = """<script>
+(function(){
+  var LOC=%s, LOCALES=%s, INIT=%s;
+  function $(id){return document.getElementById(id);}
+  function pick(loc){var m={};var b=LOC['default']||{};for(var k in b)m[k]=b[k];var s=LOC[loc]||{};for(var k2 in s)m[k2]=s[k2];return m;}
+  function keyOf(ref){if(!ref)return '';var m=/^\\$?\\{?string:([^}]+)\\}?$/.exec(ref);return m?m[1]:'';}
+  function resolveText(ref,fallback,map){var k=keyOf(ref);if(!k)return fallback;var v=map[k];return (v===undefined||v===null||v==='')?fallback:v;}
+  function apply(loc){
+    var map=(loc==='default')?{}:pick(loc);
+    var app=document.querySelector('[data-ref="app"]');
+    if(app) app.textContent=(loc==='default')?INIT.app:resolveText(INIT.appRef,INIT.app,map);
+    (INIT.abilities||[]).forEach(function(ab,i){
+      var el=document.querySelector('[data-ab-label="'+i+'"]');
+      if(el) el.textContent=(loc==='default')?ab.label:resolveText(ab.labelRef,ab.label,map);
+    });
+    (INIT.permissions||[]).forEach(function(pm,i){
+      var el=document.querySelector('[data-perm="'+i+'"]');
+      if(el){var r=(loc==='default')?pm.reason:resolveText(pm.reasonRef,pm.reason,map);el.title=r;}
+    });
+  }
+  var sel=$('localeSel'); if(sel){sel.value=%s; sel.addEventListener('change',function(){apply(sel.value);});}
+})();
+</script>""" % (loc_json, loc_list_json, init_json, json.dumps(cur_loc))
     return """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>%s · 鸿蒙兼容性说明</title>
@@ -865,9 +1017,9 @@ code{font-family:"JetBrains Mono",Consolas,monospace;font-size:12px;color:#cfd5f
 .chips{display:flex;gap:8px;flex-wrap:wrap}.chip{font-size:12px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
 .foot{margin-top:26px;color:#8e96c0;font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style></head><body><div class="wrap">
-<div class="hero"><div class="logo">鸿</div><div><h1>%s</h1>
+<div class="hero"><div class="logo">鸿</div><div><h1 data-ref="app">%s</h1>
 <div class="sub">%s · 版本 %s · 厂商 %s</div>
-<div class="badges"><span class="badge %s">%s</span><span class="badge">OpenHarmony / HarmonyOS HAP</span><span class="badge">ploxOS v4.66 Lumen</span></div></div></div>
+<div class="badges"><span class="badge %s">%s</span><span class="badge">OpenHarmony / HarmonyOS HAP</span><span class="badge">ploxOS v4.67 Mira</span><span class="badge">语言 <select id="localeSel" aria-label="资源语言" style="background:transparent;color:#eef0ff;border:0;font-size:13px">%s</select></span></div></div></div>
 <div class="grid">
 <div class="card"><div class="k">清单格式</div><div class="v">%s</div></div>
 <div class="card"><div class="k">模块类型</div><div class="v">%s</div></div>
@@ -887,16 +1039,16 @@ code{font-family:"JetBrains Mono",Consolas,monospace;font-size:12px;color:#cfd5f
 <tr><th>声明页面</th><td>%s</td></tr>
 <tr><th>原生库 ABI（已安装未执行）</th><td>%s</td></tr>
 </tbody></table></div>
-<div class="foot"><span>ploxOS 鸿蒙兼容层 Phase 2 · 此页面为本地离线兼容性报告</span><span>不冒充已运行原生 ArkTS 应用</span></div>
+<div class="foot"><span>ploxOS 鸿蒙兼容层 Phase 2.5 · 此页面为本地离线兼容性报告</span><span>不冒充已运行原生 ArkTS 应用</span></div>
 </div></body></html>""" % (
         name, name, bundle, version, esc(meta.get("vendor") or "未知"),
-        badge_cls, esc(runtime_label), esc(meta.get("manifest_file") or ""),
+        badge_cls, esc(runtime_label), loc_opts, esc(meta.get("manifest_file") or ""),
         esc(meta.get("module_type") or "—"), esc(meta.get("main_element") or "—"),
         warning, abilities_html, perms_html, arkts_panel, bundle, esc(meta.get("source_name") or ""),
         esc(meta.get("hap_sha256") or ""), esc(str(meta.get("hap_size") or 0)),
         esc(str(meta.get("uncompressed_bytes") or 0)), esc(str(meta.get("entries_count") or 0)),
         "有" if meta.get("has_arkts") else "无", res_label, esc(_plain_list(pages_decl, 16)),
-        esc(((", ".join(meta.get("native_libs") or []) + ("（%d 个 .so）" % int(meta.get("native_file_count") or 0)) if meta.get("native_libs") else "")) or "无"))
+        esc(((", ".join(meta.get("native_libs") or []) + ("（%d 个 .so）" % int(meta.get("native_file_count") or 0)) if meta.get("native_libs") else "")) or "无")) + locale_script
 
 
 def install_hap(path):
@@ -993,7 +1145,8 @@ _ICON_PUBLIC = ("bundle_name", "app_name", "vendor", "version_name", "version_co
                 "permissions", "runtime", "supported", "runtime_reason", "web_entry", "has_arkts",
                 "native_libs", "native_files", "native_file_count", "signed", "hap_size", "uncompressed_bytes", "entries_count",
                 "hap_sha256", "source_name", "installed_at", "icon_file", "runtime_mode",
-                "resource_index", "resource_string_count", "arkts_info", "pages_declared", "pages")
+                "resource_index", "resource_string_count", "arkts_info", "pages_declared", "pages",
+                "locale", "available_locales", "strings_by_locale", "icon_entry", "icon_size", "media_icon_count")
 
 
 def _public_meta(meta):
@@ -1055,10 +1208,11 @@ def ohos_status():
     apps = list_apps()
     browser = _browser_bin()
     return {
-        "ok": True, "version": "4.66", "codename": "Lumen", "phase": "phase2",
+        "ok": True, "version": "4.67", "codename": "Mira", "phase": "phase2.5",
         "runtime": {"web_ability": True, "preview": True, "arkts": False, "native": False, "native_install": True,
-                    "install_any_abi": True, "resource_index": True, "arkts_introspection": True},
-        "apps": apps, "app_count": len(apps), "apps_dir": apps_dir(),
+                    "install_any_abi": True, "resource_index": True, "arkts_introspection": True,
+                    "multilocale": True, "batch_report": True},
+        "apps": apps, "app_count": len(apps), "apps_dir": apps_dir(), "report_dir": _report_out_dir(),
         "browser": browser, "browser_ready": bool(browser),
         "limits": {"max_hap_mb": MAX_HAP_BYTES // (1024 * 1024),
                    "max_uncompressed_mb": MAX_UNCOMPRESSED_BYTES // (1024 * 1024),
@@ -1169,13 +1323,154 @@ def uninstall_app(bundle):
             return {"ok": False, "error": "卸载失败：" + _clean_text(str(exc), 120)}
 
 
+def _report_out_dir():
+    return os.environ.get("PLOXOS_OHOS_REPORT_DIR") or os.path.join(os.path.expanduser("~"), "Desktop")
+
+
+def _report_markdown(rep):
+    lines = ["# ploxOS v%s (%s) · 鸿蒙 HAP 兼容性报告" % (rep.get("version"), rep.get("codename")), ""]
+    lines.append("- 生成时间：%s" % rep.get("generated_at"))
+    lines.append("- 扫描数量：%d（成功 %d，失败 %d）" % (rep.get("count", 0), rep.get("ok_count", 0), rep.get("failed_count", 0)))
+    sm = rep.get("summary") or {}
+    lines.append("- 类型统计：WebAbility %d · ArkTS %d · 原生库 %d · 仅元数据 %d" % (
+        sm.get("web_ability", 0), sm.get("arkts", 0), sm.get("native", 0), sm.get("metadata_only", 0)))
+    lines += ["", "| 文件 | 应用名 | Bundle | 版本 | 类型 | 支持 | 资源字符串 | 可用语言 | ArkTS 模块 | 原生 ABI |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
+    for it in rep.get("items") or []:
+        if not it.get("ok"):
+            lines.append("| %s | — | — | — | 解析失败 | 否 | — | — | — | %s |" % (
+                it.get("file") or "", (it.get("error") or "").replace("|", "/")[:80]))
+            continue
+        ak = it.get("arkts_info") or {}
+        lines.append("| %s | %s | `%s` | %s (%s) | %s | %s | %s | %s | %s | %s |" % (
+            it.get("file") or "", it.get("app_name") or "", it.get("bundle_name") or "",
+            it.get("version_name") or "0", it.get("version_code") or 0, it.get("runtime") or "",
+            "是" if it.get("supported") else "否",
+            it.get("resource_string_count", 0) if it.get("resource_index") else 0,
+            ", ".join(it.get("available_locales") or []) or "—",
+            ak.get("module_count", 0) if it.get("has_arkts") else "—",
+            ", ".join(it.get("native_libs") or []) or "—"))
+    lines += ["", "## 详细诊断", ""]
+    for it in rep.get("items") or []:
+        lines.append("### %s" % (it.get("app_name") or it.get("file") or "未命名"))
+        if not it.get("ok"):
+            lines.append("- 解析失败：%s" % (it.get("error") or "未知错误"))
+            lines.append("")
+            continue
+        ak = it.get("arkts_info") or {}
+        lines.append("- 文件：`%s`" % (it.get("path") or ""))
+        lines.append("- Bundle：`%s` · 版本 %s (%s) · SHA256 `%s`" % (
+            it.get("bundle_name") or "", it.get("version_name") or "0", it.get("version_code") or 0,
+            (it.get("hap_sha256") or "")[:16]))
+        lines.append("- 兼容类型：**%s** · 可运行支持：%s" % (it.get("runtime") or "", "是" if it.get("supported") else "否（仅安全安装/离线兼容性说明）"))
+        lines.append("- 官方编译资源表：%s（%s 条字符串）· 可用语言：%s" % (
+            "已解码" if it.get("resource_index") else "未检测到", it.get("resource_string_count", 0),
+            ", ".join(it.get("available_locales") or []) or "—"))
+        if it.get("has_arkts"):
+            lines.append("- ArkTS 静态诊断（不执行字节码）：格式 %s · %s 字节 · 源码模块 %s · 页面 %s · 系统 Kit %s · ArkUI 组件 %s" % (
+                ak.get("format") or "PANDA", ak.get("bytecode_bytes") or 0, ak.get("module_count") or 0,
+                ", ".join(it.get("pages_declared") or []) or "—", len(ak.get("kits") or []), len(ak.get("ui_components") or [])))
+            if ak.get("kits"):
+                lines.append("- ArkTS 系统 Kit：%s" % ", ".join(ak.get("kits") or []))
+            if ak.get("ui_components"):
+                lines.append("- ArkUI 组件：%s" % ", ".join(ak.get("ui_components") or []))
+        if it.get("native_libs"):
+            lines.append("- 原生库 ABI（已安装未执行）：%s（%s 个 .so）" % (
+                ", ".join(it.get("native_libs") or []), it.get("native_file_count") or 0))
+        lines.append("- 图标：%s（%s 字节）" % (it.get("icon_entry") or "无", it.get("icon_size") or 0))
+        lines.append("")
+    lines.append("> 本报告仅做静态元数据扫描，不执行 HAP 内任何 ArkTS 字节码或原生库。原生 ArkTS/ArkUI 运行时尚未接入。")
+    return "\n".join(lines) + "\n"
+
+
+def batch_report(data=None):
+    data = data if isinstance(data, dict) else {}
+    raw_paths = data.get("paths")
+    paths = []
+    if isinstance(raw_paths, list):
+        paths.extend([str(x or "").strip() for x in raw_paths if str(x or "").strip()])
+    raw = str(data.get("dir") or data.get("path") or "").strip()
+    if raw:
+        raw = os.path.expanduser(raw)
+        if os.path.isdir(raw):
+            try:
+                entries = sorted(os.listdir(raw))
+            except OSError as exc:
+                return {"ok": False, "error": "无法读取目录：" + str(exc)[:120]}
+            for fn in entries:
+                if fn.lower().endswith(".hap"):
+                    paths.append(os.path.join(raw, fn))
+        elif os.path.isfile(raw):
+            paths.append(raw)
+        elif not paths:
+            return {"ok": False, "error": "找不到目录或 HAP 文件：" + raw[:200]}
+    seen, uniq = set(), []
+    for p in paths:
+        ap = os.path.abspath(os.path.expanduser(p))
+        if ap not in seen:
+            seen.add(ap)
+            uniq.append(ap)
+    uniq = uniq[:40]
+    if not uniq:
+        return {"ok": False, "error": "目录中没有 .hap 文件"}
+    items, summary = [], {"web_ability": 0, "arkts": 0, "native": 0, "metadata_only": 0}
+    for p in uniq:
+        r = inspect_hap(p)
+        if not r.get("ok"):
+            items.append({"ok": False, "file": os.path.basename(p), "path": p[:500], "error": r.get("error") or "解析失败"})
+            continue
+        m = r["inspect"]
+        rt = m.get("runtime") or "metadata_only"
+        summary[rt] = summary.get(rt, 0) + 1
+        items.append({
+            "ok": True, "file": os.path.basename(p), "path": p[:500],
+            "bundle_name": m.get("bundle_name") or "", "app_name": m.get("app_name") or "",
+            "version_name": m.get("version_name") or "0", "version_code": m.get("version_code") or 0,
+            "runtime": rt, "supported": bool(m.get("supported")),
+            "resource_index": bool(m.get("resource_index")),
+            "resource_string_count": int(m.get("resource_string_count") or 0),
+            "available_locales": m.get("available_locales") or [],
+            "has_arkts": bool(m.get("has_arkts")),
+            "arkts_info": {k: (m.get("arkts_info") or {}).get(k) for k in
+                           ("format", "executable", "bytecode_bytes", "module_count", "modules", "kits", "ui_components")},
+            "pages_declared": m.get("pages_declared") or [],
+            "native_libs": m.get("native_libs") or [], "native_file_count": int(m.get("native_file_count") or 0),
+            "icon_entry": m.get("icon_entry") or "", "icon_size": int(m.get("icon_size") or 0),
+            "hap_sha256": m.get("hap_sha256") or "",
+        })
+    ok_count = sum(1 for x in items if x.get("ok"))
+    rep = {
+        "version": "4.67", "codename": "Mira",
+        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "count": len(items), "ok_count": ok_count, "failed_count": len(items) - ok_count,
+        "summary": summary, "items": items,
+    }
+    md = _report_markdown(rep)
+    json_text = json.dumps(rep, ensure_ascii=False, indent=2)
+    saved = {}
+    if data.get("save") or data.get("export"):
+        try:
+            outdir = _report_out_dir()
+            os.makedirs(outdir, exist_ok=True)
+            md_path = os.path.join(outdir, "ploxOS-HAP-compat-report.md")
+            json_path = os.path.join(outdir, "ploxOS-HAP-compat-report.json")
+            _atomic_write(md_path, md.encode("utf-8"), 0o644)
+            _atomic_write(json_path, json_text.encode("utf-8"), 0o644)
+            saved = {"markdown": md_path, "json": json_path}
+        except Exception as exc:
+            return {"ok": False, "error": "写入报告失败：" + _clean_text(str(exc), 160), "report": rep, "markdown": md, "json": json_text}
+    return {"ok": True, "report": rep, "markdown": md, "json": json_text, "saved": saved}
+
+
 def handle_action(data):
     data = data if isinstance(data, dict) else {}
     action = str(data.get("action") or "").strip().lower()
     if action == "inspect":
-        return inspect_hap(data.get("path") or "")
+        return inspect_hap(data.get("path") or "", data.get("locale") or data.get("lang") or "")
     if action == "install":
         return install_hap(data.get("path") or "")
+    if action == "report":
+        return batch_report(data)
     if action == "uninstall":
         return uninstall_app(data.get("bundle") or data.get("id") or "")
     if action == "launch":

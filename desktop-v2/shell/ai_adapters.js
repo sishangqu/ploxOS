@@ -1,4 +1,4 @@
-/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.66）
+/* ploxOS AI 操作层：全部内置 Web 应用语义适配器（v4.67）
  * 仅在嵌入 iframe（?embed=<app>）内生效。任何动作都直接操作用户当前看到的真实界面状态，
  * 并在执行后返回结构化结果；语义动作覆盖主要流程，其余每个按钮/开关/下拉/输入框
  * 均可通过 ai_bridge.js 的通用 click / hover / drag / wheel / key / set_value 精细操作。

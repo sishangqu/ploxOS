@@ -1,14 +1,14 @@
 {
-  "version": "4.66",
-  "name": "Lumen",
-  "date": "2027-01-02",
-  "notes": "v4.66（Lumen）：鸿蒙 HAP 兼容层 Phase 2——解码官方编译资源表 resources.index（Restool 旧版格式：多语言 KEYS/IDSS 字符串记录，优先 zh-CN/zh，应用名、Ability 标签/描述、权限 reason 正确显示，不再把官方包名回退为 entry）；新增 ArkTS 字节码静态诊断（PANDA 头、源码模块列表、声明页面、@ohos/@system Kit 导入、ArkUI 组件/装饰器识别），检查结果与离线兼容性报告展示静态诊断面板；保持诚实标记：原生 ArkTS/ArkUI 字节码与 ARM64 原生库运行时仍未接入，ArkTS 包仍为离线兼容性预览，不虚称已运行官方应用；保留 v4.65 鸿蒙兼容层 Phase 1（安全解析/安装/卸载、任意 ABI（含 ARM64）原生库安全落盘、WebAbility 兼容运行）、v4.64 AI 多会话对话中心（置顶/搜索/重命名/删除/导出）、v4.63 计划预览/执行确认/任务取消、v4.62 文件管理器多标签页与批量重命名（查找替换/前缀后缀/连续编号/保留扩展名/预览）、v4.61 文件管理器批量复制/移动、拖拽、冲突保留两者、回收站、v4.60 文件管理器搜索/属性/回收站、v4.59 此电脑/存储卡片轮播/任务历史、主桌面 AI 窗口、任务卡、灵动岛、/home/user 路径归一化等全部功能。",
-  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.66",
+  "version": "4.67",
+  "name": "Mira",
+  "date": "2027-01-03",
+  "notes": "v4.67（Mira）：鸿蒙 HAP 兼容层 Phase 2.5——多语言资源选择（default 中文优先 / zh / en 等，应用名、Ability 标签、权限说明与离线预览页可切换，保留已解析的官方 resources.index 多语言表）；新增批量 HAP 兼容性报告（目录/路径列表静态扫描，导出 Markdown 与 JSON 到用户目录，不执行 HAP）；完善官方 HAP 图标与媒体资源统计（icon_entry/icon_size/media_icon_count）；原生 ArkTS/ArkUI 运行时仍未接入，ArkTS 包仍为离线兼容性预览；保留 v4.66（Lumen）：鸿蒙 HAP 兼容层 Phase 2——解码官方编译资源表 resources.index（Restool 旧版格式：多语言 KEYS/IDSS 字符串记录，优先 zh-CN/zh，应用名、Ability 标签/描述、权限 reason 正确显示，不再把官方包名回退为 entry）；新增 ArkTS 字节码静态诊断（PANDA 头、源码模块列表、声明页面、@ohos/@system Kit 导入、ArkUI 组件/装饰器识别），检查结果与离线兼容性报告展示静态诊断面板；保持诚实标记：原生 ArkTS/ArkUI 字节码与 ARM64 原生库运行时仍未接入，ArkTS 包仍为离线兼容性预览，不虚称已运行官方应用；保留 v4.65 鸿蒙兼容层 Phase 1（安全解析/安装/卸载、任意 ABI（含 ARM64）原生库安全落盘、WebAbility 兼容运行）、v4.64 AI 多会话对话中心（置顶/搜索/重命名/删除/导出）、v4.63 计划预览/执行确认/任务取消、v4.62 文件管理器多标签页与批量重命名（查找替换/前缀后缀/连续编号/保留扩展名/预览）、v4.61 文件管理器批量复制/移动、拖拽、冲突保留两者、回收站、v4.60 文件管理器搜索/属性/回收站、v4.59 此电脑/存储卡片轮播/任务历史、主桌面 AI 窗口、任务卡、灵动岛、/home/user 路径归一化等全部功能。",
+  "url": "https://github.com/sishangqu/ploxOS/releases/tag/v4.67",
   "downloads": {
-    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.66/ploxOS-v4.66-amd64.zip.001",
-    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.66/ploxOS-v4.66-amd64.zip.002",
-    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.66/ploxOS-v4.66-SHA256.txt",
-    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.66"
+    "zip1": "https://github.com/sishangqu/ploxOS/releases/download/v4.67/ploxOS-v4.67-amd64.zip.001",
+    "zip2": "https://github.com/sishangqu/ploxOS/releases/download/v4.67/ploxOS-v4.67-amd64.zip.002",
+    "sha256": "https://github.com/sishangqu/ploxOS/releases/download/v4.67/ploxOS-v4.67-SHA256.txt",
+    "page": "https://github.com/sishangqu/ploxOS/releases/tag/v4.67"
   },
-  "zip_bytes": 2545656088
+  "zip_bytes": 2545658867
 }

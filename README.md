@@ -7,7 +7,8 @@ ploxOS 是一个可启动的 x86_64 Linux 桌面系统，基于 Debian GNU/Linux
 ## 当前基线
 
 - 产品名：**ploxOS**
-- 桌面版本：**v4.66 · Lumen**
+- 桌面版本：**v4.67 · Mira**
+- v4.67 更新：鸿蒙 / OpenHarmony HAP 兼容层 **Phase 2.5**——在 v4.66 官方 `resources.index` 解码与 ArkTS 静态诊断基础上，新增**多语言资源解析与切换**（`default / zh-CN / zh / en / en-US`，覆盖 `/api/ohos` inspect `locale/lang` 参数、应用中心鸿蒙面板「资源语言」下拉与离线预览页 `#localeSel`，支持语言前缀匹配与未知语言回退默认；官方 `Clock_Demo.hap` 可显示「时钟」↔「Clock」，`Calc_Demo.hap` 可显示「计算器 / 允许不同设备间的数据交换」↔「Calculator / Allow data exchange between different devices」）；新增**批量 HAP 兼容性报告**（`POST /api/ohos {action:"report"}` 与鸿蒙面板「生成并保存报告」：扫描目录或路径列表最多 40 个 `.hap`，逐包静态只读检测并汇总 Markdown/JSON，保存到 `~/Desktop/ploxOS-HAP-compat-report.{md,json}` 0644，损坏包记录失败不中断，不执行任何 HAP 代码）；完善图标/媒体元数据（`icon_entry`、`icon_size`、`media_icon_count` 与 `/api/ohos/icon` 6790B PNG）；`/api/ohos` 状态升级 `phase2.5`、`multilocale=true`、`batch_report=true`，仍诚实保持 `arkts=false`、`native=false`（原生 ArkTS/ArkUI 运行时与 ARM64 原生库执行尚未接入）；新增 `docs/ARKTS-RUNTIME-EVAL-v4.67.md` 评估兼容层继续扩展、Debian 集成 OHOS 运行时与 QEMU OpenHarmony 虚拟机回退三条路线；新增 `tests/test_v467_ohos_phase25.py`；全量 **191 项单测**（2 项可选跳过）与最终 ISO QEMU/OVMF 真机验证 **125/125 项检查通过**（42 张 1920×1080 截图），重建 zstd-12 squashfs、ISO、zip 与分卷
 - v4.66 更新：鸿蒙 / OpenHarmony HAP 兼容层 **Phase 2**——`desktop-v2/plox_ohos.py` 新增官方编译资源索引 `resources.index` 有界解码（Restool 旧版格式：`KEYS` 多语言配置 + `IDSS` 资源表 + 字符串记录，按 zh-CN → zh → 默认优先级选择），官方 `Clock_Demo.hap` / `Calc_Demo.hap` 可正确解析为 `ArkTSClock` /「时钟」与 `DistributeCalc` /「计算器」及权限说明「允许不同设备间的数据交换」，不再回退 `entry`；新增 `ets/modules.abc` **ArkTS 字节码静态诊断（不执行）**：PANDA 格式/字节数、源码模块列表、`$profile` 声明页面、`@ohos`/`@system` Kit 导入与 ArkUI 组件/装饰器识别，写入 `meta.json` 并展示于检测结果卡和离线 `preview.html`「ArkTS 静态诊断（不执行字节码）」面板；`/api/ohos` 升级 Phase 2 / v4.66 Lumen，`runtime.resource_index=true`、`arkts_introspection=true`，仍诚实保持 `arkts=false`、`native=false`（原生 ArkTS/ArkUI 字节码与 ARM64 原生库运行时尚未接入，ArkTS 包仍为离线兼容性说明预览）；保留 v4.65 Phase 1 全部能力（安全解析/安装/卸载、任意 ABI 含 ARM64 原生库安全落盘、WebAbility 兼容运行、桌面入口/图标接口）。新增 `tests/test_v466_ohos_phase2.py`（含官方 HAP 可选测试）
 - v4.64 更新：AI 提问窗口升级为本地多会话对话中心——新增 `GET/POST /api/ai/sessions`（`create/save/append/rename/pin/activate/delete/clear`），会话原子写入 `~/.config/ploxos/ai-sessions.json`（0600，最多 30 个对话 / 每对话 100 条消息 / 单条 8000 字符），置顶优先、最近更新排序、关键词搜索标题与全部消息；AI 提问窗口新增「对话 N」按钮与当前对话标签，面板支持新建对话、切换（加载该会话历史并清空待确认计划卡片）、置顶/取消置顶、内联重命名、删除（删当前自动回退到下一会话，删空自动新建）、搜索过滤与导出当前对话 Markdown；旧版单会话 `nova.ai.history` 首次打开自动迁移，单会话消息保留上限 20 → 40（发送模型仍取最近 20 条）；后台任务完成/取消/失败通知按任务发起会话投递（非当前会话用 `append` 不切走当前对话）；`ai_capabilities.endpoints` 增至 **32 项**，新增 `agent.sessions` / `agent.session_persistence`；173 项单测与最终 ISO QEMU/OVMF 真机 81/81 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
 - v4.63 更新：AI 操作层新增「先计划、再确认、可取消」闭环——新增只读 `POST /api/ai/plan`（规则命中走 PloxIR 确定性展开 4 步，未命中回退 3 步模型动态计划；返回 `plan_id`、来源、步骤、写入数、预计影响与风险，不加载模型、不创建任务、不写历史、不改文件）；AI 提问窗口操作模式新增「先预览计划」开关，发送后展示执行计划卡片（逐步只读/写入 · 中风险标签、目标路径、预计影响），点击「确认执行」才用一次性 `plan_id` 进入隔离 AI 工作台（任务来源 `plan -> 计划确认`），点击「取消计划」仅清空本地待确认计划且零副作用；新增 `POST /api/ai/operate/cancel`，主桌面任务卡、AI 提问窗口与 AI 工作台可取消运行中任务（终止代理进程、状态 `cancelled`、写入历史、未落盘文件不会继续写入）；`ai_capabilities.endpoints` 增至 **31 项**；169 项单测与最终 ISO QEMU/OVMF 真机 70/70 检查通过，重建 zstd-12 squashfs、ISO、zip 与分卷。
@@ -98,7 +99,7 @@ docs/             版本变更记录
 build.sh          历史 v1 live-build 构建脚本
 ```
 
-> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.66 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
+> `build.sh` 保留用于早期 v1 live-build 流程；当前 v4.67 的桌面层源码在 `desktop-v2/`，发布 ISO 由项目构建产物提供，不提交到 Git 仓库。
 
 ## 运行与安装
 
@@ -106,13 +107,13 @@ Live ISO 可直接挂到 QEMU 或写入 U 盘：
 
 ```sh
 qemu-system-x86_64 -machine q35 -m 2048 -smp 2 \
-  -cdrom ploxOS-v4.66-amd64.iso -boot d
+  -cdrom ploxOS-v4.67-amd64.iso -boot d
 ```
 
 写入 U 盘会清空整个设备，请先确认设备名：
 
 ```sh
-sudo dd if=ploxOS-v4.66-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=ploxOS-v4.67-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Live 默认用户为 `nova`，密码 `nova`（自动登录）。安装器会清空目标磁盘，请先备份；安装完成后从硬盘启动。

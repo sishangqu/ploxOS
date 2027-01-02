@@ -1,5 +1,5 @@
 #!/bin/sh
-# ploxOS 兼容层 nova-compat v4.66
+# ploxOS 兼容层 nova-compat v4.67
 #   为 /opt/nova-apps 下解包安装的程序提供运行环境，并支持 AppImage / Windows 程序 / 鸿蒙 HAP
 #
 #   nova-compat status              查看各层状态
@@ -57,7 +57,7 @@ case "$cmd" in
     if command -v appimagetool >/dev/null 2>&1; then :; fi
     echo "AppImage：支持（无 FUSE 时自动解包运行）"
     ohos_n=$(ls -1 "$APPS/ohos/apps" 2>/dev/null | grep -v '^\.' | wc -l)
-    echo "鸿蒙 HAP 兼容层：Phase 2（已安装 ${ohos_n:-0} 个 · 官方资源解析 / ArkTS 静态诊断 / WebAbility / 兼容性说明；ArkTS 原生运行时待接入）"
+    echo "鸿蒙 HAP 兼容层：Phase 2.5（已安装 ${ohos_n:-0} 个 · 多语言资源 / 批量兼容报告 / 官方资源解析 / ArkTS 静态诊断 / WebAbility / 兼容性说明；ArkTS 原生运行时待接入）"
     echo "运行环境：DISPLAY=${DISPLAY:-未设置}"
     ;;
   run)

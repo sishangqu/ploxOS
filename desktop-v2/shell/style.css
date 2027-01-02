@@ -3046,7 +3046,7 @@ html[data-theme="dark"] .ai-sess-main b em{color:#c9b8ff}
   .ai-sess-acts button{font-size:9px;padding:4px}
 }
 
-/* ================= v4.66：鸿蒙 HAP 兼容层（Lumen） ================= */
+/* ================= v4.67：鸿蒙 HAP 兼容层（Mira） ================= */
 .ohos-list{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .ohos-card{border:1px solid rgba(108,76,255,.25);border-radius:16px;padding:12px 14px;
   background:linear-gradient(145deg,rgba(108,76,255,.07),rgba(64,150,255,.04));display:flex;flex-direction:column;gap:8px}
