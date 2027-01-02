@@ -253,3 +253,17 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 实现计划：多语言资源表保存与切换（API/UI/预览页）、批量 HAP 兼容性报告（Markdown/JSON，静态只读，可保存到用户目录）、图标 `$media:` 元数据与提取验证、`docs/ARKTS-RUNTIME-EVAL-v4.67.md` 诚实评估；全量单测、rootfs 同步、zstd-12 squashfs、xorriso ISO、QEMU/OVMF 真机验证（`verify_v467.py`）、zip 分卷、双备份、GitHub Release v4.67、官网同步。
 - 验收：v4.67 单测全绿；真机验证通过并保存真实截图（含官方 Clock/Calc 中英文资源切换、批量报告保存与列出、图标显示、v4.59–v4.66 回归）；产物哈希与 Release 资产一致；失败则如实记录证据并保留可测 ISO。
 - 风险/回滚：语言切换与批量报告为只读解析，不执行 HAP；若真机或发布失败可回退 v4.66 镜像；原生 ArkTS/ArkUI 运行时仍未接入，不虚称。
+
+- 2027-01-03 03:20：**v4.67（Mira）完成并正式发布**。实现鸿蒙 HAP 兼容层 Phase 2.5：多语言资源表解析与切换（default/zh-CN/zh/en/en-US，API/应用中心检测卡资源语言下拉/离线预览 `#localeSel`，官方 Clock_Demo.hap「时钟」↔「Clock」、Calc_Demo.hap「计算器 / 允许不同设备间的数据交换」↔「Calculator / Allow data exchange between different devices」）、批量 HAP 兼容性报告（最多 40 个 `.hap` 只读静态扫描，保存 `~/Desktop/ploxOS-HAP-compat-report.{md,json}` 0644，损坏包不中断，不执行 HAP 代码）、图标/媒体元数据与 `/api/ohos/icon` 6790B PNG、`docs/ARKTS-RUNTIME-EVAL-v4.67.md` 路线评估；保持 `arkts_runtime=false`、`native_runtime=false`。191 项单测 OK（2 skipped，官方 fixture 定向 11/11）；QEMU/OVMF 最终 ISO 全新实例 `verify_v467.py` **125/125 通过**（42 张 1920×1080 截图）；squashfs 2,449,551,360 B / ISO 2,558,584,832 B / zip 2,545,658,867 B（`.001` 1,468,006,400 + `.002` 1,077,652,467）；GitHub Release v4.67（id 507979260，资产 digest 与本地一致）、main `25c7364` + tag `v4.67` + gh-pages `59d0157`、site.zip、双备份与 LATEST 完成；Cloudflare Pages 需用户 Dashboard 手动上传 site.zip。
+
+## 计划下一版本：v4.68（Nyx · 鸿蒙 HAP 兼容层 Phase 3 与稳定性收尾）
+
+- **版本号**：v4.68（暂定代号 Nyx），在 v4.67 发布后启动。
+- **目标功能**：
+  1. **HAP 兼容层 Phase 3**：只读解析 HAP 签名块/证书与 module 版本元数据；支持覆盖安装/升级与版本比较（保留用户数据目录策略明确化）；多 Ability 入口展示与按 Ability 维度解析标签/图标；批量报告增加历史对比摘要（vs 上次报告）。
+  2. **ArkTS 运行时路线继续评估**：在 `docs/ARKTS-RUNTIME-EVAL-v4.67.md` 基础上做最小 PANDA/ABC 解析或资源混合解码可行性实验，明确哪些子集可静态还原；未达到真实执行标准前继续保持 `arkts_runtime=false`，不虚称官方 ArkTS 应用已运行。
+  3. **真机稳定性专项**：排查 TCG 下 `direct_rule_task_regression` 偶发 17s 失败（前端确认/轮询抖动），增加任务错误详情落盘/前端确认超时诊断与合理重试策略，目标连续多轮真机验证无偶发失败。
+  4. **官网与发布链路**：沿用 zip/分卷/SHA256/双备份/GitHub Release/gh-pages 流程，评估不依赖人工 Dashboard 的 Cloudflare 部署备选（若仍无凭据则继续如实标注手动）。
+- **验收标准**：(a) Phase 3 新增能力有单测与真机 UI/API 证据；(b) 全量单测通过且 v4.59–v4.67 回归全绿；(c) 最终 ISO 在全新 QEMU/OVMF 实例 0 失败并保存真实截图；(d) Release 资产 digest、main/tag/gh-pages、双备份 SHA256 一致；(e) 原生 ArkTS 运行时边界如实标注。
+- **验证方法**：`tests/test_v468_*.py`、`verify_v468.py` 真机回归、rootfs 同步校验、zstd-12 squashfs、xorriso ISO（BIOS+UEFI）、GitHub API 资产核对。
+- **回滚/风险**：新增解析/报告/安装策略均保留兼容回退；若覆盖安装策略影响既有安装数据则保留不覆盖路径；ArkTS 运行时实验失败不影响兼容层既有能力，随时回退 v4.67 已发布镜像。

@@ -35,3 +35,12 @@
 - 目标：完成 v4.67 真机 125/125 全绿 → 归档日志/截图/报告 → 回填 REPORT/README/SITE/site/update.json → zip 分卷与 SHA256 → 双备份 + LATEST → Git main/tag/gh-pages + Release v4.67 → 交付。
 - 计划：等待全新 QEMU/OVMF 第 5 轮验证；期间准备官网与报告回填脚本；验证通过后执行打包与发布。
 - 风险：TCG 下规则任务偶发延迟；若本轮再次失败则按日志定位修复，不虚称通过。
+
+## 检查点 3（最终完成）— 2027-01-03 03:20
+- 全新 QEMU/OVMF 第 5 轮（修正 `verify_v467.py` 中 `summary.arkts == 2` → `3` 后）结果：`CHECK_SUMMARY: 125 passed, 0 failed`、`DONE_VERIFY_V467`、退出码 0。全程无失败；`direct_rule_task_regression` 通过（14.3s，done），UI 计划确认 done 12.9s，`/home/user/Desktop/自我介绍.txt` 496 B 含「自我介绍」。前 4 轮脚本/偶发失败已记录于 REPORT-v4.67.
+- 归档：`docs/verify-v4.67.log`、`docs/verify-v4.67-report.json`、`docs/verify-v4.67-unittest.log`；`screenshots/v4.67/` 42 张 1920×1080 PNG（docs 副本 42 张）；官网新增 3 张 webp。
+- 单测：全量 191 tests OK（2 skipped，11.195s）；官方 HAP 定向 11/11 OK。
+- 打包：zip 2,545,658,867 B SHA256 93b04407…；.001 1,468,006,400 B d0e81b2f…；.002 1,077,652,467 B e9a0f1ec…；拼接 SHA256 与 zip 一致；`ploxOS-v4.67-SHA256.txt` SHA256 53730d4a…；ISO f1d4e26c…；squashfs 8236f907…；unzip -t OK；`sha256sum -c` 5/5 OK；update.json 仓库与磁盘 rootfs 回填 zip_bytes=2545658867。
+- 官网：`site/index.html`、`SITE.md`、`site/SITE.md`、`_redirects`、`sitemap.xml` 更新 v4.67；`ploxOS-v4.67-site.zip` 4,237,728 B SHA256 c7241e8b…；Cloudflare Pages 需用户 Dashboard 手动上传（无 API 凭据），GitHub Pages 随 gh-pages 同步。
+- Git/Release：main `25c7364`、tag `v4.67`（object ce6f6433…，指向 25c7364）、gh-pages `59d0157` 已推送并 ls-remote 复核；GitHub Release id 507979260 正式发布（首次脚本在 .001 报 HTTP 503 但草稿资产实际全部 uploaded，PATCH draft=false 后核对 3 个资产 size/digest 全部一致）。
+- 状态：v4.67 已完成验证、发布、官网与双备份；下一版本 v4.68（Nyx）规划已写入 ROADMAP-v5.md。
