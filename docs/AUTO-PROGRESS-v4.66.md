@@ -9,4 +9,6 @@
 - 2027-01-03 00:00 第一轮真机：`verify_v466.py` 114/115，唯一失败 `ohos_official_clock_ui_inspect_phase2` 是 OCR 将 `ArkTSClock` 读成 `ArkrsCock`（界面与 API 均正确）；安装/预览/卸载等其余检查全过。
 - 2027-01-03 00:11 第二轮真机：修正验证脚本标题行裁剪二次 OCR，重建数据盘并全新启动 QEMU/OVMF 重跑 → **115/115 PASS，0 failed，DONE_VERIFY_V466**；日志归档 `docs/verify-v4.66.log`、报告 `docs/verify-v4.66-report.json`；39 张 1920×1080 截图归档 `screenshots/v4.66/` 与 `docs/`。
 - 2027-01-03 00:15 打包：ISO zip 2,545,656,088 B `8ccbd1be…`；分卷 `.001` 1,468,006,400 B `4bc17cd6…`、`.002` 1,077,649,688 B `fdd06133…`；回填 update.json `zip_bytes=2545656088`；全量单测 185 tests OK（1 skipped，32.8s）、官方 fixture 5/5 OK；官网更新并打包 `ploxOS-v4.66-site.zip` 3,934,649 B。
-- 待办：Git main/tag v4.66/gh-pages 推送、GitHub Release v4.66 发布与资产核对、docs.zip/src.zip、双备份与 LATEST、最终 REPORT 发布记录回填与交付。
+- 2027-01-03 00:24 Git 同步：main 功能提交 `1b70edb`、annotated tag `v4.66`（tag object `59044d82…`）、`gh-pages` 站点提交 `dd7990a`，origin 三 ref 已推送并复核。
+- 2027-01-03 00:34 GitHub Release v4.66 发布（id 507811273，https://github.com/sishangqu/ploxOS/releases/tag/v4.66）：首次脚本上传 `.001` 遇到 HTTP 503，draft 已保留 `.002` 与 `SHA256.txt`；`gh release upload` 续传 `.001` 成功，PATCH 发布 draft → 正式；三资产 size/state/digest 与本地一致（.001 `4bc17cd6…`、.002 `fdd06133…`、SHA256 `42eb7304…`）。
+- 2027-01-03 00:36 收尾：REPORT/ROADMAP/AUTO-PROGRESS 回填发布记录；src.zip 3,710,267 B `ee00fcae…`；site.zip 3,934,649 B `b9206a75…`；docs.zip 与双备份/LATEST 生成；下一步 v4.67（Mira）规划已写入 ROADMAP。

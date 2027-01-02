@@ -171,7 +171,7 @@
 - 验收：179+ 项单测通过；`verify_v465.py` 在最终 ISO 上 0 失败且保存真实截图；zip/分卷/SHA256 与 Release 资产一致；main/tag/gh-pages/官网/双备份/LATEST 同步。
 - 风险：不可信 HAP 安全边界；WebAbility 包结构与真实 HarmonyOS 差异；不虚称原生 ArkTS/ArkUI 已运行；若真机失败保留 v4.64 并记录证据。
 
-## v4.66（Lumen · 鸿蒙兼容层 Phase 2：官方资源解析 + ArkTS 静态诊断 · 代码/单测/真机验证完成，待发布）
+## v4.66（Lumen · 鸿蒙兼容层 Phase 2：官方资源解析 + ArkTS 静态诊断 · 已发布）
 
 背景修正（2027-01-02 23:xx 用户最新指示）：「需要 ArkTS 兼容，全面兼容，如果不行，到时候要么就回退 qemu OpenHarmony 虚拟机再说」→「先做兼容层，不行再回退」。因此 v4.66 暂停原定 AI 对话中心增强，优先继续推进 ploxOS 内置鸿蒙兼容层；QEMU OpenHarmony 虚拟机方案仅作为后续评估/回退备选，不在本版本交付，也不虚称 ArkTS/ArkUI 已完整运行。原 v4.66 的 AI 对话中心增强（服务端全文搜索/会话备份/消息级操作）顺延。
 
@@ -232,7 +232,7 @@ v5.00 必须是实质性功能升级集合，而非版本号跳跃。进入 v4.9
 - 2027-01-02：用户新增需求「可以添加一个鸿蒙兼容层吗」，并入 v4.65（Kestrel · 鸿蒙 HAP 兼容层 Phase 1）；实现安全 HAP 解析/安装/卸载、Ability/权限/图标/桌面入口、WebAbility 兼容运行与 ArkTS/native 诚实兼容性说明，原 AI 对话中心增强顺延至 v4.66（Lumen）。
 - 2027-01-02 22:40：用户要求「拿官方 hap 试一下」——在 v4.65 最终 ISO 真机 guest 实测 OpenHarmony 官方 `Clock_Demo.hap`/`Calc_Demo.hap`：inspect/install（官方图标提取、meta 0600、preview）/应用中心刷新显示 2 个/启动离线兼容性说明页（不冒充运行 ArkTS）/卸载清空全部成功；结论为 HAP 包管理层可行、完整 ArkTS/ArkUI 运行尚不可行；发现二进制 `resources.index` 导致 `$string:app_name` 回退 `entry`，并入 v4.66 优先项。证据见 `docs/OFFICIAL-HAP-TEST-v4.65.md` 与截图 37/38。
 - 2027-01-02：用户最新要求「先做兼容层，不行再回退」；暂停 QEMU OpenHarmony VM 宿主侧试验（2in1 镜像 TCG 启动中 /data 仍有初始化告警、无 KVM 且未取得桌面/官方 HAP 运行证据，保留为备选），v4.66 聚焦鸿蒙兼容层 Phase 2：官方 `resources.index` 多语言解码与 ArkTS 字节码静态诊断，保持 ArkTS/ArkUI 原生执行未接入的诚实边界。
-- 2027-01-02：v4.66（Lumen）完成官方 `resources.index` Restool 旧版格式多语言解码与 ArkTS 字节码静态诊断，官方 Clock_Demo.hap 正确解析 ArkTSClock/时钟/7 条资源/5 模块/页面 pages/Index，Calc_Demo.hap 解析 DistributeCalc/计算器/权限说明「允许不同设备间的数据交换」/13 模块；新增 5 项单测，全量 185 tests OK（1 skipped），官方 fixture 5/5；构建 zstd-12 squashfs 2,449,547,264 B 与 ISO 2,558,580,736 B（BIOS+UEFI 双启动），QEMU/OVMF 真机 `verify_v466.py` 115/115 通过（首轮 114/115，验证脚本 OCR 误读标题 ArktsClock→ArkrsCock，裁剪标题行二次 OCR 后全新实例重跑全绿）；39 张真机截图归档；下一步发布 v4.66 并规划 v4.67。
+- 2027-01-02：v4.66（Lumen）完成官方 `resources.index` Restool 旧版格式多语言解码与 ArkTS 字节码静态诊断，官方 Clock_Demo.hap 正确解析 ArkTSClock/时钟/7 条资源/5 模块/页面 pages/Index，Calc_Demo.hap 解析 DistributeCalc/计算器/权限说明「允许不同设备间的数据交换」/13 模块；新增 5 项单测，全量 185 tests OK（1 skipped），官方 fixture 5/5；构建 zstd-12 squashfs 2,449,547,264 B 与 ISO 2,558,580,736 B（BIOS+UEFI 双启动），QEMU/OVMF 真机 `verify_v466.py` 115/115 通过（首轮 114/115，验证脚本 OCR 误读标题 ArktsClock→ArkrsCock，裁剪标题行二次 OCR 后全新实例重跑全绿）；39 张真机截图归档；v4.66 已完成打包（zip 2,545,656,088 B、分卷 .001/.002、site.zip 3,934,649 B）、双备份、GitHub Release v4.66（id 507811273，资产 digest 与本地一致）、main/tag/gh-pages 同步与官网更新；规划下一版本 v4.67（Mira）。
 
 ## 计划下一版本：v4.67（Mira · 鸿蒙兼容层 Phase 2.5：多语言资源切换 + 批量 HAP 兼容性报告 + ArkTS 执行可行性验证）
 
