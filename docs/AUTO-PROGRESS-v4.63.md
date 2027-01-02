@@ -15,6 +15,6 @@
 - [x] QEMU/OVMF verify_v463.py 真机验证与截图（计划卡片/取消不落盘/确认执行 496B/多标签/批量重命名回归）
 - [x] CHANGELOG / REPORT / SITE / 官网 v4.63 资产与页面更新
 - [x] zip 单文件 + .001/.002 分卷 + SHA256 清单
-- [ ] 双备份（ploxOS-backup/v4.63 + workplace_backup）与 LATEST
-- [ ] main/tag/gh-pages/Release v4.63 发布与资产核查
+- [x] 双备份（ploxOS-backup/v4.63 + workplace_backup）与 LATEST
+- [x] main/tag/gh-pages/Release v4.63 发布与资产核查
 - [ ] present_files 交付 ISO / REPORT / site.zip

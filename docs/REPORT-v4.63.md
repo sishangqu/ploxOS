@@ -54,4 +54,7 @@ v4.63 为 AI 操作层补上「先计划、再确认、可取消」的人机协�
 
 ## 发布记录
 
-- 待发布：GitHub Release v4.63、main/tag/gh-pages、官网与双备份在完成后回填。
+- **GitHub Release**：https://github.com/sishangqu/ploxOS/releases/tag/v4.63 （标题 `ploxOS v4.63 — Zora`，Release id `507268251`，发布时间 2027-01-02T05:18:54Z，当前 latest，draft=false）。资产 3 个：`ploxOS-v4.63-amd64.zip.001`（1,468,006,400 B，digest `sha256:a6ce1122587f59a9ccf533362b0947e01decfe72ad2dc902d3e89766b9dd7b92`）、`ploxOS-v4.63-amd64.zip.002`（1,077,616,669 B，digest `sha256:1c3779a1a4e705a5a721d90da2be986104227228f504b10c5be2277fd0894e21`）、`ploxOS-v4.63-SHA256.txt`（456 B，digest `sha256:a6935322b22fabc0719ca7a8db35fc2c3718424e701b12b6efcd02cb844488a7`，与本地一致）。
+- **Git 同步**：main 提交 `5ee532c`（v4.63 源码/文档/截图/官网/update.json）→ 后续 docs 收尾提交（本文件所在提交，含发布记录、ROADMAP 与 AUTO-PROGRESS 收尾）；annotated tag `v4.63` 指向 `5ee532c`（tag object `3a7f7aad8399525646f3d4fc58154012e6d6a59e`）；`gh-pages` 提交 `accf330`（site: publish v4.63 Zora website），`origin/main`、`origin/v4.63`、`origin/gh-pages` 均已推送并 `git ls-remote` 复核。
+- **官网**：`ploxOS/site/` 更新到 v4.63 Zora（5 张 `v463-*.webp` 真实截图 + 2 张 v4.62 回归图、下载体积/哈希、`_redirects` → v4.63 Release、`sitemap.xml` lastmod 2027-01-02），`ploxOS-v4.63-site.zip`（3,012,514 B，SHA256 `6f73f3ddddf69fc6a3fde512f80c863d42886b0644316990d4de5a16ea0e83de`）已备份；Cloudflare Pages `ploxos.pages.dev` 无 API 凭据需手动上传该 zip，GitHub Pages 随 `gh-pages` 已同步。
+- **归档与双备份**：`ploxOS-v4.63-docs.zip`、`ploxOS-v4.63-src.zip`（3,652,662 B，SHA256 `88388667bcb56db86a5655eab0fc5c7ed1a9c51ec0649a7e450d48f5df0e458e`）、`ploxOS-v4.63.LATEST.txt` 与 ISO/squashfs/zip/分卷/site.zip/docs/screenshots 同时归档到 `/home/user/Doubao/ploxOS-backup/v4.63/` 与 `/home/user/workplace_backup/ploxOS-v4.63-20270102/`，逐项 SHA256 一致；`/home/user/workplace_backup/ploxOS-v4.63.LATEST.txt` 标明最新版（docs.zip 最终校验值记录于 LATEST）。
