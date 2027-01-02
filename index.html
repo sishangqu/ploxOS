@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ploxOS · v4.63 Zora — 轻巧、顺滑的 Linux 桌面系统</title>
-<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.63 Zora 已发布：AI 操作层新增任务计划预览与执行确认（先展示只读/写入风险步骤与预计影响，确认后一次性 plan_id 进入隔离 AI 工作台，取消零副作用）与运行中任务取消（POST /api/ai/operate/cancel，终止代理进程并记录 cancelled 历史）；保留 v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘与桌面存储卡片轮播、默认双工作区、实时任务卡与灵动岛。">
+<title>ploxOS · v4.64 Juno — 轻巧、顺滑的 Linux 桌面系统</title>
+<meta name="description" content="ploxOS 是一个基于 Debian 12 的轻量 x86_64 桌面操作系统：自研 Web 桌面壳、多窗口分屏与自动铺屏、灵动岛、独立本地 AI 助手、应用市场与卡死保护。v4.64 Juno 已发布：AI 提问窗口升级为本地多会话对话中心——新增 GET/POST /api/ai/sessions，会话原子持久化到 ~/.config/ploxos/ai-sessions.json（0600，最多 30 个对话 / 每对话 100 条消息），支持新建、切换、置顶、重命名、搜索、删除、导出 Markdown 与旧单会话迁移，后台任务通知按发起会话投递；保留 v4.63 任务计划预览与执行确认/取消、v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘与桌面存储卡片轮播、默认双工作区、实时任务卡与灵动岛。">
 <meta name="theme-color" content="#eef4ff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ploxOS — 轻巧、顺滑的 Linux 桌面操作系统">
-<meta property="og:description" content="ploxOS v4.63 Zora 正式发布：AI 任务先预览计划、再确认执行、可随时取消；计划卡片展示步骤、写入风险与预计影响，取消任务零残留。">
+<meta property="og:description" content="ploxOS v4.64 Juno 正式发布：AI 提问窗口本地多会话对话中心——30 个对话 / 每对话 100 条消息原子持久化，置顶、重命名、搜索、切换、删除、导出 Markdown，后台任务按会话投递。">
 <meta property="og:image" content="https://ploxos.pages.dev/assets/og-cover.jpg">
 <meta property="og:url" content="https://ploxos.pages.dev/">
 <link rel="canonical" href="https://ploxos.pages.dev/">
@@ -355,12 +355,12 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="island" id="heroIsland" aria-live="off">
         <i class="island-dot"></i><span id="islandText">ploxOS 桌面已就绪</span>
       </div>
-      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.63 · Zora 正式发布</span></div>
+      <div class="eyebrow"><i class="pulse"></i><span>ploxOS v4.64 · Juno 正式发布</span></div>
       <h1><span>轻巧、顺滑，<br><span class="grad">属于你的 Linux 桌面。</span></span></h1>
-      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.63「Zora」为 AI 操作层补上「先计划、再确认、可取消」闭环：新增只读 <code>POST /api/ai/plan</code> 生成结构化执行计划（规则命中走 PloxIR 确定性展开，未命中回退 3 步模型动态计划，不加载模型、不创建任务、不改文件），提问窗口操作模式可开启「先预览计划」，计划卡片逐步显示只读/写入 · 风险标签与预计影响，点击确认才以一次性 <code>plan_id</code> 进入隔离 AI 工作台；新增 <code>POST /api/ai/operate/cancel</code>，主桌面任务卡、提问窗口与工作台均可取消运行中任务并记录 cancelled 历史。继续保留 v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘逐层浏览与存储卡片轮播，以及「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。</p>
+      <p class="hero-sub">基于 Debian 12 打造，自研 WebKitGTK 桌面壳。v4.64「Juno」把 AI 提问窗口升级为本地多会话对话中心：新增 <code>GET/POST /api/ai/sessions</code>，会话以原子写入持久化到 <code>~/.config/ploxos/ai-sessions.json</code>（0600，最多 30 个对话、每对话 100 条消息），支持新建、切换、置顶/取消置顶、内联重命名、关键词搜索、删除与导出 Markdown；旧版单会话历史首次打开自动迁移，后台任务完成/取消/失败通知按任务发起会话投递而不打断当前对话。继续保留 v4.63 任务计划预览与执行确认/取消、v4.62 文件管理器多标签页与批量重命名、v4.59 此电脑多磁盘逐层浏览与存储卡片轮播，以及「桌面 1 + AI 工作台」双工作区、实时任务卡与灵动岛。</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.63" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.63 镜像 · 分卷 2.37 GiB</span>
+        <a class="btn btn-primary" href="https://github.com/sishangqu/ploxOS/releases/tag/v4.64" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载 v4.64 镜像 · 分卷 2.37 GiB</span>
         </a>
         <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#i-github"/></svg><span>浏览源码</span>
@@ -374,8 +374,8 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     <div class="wrap showcase-zone">
       <div class="showcase-glow" aria-hidden="true"></div>
       <div class="showcase">
-        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.63 · 1920 × 1080</span></div>
-        <img src="assets/v463-plan-preview.webp" width="1920" height="1080" alt="ploxOS v4.63 AI 提问窗口：执行计划预览卡片列出 4 个步骤、只读/写入中风险标签与预计影响，并提供确认执行与取消按钮" fetchpriority="high">
+        <div class="screen-top"><i></i><i></i><i></i><span>ploxOS v4.64 · 1920 × 1080</span></div>
+        <img src="assets/v464-sessions-panel.webp" width="1920" height="1080" alt="ploxOS v4.64 AI 提问窗口：对话记录面板显示 1 个持久化会话（在文本编辑器里写一段自我介绍，11 条消息）与当前对话标签" fetchpriority="high">
       </div>
       <div class="float-chip chip-a" aria-hidden="true">
         <span class="ico g-purple"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span>
@@ -392,7 +392,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
 
     <div class="wrap">
-      <div class="stats reveal" aria-label="v4.63 核心数据">
+      <div class="stats reveal" aria-label="v4.64 核心数据">
         <div class="stat"><strong><span>≈30</span><em>%</em></strong><span class="lbl">冷启动提速</span><span class="sub">同环境 QEMU TCG 实测</span></div>
         <div class="stat"><strong><span>154.6</span><em>s</em></strong><span class="lbl">桌面首帧</span><span class="sub">v4.23 为 214–224s</span></div>
         <div class="stat"><strong><span>0–6</span><em>%</em></strong><span class="lbl">空闲 WebKit CPU</span><span class="sub">优化前 36%–55%</span></div>
@@ -420,7 +420,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
               <div class="mock-dots"><i class="g-blue"></i><i class="g-amber"></i><i class="g-mint"></i><i class="g-slate"></i></div>
             </div>
           </div>
-          <div class="tags"><span class="tag">v4.63 计划预览</span><span class="tag">执行前确认</span><span class="tag">运行中任务取消</span><span class="tag">只读 / 写入风险标签</span><span class="tag">零副作用预览</span></div>
+          <div class="tags"><span class="tag">v4.64 多会话对话中心</span><span class="tag">本地持久化（0600）</span><span class="tag">置顶 / 重命名 / 搜索 / 导出</span><span class="tag">32 项能力端点</span><span class="tag">旧单会话自动迁移</span></div>
         </article>
 
 
@@ -454,9 +454,9 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
 
         <article class="fcard span5 reveal">
           <div class="fico g-purple"><svg><use href="#i-spark"/></svg></div>
-          <h3><span>本地 AI 助手</span></h3>
-          <p><span>只在独立窗口运行（顶栏星形按钮、桌面图标或点击灵动岛打开），内置微调版 PloxAI-0.8B-v13F5（Q4_K_M，约 505 MB）本地推理，默认 32768 上下文；可按需开启联网搜索与深度思考，并调用 RAG 工具库与 PloxIR v2 工程语言层。模型加载时灵动岛显示进度条与流光，就绪后自动退出进度条。</span></p>
-          <div class="tags"><span class="tag">内置 PloxAI-0.8B-v13F5</span><span class="tag">离线可用</span><span class="tag">RAG + PloxIR v2</span><span class="tag">进度上岛</span></div>
+          <h3><span>本地 AI 助手 · 多会话对话中心</span></h3>
+          <p><span>只在独立窗口运行（顶栏星形按钮、桌面图标或点击灵动岛打开），内置微调版 PloxAI-0.8B-v13F5（Q4_K_M，约 505 MB）本地推理，默认 32768 上下文；可按需开启联网搜索与深度思考，并调用 RAG 工具库与 PloxIR v2 工程语言层。v4.64 新增本地多会话：会话面板支持新建、切换（恢复该对话历史）、置顶、重命名、搜索、删除、导出 Markdown，最多 30 个对话 / 每对话 100 条消息持久化到 0600 JSON，重开窗口或重启系统后仍在；模型加载时灵动岛显示进度条与流光，就绪后自动退出进度条。</span></p>
+          <div class="tags"><span class="tag">内置 PloxAI-0.8B-v13F5</span><span class="tag">多会话持久化</span><span class="tag">置顶 / 重命名 / 搜索 / 导出</span><span class="tag">RAG + PloxIR v2</span><span class="tag">进度上岛</span></div>
         </article>
 
         <article class="fcard span4 reveal">
@@ -526,32 +526,32 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         <p>以下画面均来自真实 QEMU 虚拟机运行截图，点击任意画面可放大查看。</p>
       </div>
       <div class="gallery reveal">
-        <figure class="shot wide" data-cap="v4.63 计划预览 · 操作模式开启「先预览计划」后发送「在文本编辑器里写一段自我介绍」，计划卡片列出 4 步：打开文本编辑器（只读）、打开文件：/home/user/Desktop/自我介绍.txt（只读）、写入文本内容（写入 · 中风险）、写入并保存文件（写入 · 中风险），预计影响目标文件，尚未创建任务或文件（真实 QEMU 截图）">
-          <img src="assets/v463-plan-preview.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 AI 提问窗口：执行计划预览卡片显示 4 个步骤、只读与写入中风险标签、预计影响文件及确认执行/取消按钮">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.63 计划预览 · 先看后做</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot wide" data-cap="v4.64 多会话对话中心 · AI 提问窗口完成计划确认与直接规则任务后，点击「对话 1」展开对话记录面板：显示 1 个持久化会话「在文本编辑器里写一段自我介绍」，11 条消息，行内提供置顶 / 重命名 / 删除，头部提供 ＋ 新对话 / 导出 / 收起与搜索框（真实 QEMU 截图）">
+          <img src="assets/v464-sessions-panel.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：对话记录面板显示 1 个持久化会话、11 条消息与当前高亮">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 对话记录面板 · 本地持久化多会话</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.63 取消计划 · 点击取消后计划卡片消失，状态显示「计划已取消」，对话追加未执行说明，任务 idle、历史 0、文件仍不存在（真实 QEMU 截图）">
-          <img src="assets/v463-plan-cancelled.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 AI 提问窗口：计划已取消状态与未执行任何操作说明">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.63 取消计划 · 零副作用</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.64 新建第二对话并取消计划 · 点击「＋ 新对话」后会话总数变为 2，active 切到新会话（0 条消息）；发送「打开计算器」生成只读计划卡片并点击「取消计划」，第二对话累积 3 条消息、自动标题更新为「打开计算器」，第一对话仍保留 11 条消息且互不串话（真实 QEMU 截图）">
+          <img src="assets/v464-second-conversation.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：第二对话「打开计算器」取消计划后的消息与对话记录列表">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 第二对话 · 独立消息与自动标题</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.63 AI 工作台任务取消 · 确认计划后任务以 source=plan 进入隔离 AI 工作台运行，侧栏提供「取消 AI 任务」按钮；点击后任务收敛为 cancelled 并写入历史，未落盘文件不会生成（真实 QEMU 截图）">
-          <img src="assets/v463-ai-workspace-cancel.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 AI 工作台：任务运行中，侧栏显示取消 AI 任务按钮、任务进度与灵动岛">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.63 AI 工作台 · 取消运行中任务</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.64 对话搜索与置顶 · 在第一对话置顶后，搜索关键词「自我介绍」实时过滤：只保留匹配的置顶会话「在文本编辑器里写一段自我介绍」（11 条消息，取消置顶按钮），第二对话「计算器计划」隐藏，计数显示 1 / 2；清空搜索后恢复两行（真实 QEMU 截图）">
+          <img src="assets/v464-session-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：搜索「自我介绍」后对话记录面板过滤为 1 / 2">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 对话搜索 · 置顶与实时过滤</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.63 计划确认完成 · 再次确认计划并等待五阶段流程结束，任务 12.5 秒完成（source=plan，progress=100），任务卡显示「计划确认」与「自我介绍.txt 已生成（496 字节）」（真实 QEMU 截图）">
-          <img src="assets/v463-plan-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 主桌面 AI 提问窗口：来源为计划确认的任务完成卡片显示 496 字节自我介绍已生成">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.63 计划确认 · 五阶段完成 496 字节</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.64 切换对话加载历史 · 点击会话行切回「在文本编辑器里写一段自我介绍」，当前对话标签更新为「当前对话：在文本编辑器里写一段自我介绍」，面板中该行高亮为当前并恢复全部任务卡与 11 条历史消息；第二对话「计算器计划」保留 3 条消息（真实 QEMU 截图）">
+          <img src="assets/v464-switch-history.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 AI 提问窗口：切换到在文本编辑器里写一段自我介绍的会话并恢复历史任务卡">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 切换对话 · 恢复 11 条历史消息</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
-        <figure class="shot" data-cap="v4.63 取消历史与直接任务回归 · 工作台历史保留 cancelled/plan 记录，随后直接规则任务（source=ai_chat）12.5 秒完成，历史 total=3（真实 QEMU 截图）">
-          <img src="assets/v463-direct-done.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 AI 提问窗口：显示操作任务已取消消息、已完成任务卡与直接规则任务完成结果">
-          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.63 取消记录 + 直接任务回归</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
+        <figure class="shot" data-cap="v4.64 跨工作区重开恢复 · 删除临时活动会话后自动回退到原会话，切到 AI 工作台再切回主桌面并重新打开 AI 提问窗口，对话记录面板仍从服务器恢复 1 个置顶会话（11 条消息），证明会话持久化到 ~/.config/ploxos/ai-sessions.json（0600）而非内存（真实 QEMU 截图）">
+          <img src="assets/v464-reopened.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 重开 AI 提问窗口后对话记录面板仍显示 1 个持久化会话 11 条消息">
+          <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.64 重开窗口 · 服务器持久化恢复</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="v4.62 多标签页回归 · 三个标签页分别保留 v463验证 / Desktop / v463验证 路径，搜索「报告」实时过滤 3 项，切换标签恢复各自搜索与排序状态（真实 QEMU 截图）">
-          <img src="assets/v462-tabs-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 回归：文件管理器三个标签页与搜索过滤 报告A.txt 报告B.txt 报告C.txt">
+          <img src="assets/v462-tabs-search.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 回归：文件管理器三个标签页与搜索过滤 报告A.txt 报告B.txt 报告C.txt">
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 回归 · 多标签页与独立搜索</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="v4.62 批量重命名回归 · 连续编号模式（前缀 文档_、起始值 1、位数 2）实时预览 报告A/B/C.txt → 文档_01/02/03.txt，随后实际落盘（真实 QEMU 截图）">
-          <img src="assets/v462-rename-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.63 回归：文件管理器批量重命名连续编号预览">
+          <img src="assets/v462-rename-number.webp" width="1920" height="1080" loading="lazy" alt="ploxOS v4.64 回归：文件管理器批量重命名连续编号预览">
           <figcaption><span class="zoom"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-zoom"/></svg><span>v4.62 回归 · 批量重命名</span></span><small>真实 QEMU 截图 · 1920×1080</small></figcaption>
         </figure>
         <figure class="shot" data-cap="AI 工作台运行态 · 左侧任务步骤，右侧 AI 独占应用，用户当前桌面未被切走">
@@ -607,18 +607,18 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="perf reveal">
         <div class="perf-grid">
           <div>
-            <span class="sec-tag">v4.63 Zora · 计划预览 · 执行确认 · 任务取消</span>
-            <h2>先看清计划，<br>再放心交给 AI。</h2>
-            <p class="lead">v4.63 回到 AI 桌面操作层主线，为自动化任务增加透明度与可控性：发送操作目标后可先生成结构化执行计划，逐步显示应用、目标路径、只读/写入与风险标签、预计影响文件；只有确认后才以一次性 <code>plan_id</code> 进入隔离 AI 工作台执行，取消计划不产生任何任务、历史或文件副作用。运行中的任务也支持随时取消并写入 cancelled 历史。能力端点增至 31 项。</p>
+            <span class="sec-tag">v4.64 Juno · 多会话对话中心 · 本地持久化</span>
+            <h2>每一次对话，<br>都留得住。</h2>
+            <p class="lead">v4.64 把 AI 提问窗口从单一会话流升级为完整的本地多会话对话中心：每个对话独立保存消息、联网来源与搜索状态，支持新建、切换、置顶、重命名、搜索、删除与导出 Markdown；会话原子写入 <code>~/.config/ploxos/ai-sessions.json</code>（0600，最多 30 个对话 / 每对话 100 条消息），重开窗口、切工作区或重启系统后仍在，后台任务通知按发起会话投递而不打断当前对话。能力端点增至 32 项。</p>
             <ul class="perf-list">
-              <li><svg><use href="#i-check"/></svg><span><b>计划预览零副作用</b>：<code>POST /api/ai/plan</code> 优先使用 PloxIR 确定性规则展开 4 步（2 步写入，risk=medium），未命中回退 3 步模型动态计划；响应含 plan_id、source、steps、write_count、effects、risk，预览不加载模型、不创建任务、不写历史、不改文件。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>先预览计划与执行确认</b>：AI 提问窗口操作模式新增「🧭 先预览计划」开关；计划卡片 <code>#aiPlanCard</code> 逐步显示只读/写入 · 中风险标签、目标路径与预计影响；「确认执行」以一次性 plan_id 提交（任务来源 <code>plan → 计划确认</code>），「取消计划」只清空本地 pending 并显示「计划已取消」，同一 plan_id 不可重复使用。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>任务取消闭环</b>：新增 <code>POST /api/ai/operate/cancel</code>，标记 cancel_requested、终止代理进程组、任务收敛为 cancelled 并写历史推送前端；主桌面任务卡、AI 提问窗口与 AI 工作台提供「取消任务 / 取消 AI 任务」，确认后取消不落盘文件。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>真机验证取消与完整执行</b>：QEMU/OVMF 真机确认计划后取消 → task cancelled、历史 1 条 cancelled、<code>/home/nova/Desktop/自我介绍.txt</code> 仍为 ABSENT；再次确认并等待 → 12.5 秒 done（progress=100，source=plan）生成 496 字节自我介绍.txt，历史同时保留 cancelled 与 done；随后直接规则任务 12.5 秒回归 done。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>保留 v4.59–v4.62 全部体验</b>：此电脑驱动器卡片与逐层深入、桌面存储卡片多卷轮播、目录搜索排序、回收站、多选/剪贴板/拖拽/冲突选择、多标签页与批量重命名（查找替换 / 前缀后缀 / 连续编号、实时预览、冲突阻止）全部回归通过。</span></li>
-              <li><svg><use href="#i-check"/></svg><span><b>169 项单元测试 + 70 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v463.py</code> 70/70 通过：版本 4.63、31 个端点、规则/模型计划预览零副作用、计划卡片 4 步骤与确认取消按钮、取消计划零副作用、取消任务历史与不落盘、确认完成 496 字节文件、直接任务回归及 v4.59–v4.62 全套文件管理器回归。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>本地持久化会话 API</b>：新增 <code>GET /api/ai/sessions</code>（摘要 + active 完整消息 + 关键词搜索 q）与 <code>POST /api/ai/sessions</code>（create / save / append / rename / pin / activate / delete / clear）；临时文件 + fsync + <code>os.replace</code> 原子写入并设为 0600，最多 30 个对话、每个 100 条消息、单条 8000 字符，损坏文件自动重置为空。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>多会话对话面板</b>：header 新增「对话 N」按钮，modebar 新增当前对话标签；面板提供「＋ 新对话」「导出 Markdown」「收起」、搜索框、内联重命名与置顶/删除行操作；置顶优先、最近更新排序，自动标题取首条用户消息（28 字截断）。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>安全删除与回退</b>：删除非活动对话不影响当前对话；删除当前对话自动切换到置顶/最近的下一个剩余对话，删空后自动新建空白对话；回答进行中禁止切换/新建/删除；清空按钮只清空当前对话并重置标题，不影响其他会话。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>旧数据迁移与后台任务投递</b>：首次打开若服务器无会话，自动把旧版 localStorage <code>nova.ai.history</code> 迁移为第一个持久化会话；单会话消息保留上限 20 → 40，发送模型上下文仍取最近 20 条；后台任务完成/取消/失败消息按任务发起会话投递，非当前会话调用 <code>append</code> 不切换当前对话。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>真机验证多会话全流程</b>：QEMU/OVMF 真机确认面板显示 1 个会话 11 条消息、<code>ai-sessions.json</code> 为 <code>600 2199</code>；新建第二对话并取消「打开计算器」计划（B 3 条 / A 11 条互不串话）；置顶、重命名「计算器计划」、搜索「自我介绍」过滤 1/2；切换回 A 加载历史；删除非活动 B、新建临时 C 后删除活动 C 自动回退 A；切工作区并重开 AI 窗口后会话恢复。</span></li>
+              <li><svg><use href="#i-check"/></svg><span><b>173 项单元测试 + 81 项真机检查通过</b>：QEMU/OVMF 启动最终 ISO 并经 <code>verify_v464.py</code> 81/81 通过，含 v4.59–v4.63 文件管理器与 AI 计划确认全套回归；保留 v4.63 计划预览/确认/取消、v4.62 多标签与批量重命名、v4.61 批量/剪贴板/拖拽/冲突、v4.60 搜索/属性/回收站、v4.59 此电脑多磁盘与存储卡片轮播。</span></li>
             </ul>
-            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.63.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-dark" href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.64.md" target="_blank" rel="noopener"><span>查看完整更新日志</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="chart" id="perfChart" aria-label="冷启动到完整桌面时间对比">
             <div class="chart-title"><b><span>完整桌面就绪时间</span></b><span>QEMU q35 · 2 核 TCG · VNC</span></div>
@@ -640,6 +640,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       </div>
 
       <div class="logs">
+        <div class="log reveal"><span class="ver">v4.64 · JUNO</span><b><span>AI 多会话对话中心与本地持久化：GET/POST /api/ai/sessions、会话面板（新建/切换/置顶/重命名/搜索/删除/导出 Markdown）</span></b><p><span>新增 GET/POST /api/ai/sessions 与 ~/.config/ploxos/ai-sessions.json 原子持久化（0600，最多 30 个对话 / 每对话 100 条消息 / 单条 8000 字符，置顶优先、最近更新排序、关键词搜索与来源净化，损坏重置、写失败不抛异常）；AI 提问窗口新增「对话 N」按钮、当前对话标签与对话记录面板，支持新建对话、切换加载历史、置顶/取消置顶、内联重命名、删除（删当前自动回退、删空自动新建）、搜索过滤与导出当前对话 Markdown；旧版单会话自动迁移，后台任务完成/取消/失败通知按任务发起会话投递（append 不切 active）；能力端点增至 32 项；173 项单测与 QEMU/OVMF 真机 81/81 检查通过，截图见 docs/REPORT-v4.64.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.63 · ZORA</span><b><span>AI 任务计划预览与执行确认、运行中任务取消（只读 POST /api/ai/plan、一次性 plan_id、POST /api/ai/operate/cancel）</span></b><p><span>新增只读 POST /api/ai/plan：规则命中走 PloxIR 确定性展开 4 步（2 步写入，risk=medium），未命中回退 3 步模型动态计划，不加载模型、不创建任务、不写历史、不改文件；AI 提问窗口操作模式新增「先预览计划」开关与 #aiPlanCard 计划卡片（逐步只读/写入 · 中风险标签、应用/路径、预计影响、确认执行/取消计划），确认以一次性 plan_id 进入隔离 AI 工作台（source=plan -> 计划确认），取消仅清本地 pending 且零副作用；新增 POST /api/ai/operate/cancel 终止代理进程组、任务收敛 cancelled 并写历史，主桌面任务卡/AI 提问窗口/AI 工作台均可取消运行中任务；能力端点增至 31 项；169 项单测与 QEMU/OVMF 真机 70/70 检查通过，截图见 docs/REPORT-v4.63.md。</span></p></div>        <div class="log reveal"><span class="ver">v4.62 · YUKI</span><b><span>文件管理器多标签页、批量重命名三模式（查找替换 / 前缀后缀 / 连续编号）与全量预检两阶段落盘</span></b><p><span>文件管理器新增标签栏：Ctrl+T/W/Tab 与点击切换、复制当前路径为新标签，每标签独立路径、前进后退历史、搜索关键字/递归、排序与隐藏文件视图，关闭最后标签保留目录并重置单标签空态；多选后批量重命名弹窗支持查找替换（可含扩展名）、前缀/后缀（默认保留扩展名）、连续编号（前缀/起始值/位数 1–8），实时旧名→新名预览、冲突/非法名/重复目标即时提示并禁用应用；新增 POST /api/fs/batch-rename（items 或 mode+paths、preview、200 项上限，全量预检软链/受保护路径/父目录可写/重名/冲突，允许同批交换链式改名，同目录临时名两阶段落盘并失败回滚），能力端点增至 29 项；164 项单测与 QEMU/OVMF 真机 52/52 检查通过，截图见 docs/REPORT-v4.62.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.61 · XENIA</span><b><span>文件管理器批量操作、剪贴板、拖拽复制/移动、冲突选择与快捷键；自动锁屏与语义组合键修复</span></b><p><span>Ctrl/Shift 多选、Ctrl+A/Esc、批量复制/剪切/复制路径/移入回收站；回收站多选、批量恢复与永久删除；Ctrl+C/X/V 与拖拽（Ctrl 拖拽复制）跨目录/跨卷复制移动，跨卷先复制到 .ploxos-stage-&lt;hex&gt; 校验再删源；同名冲突弹窗支持保留两者自动重命名/跳过/覆盖/取消；F2/Delete/Enter/Backspace/↑↓ 快捷键；新增 POST /api/fs/batch 与 /api/fs/trash/batch；修复自动锁屏永不持久化、AI 语义组合键 ctrl+x/c/v、指针拖拽 cut→move 映射；159 项单测与 QEMU/OVMF 真机 43/43 检查通过，截图见 docs/REPORT-v4.61.md。</span></p></div>
         <div class="log reveal"><span class="ver">v4.60 · WISP</span><b><span>文件管理器文件操作与目录搜索：即搜即排、新建/重命名、回收站、属性弹窗与复制路径</span></b><p><span>目录即时搜索（300ms 防抖、Esc 清空、含子文件夹递归）与名称/大小/修改时间/类型升降序排序、显示隐藏文件；新建文件夹/文本、重命名（不覆盖同名、拒绝非法名）、复制路径与属性弹窗；删除改为移入 ~/.local/share/ploxOS/Trash（0600 manifest 记录原路径/时间/大小），侧栏回收站支持恢复/单条永久删除/清空；新增 /api/fs/mkdir、/api/fs/touch、/api/fs/rename、/api/fs/properties 与 /api/fs/trash* 等安全接口；保留 v4.59 此电脑多磁盘、逐层深入与桌面存储卡片多卷轮播；154 项单测与 QEMU/OVMF 真机 37/37 检查通过，截图见 docs/REPORT-v4.60.md。</span></p></div>
@@ -671,20 +672,20 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
       <div class="dl-card reveal">
         <div class="dl-grid">
           <div class="dl-left">
-            <div class="dl-badge"><i></i><span>v4.63 Zora · 稳定版 · 2027-01-02</span></div>
+            <div class="dl-badge"><i></i><span>v4.64 Juno · 稳定版 · 2027-01-02</span></div>
             <h2><span>下载 ploxOS 镜像</span></h2>
-            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.63 的 zip 为 <b>2.37 GiB</b>（2,545,623,069 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.63-amd64.iso</code>（2,558,547,968 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
+            <p><span>文件为 zip 压缩包，内含 64 位 x86_64 Live ISO 与持久化安装能力。v4.64 的 zip 为 <b>2.37 GiB</b>（2,545,633,684 字节，超过 GitHub 单文件 2 GiB 上限），因此 Release 提供 <code>.zip.001</code>（1.37 GiB）与 <code>.zip.002</code>（1.00 GiB）两个分卷；下载后合并即可得到完整 zip。解压得到 <code>ploxOS-v4.64-amd64.iso</code>（2,558,560,256 字节，2.38 GiB），可写入 U 盘启动或直接用 QEMU 运行。</span></p>
             <div class="dl-actions">
-              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.001" target="_blank" rel="noopener">
+              <a class="btn btn-primary" id="downloadIso" href="https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.001" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>下载分卷 1/2 · 1.37 GiB</span>
               </a>
-              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.63/ploxOS-v4.63-amd64.zip.002" target="_blank" rel="noopener">
+              <a class="btn btn-ghost" href="https://github.com/sishangqu/ploxOS/releases/download/v4.64/ploxOS-v4.64-amd64.zip.002" target="_blank" rel="noopener">
                 <svg aria-hidden="true"><use href="#i-download"/></svg><span>分卷 2/2 · 1.00 GiB</span>
               </a>
             </div>
-            <div class="dl-file"><span>ploxOS-v4.63-amd64.zip · 2,545,623,069 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,616,669 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.63" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
+            <div class="dl-file"><span>ploxOS-v4.64-amd64.zip · 2,545,633,684 bytes（2.37 GiB）· 分卷 .001 1,468,006,400 bytes + .002 1,077,627,284 bytes · zip SHA256 校验见右侧 · <a href="https://github.com/sishangqu/ploxOS/releases/tag/v4.64" target="_blank" rel="noopener" style="text-decoration:underline">GitHub Release 页面</a></span></div>
             <div class="dl-alt">
-              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.63.md" target="_blank" rel="noopener"><span>更新日志</span></a>
+              <a href="https://github.com/sishangqu/ploxOS/blob/main/docs/CHANGELOG-v4.64.md" target="_blank" rel="noopener"><span>更新日志</span></a>
               <a href="https://github.com/sishangqu/ploxOS/tree/main/docs" target="_blank" rel="noopener"><span>文档与截图</span></a>
               <a href="https://github.com/sishangqu/ploxOS" target="_blank" rel="noopener"><span>反馈问题</span></a>
             </div>
@@ -692,13 +693,13 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
           <div class="dl-right">
             <h3><span>校验与快速开始</span></h3>
             <div class="sha-box">
-              <code id="shaText">18d88b77611c6d15cd99ebbb4a5f2de1f309b80df59076c9bea775cad0f4e05e</code>
+              <code id="shaText">99fab1cbb809301913302723cc105f282f4a6488a17022fcbe4c5e33a0c50288</code>
               <button class="copy-btn" id="copySha" type="button"><span>复制</span></button>
             </div>
             <div class="steps">
-              <div class="step"><span>下载分卷 <code>ploxOS-v4.63-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,616,669 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.63-amd64.zip.001 ploxOS-v4.63-amd64.zip.002 &gt; ploxOS-v4.63-amd64.zip</code> 后解压得到 <code>ploxOS-v4.63-amd64.iso</code>（2,558,547,968 字节，2.38 GiB）。</span></div>
-              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.63-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
-              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.63-amd64.iso -boot d</code></span></div>
+              <div class="step"><span>下载分卷 <code>ploxOS-v4.64-amd64.zip.001</code> 与 <code>.002</code>（1,468,006,400 + 1,077,627,284 字节），核对右侧 zip SHA256，执行 <code>cat ploxOS-v4.64-amd64.zip.001 ploxOS-v4.64-amd64.zip.002 &gt; ploxOS-v4.64-amd64.zip</code> 后解压得到 <code>ploxOS-v4.64-amd64.iso</code>（2,558,560,256 字节，2.38 GiB）。</span></div>
+              <div class="step"><span>写入 U 盘：<code>sudo dd if=ploxOS-v4.64-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</code></span></div>
+              <div class="step"><span>或虚拟机试跑：<code>qemu-system-x86_64 -m 2048 -smp 2 -cdrom ploxOS-v4.64-amd64.iso -boot d</code></span></div>
               <div class="step"><span>从 U 盘或虚拟机启动，进入桌面后可一键安装到硬盘。</span></div>
             </div>
           </div>
@@ -720,11 +721,11 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
         </details>
         <details>
           <summary><span>镜像多大？可以直接在虚拟机里运行吗？</span></summary>
-          <p><span>v4.63 的完整 zip 为 2,545,623,069 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.63-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,616,669 字节，1.00 GiB），合并后解压得到 2,558,547,968 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
+          <p><span>v4.64 的完整 zip 为 2,545,633,684 字节（2.37 GiB，超过 GitHub 2 GiB 单文件上限），因此提供分卷 <code>ploxOS-v4.64-amd64.zip.001</code>（1,468,006,400 字节，1.37 GiB）与 <code>.002</code>（1,077,627,284 字节，1.00 GiB），合并后解压得到 2,558,560,256 字节（2.38 GiB）的可引导 ISO。ISO 可以直接用 QEMU 加载，也可以写入 U 盘在实体机上启动并安装到硬盘。</span></p>
         </details>
         <details>
           <summary><span>AI 工作台是什么？本地 AI 助手需要联网吗？</span></summary>
-          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.63 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；v4.63 新增任务计划预览与确认（先展示步骤、只读/写入风险与预计影响，确认后一次性 plan_id 执行，取消零副作用）与运行中任务取消（POST /api/ai/operate/cancel，任务收敛 cancelled 并写入历史）；文件管理器同时支持多标签页（各标签独立路径/历史/搜索视图）、批量重命名（查找替换/前缀后缀/连续编号 + 实时预览 + 冲突阻止）、多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
+          <p><span>工作区默认只有「桌面 1」与固定在最右侧的「AI 工作台」。AI 任务只在隔离的 AI 工作台中创建应用窗口，空闲时零窗口、零 iframe；主桌面默认打开 AI 提问窗口与实时任务卡，任务阶段、百分比与当前步骤同时显示在灵动岛。v4.64 支持 25 个内置 Web 应用 / 226 个语义动作，所有自然语言操作统一走五阶段流程（自然语言→PloxIR v2 工程语言→判定步骤→执行→检查修复收尾→总结）并保留离线 RAG 工具库；规则命中的任务直接走确定性快路径。提问窗口可切换对话/操作模式，默认本地模型为 PloxAI-0.8B-v13F5 · Q4_K_M（约 505 MB，32K 上下文，可下载/导入/切换其他 GGUF 模型），也支持 OpenAI 兼容 API、联网搜索三态与按需深度思考。AI 工作台任务历史可在工作台内搜索、按状态筛选、展开详情、重跑与单条删除，主桌面任务卡保留「再运行一次」与来源标签；v4.64 新增 AI 多会话对话中心（GET/POST /api/ai/sessions，最多 30 个对话本地持久化，置顶/重命名/搜索/切换/删除/导出 Markdown，旧单会话自动迁移，后台任务按发起会话投递）；v4.63 支持任务计划预览与确认（先展示步骤、只读/写入风险与预计影响，确认后一次性 plan_id 执行，取消零副作用）与运行中任务取消（POST /api/ai/operate/cancel，任务收敛 cancelled 并写入历史）；文件管理器同时支持多标签页（各标签独立路径/历史/搜索视图）、批量重命名（查找替换/前缀后缀/连续编号 + 实时预览 + 冲突阻止）、多选批量操作、剪贴板复制/剪切/粘贴、拖拽、冲突选择、快捷键、目录搜索排序、新建重命名、属性查看与回收站。</span></p>
         </details>
         <details>
           <summary><span>推荐什么硬件配置？</span></summary>
@@ -753,7 +754,7 @@ dialog.lightbox::backdrop{background:rgba(5,10,22,.78);backdrop-filter:blur(8px)
     </div>
     <div class="foot-copy">
       <span>© 2026 ploxOS · 基于 Debian GNU/Linux 12 · 页面托管于 Cloudflare</span>
-      <span>v4.63 Zora · 2027-01-02</span>
+      <span>v4.64 Juno · 2027-01-02</span>
     </div>
   </div>
 </footer>
